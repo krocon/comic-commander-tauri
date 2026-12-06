@@ -79,6 +79,41 @@ pub fn resolve(root: &Path, url_path: &str) -> Option<PathBuf> {
     Some(path)
 }
 
+/// The CSP hashes (`sha256-…`) of the inline scripts of a page. Angular's build puts one into
+/// `index.html` (it switches the style sheet on after the critical CSS); `script-src 'self'`
+/// would block it and leave the page without styles. The desktop app gets the same hashes from
+/// Tauri at build time – here they are computed when the server starts.
+pub fn inline_script_hashes(html: &str) -> Vec<String> {
+    use base64::Engine;
+    use sha2::{Digest, Sha256};
+    let lower = html.to_ascii_lowercase();
+    let mut hashes = Vec::new();
+    let mut at = 0;
+    while let Some(start) = lower[at..].find("<script").map(|i| at + i) {
+        let Some(tag_end) = lower[start..].find('>').map(|i| start + i) else {
+            break;
+        };
+        let Some(close) = lower[tag_end..].find("</script").map(|i| tag_end + i) else {
+            break;
+        };
+        let attributes = &lower[start + "<script".len()..tag_end];
+        let content = &html[tag_end + 1..close];
+        // a script with `src` is covered by `'self'`
+        let external = attributes
+            .split_ascii_whitespace()
+            .any(|a| a.starts_with("src=") || a == "src");
+        if !external && !content.trim().is_empty() {
+            let digest = Sha256::digest(content.as_bytes());
+            let hash = base64::engine::general_purpose::STANDARD.encode(digest);
+            if !hashes.contains(&hash) {
+                hashes.push(hash);
+            }
+        }
+        at = close + "</script".len();
+    }
+    hashes
+}
+
 fn accepts_gzip(headers: &HeaderMap) -> bool {
     headers
         .get(header::ACCEPT_ENCODING)
@@ -186,6 +221,28 @@ mod tests {
         }
     }
 
+    /// The script Angular 22 writes into `index.html`, with the hash Chrome asked for when the
+    /// CSP blocked it.
+    #[test]
+    fn inline_scripts_get_their_csp_hash() {
+        let script = "document.querySelectorAll('link[data-beasties-media]').forEach(function(l){l.media=l.getAttribute('data-beasties-media');l.removeAttribute('data-beasties-media')})";
+        let html = format!(
+            "<!doctype html><html><head><link rel=\"stylesheet\" href=\"styles-QJRL6UZO.css\" media=\"print\" data-beasties-media=\"all\"></head>\n\
+             <body><app-root></app-root>\n<script src=\"main-2WAMXAHY.js\" type=\"module\"></script><script>{script}</script>\n\
+             <SCRIPT type=\"module\">{script}</SCRIPT><script></script><script src=x.js>ignored</script></body></html>"
+        );
+        assert_eq!(
+            inline_script_hashes(&html),
+            ["LMY6wYoFV9I4wWzxaq1N/dTpl4iurQktw706UCHK3vM="],
+            "one hash: the script with src and the empty one need none, the double counts once"
+        );
+        assert!(inline_script_hashes("<html><script src=\"a.js\"></script></html>").is_empty());
+        // broken markup ends the search, it never panics
+        assert!(inline_script_hashes("<script>never closed").is_empty());
+        assert!(inline_script_hashes("<script").is_empty());
+        assert_eq!(inline_script_hashes("<script>ä🦸</script>").len(), 1);
+    }
+
     #[test]
     fn types_and_hashes() {
         assert_eq!(mime_of("index.html"), "text/html; charset=utf-8");
@@ -214,6 +271,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_inline_script_of_the_page_may_run() {
+        let page = "<!doctype html><app-root></app-root><script src=\"main.js\"></script><script>go()</script>";
+        let t = server_with_index(page, |_| {});
+        let hash = &inline_script_hashes(page)[0];
+        // on every answer – the policy of the document is what counts
+        for path in ["/", "/api/health", "/nope"] {
+            let csp = t.send(get(path)).await.headers()["content-security-policy"]
+                .to_str()
+                .unwrap()
+                .to_owned();
+            assert!(
+                csp.contains(&format!("script-src 'self' 'sha256-{hash}';")),
+                "{path}: {csp}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn serves_the_frontend_and_nothing_else() {
         let t = server();
         std::fs::write(t.web.join("index.html"), "<!doctype html><app-root>").unwrap();
@@ -228,6 +303,13 @@ mod tests {
 
         let index = t.send(get("/")).await;
         assert_eq!(index.status(), StatusCode::OK);
+        // no inline script in this page: scripts only from ourselves
+        assert!(
+            index.headers()["content-security-policy"]
+                .to_str()
+                .unwrap()
+                .contains("script-src 'self';")
+        );
         assert_eq!(index.headers()["content-type"], "text/html; charset=utf-8");
         assert_eq!(index.headers()["cache-control"], "no-cache");
         assert!(

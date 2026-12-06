@@ -1,7 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { HOST } from '../../core/backend/host';
 import { Category, ThumbsDim } from '../../core/categories/categories.models';
 import { describeFsError } from '../../core/errors/fs-error';
 import { Modal } from '../../shared/dialog/modal';
+import { FolderPicker } from '../folders/folder-picker';
 import { CategoriesStore } from './categories.store';
 import { CATEGORIES_TEXTS } from './categories-texts';
 import {
@@ -17,10 +29,13 @@ import {
  * Dialog „Manage categories“ (design 002): list on the left (listbox, Alt+↑/↓ moves), form on
  * the right. Works on a draft; only „Save“ writes (through the backend). `Mod+Enter` saves,
  * `Esc` cancels – with a question when something changed.
+ *
+ * „Choose…“ opens the folder dialog of the system in the desktop app; in a browser it unfolds a
+ * list of the server's folders inside the form (design 016 E8).
  */
 @Component({
   selector: 'app-categories-dialog',
-  imports: [Modal],
+  imports: [Modal, FolderPicker],
   templateUrl: './categories-dialog.html',
   styleUrl: './categories-dialog.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,6 +56,11 @@ export class CategoriesDialog {
   protected readonly selected = signal(this.initialSelection());
   protected readonly confirmDiscard = signal(false);
   protected readonly saving = signal(false);
+  /** In a browser: the folders are those of the server (design 016 E8). */
+  protected readonly web = inject(HOST) === 'web';
+  /** The folder list of the server is unfolded. */
+  protected readonly browsing = signal(false);
+  private readonly chooseButton = viewChild<ElementRef<HTMLButtonElement>>('choose');
 
   protected readonly current = computed<Category | null>(
     () => this.draft()[this.selected()] ?? null,
@@ -59,6 +79,14 @@ export class CategoriesDialog {
     const e = this.store.error();
     return e ? describeFsError(e) : '';
   });
+
+  constructor() {
+    // the list belongs to the category it was opened for
+    effect(() => {
+      this.selected();
+      untracked(() => this.browsing.set(false));
+    });
+  }
 
   private initialSelection(): number {
     const i = this.original.findIndex((c) => c.id === this.store.config().activeId);
@@ -149,9 +177,24 @@ export class CategoriesDialog {
   }
 
   protected async chooseFolder(): Promise<void> {
+    if (this.web) {
+      this.browsing.update((open) => !open);
+      return;
+    }
     const c = this.current();
     const picked = await this.store.pickFolder(c?.baseDir || undefined);
     if (picked) this.update({ baseDir: picked });
+  }
+
+  protected onFolderPicked(path: string): void {
+    this.update({ baseDir: path });
+    this.closeFolders();
+  }
+
+  protected closeFolders(): void {
+    this.browsing.set(false);
+    // the focus was in the list that is gone now
+    setTimeout(() => this.chooseButton()?.nativeElement.focus());
   }
 
   protected onListKeydown(event: KeyboardEvent): void {

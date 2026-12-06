@@ -78,4 +78,23 @@ describe('keymap', () => {
   it('every catalog id is unique', () => {
     expect(new Set(ACTIONS.map((a) => a.id)).size).toBe(ACTIONS.length);
   });
+
+  it('in a browser the menu bar has its key on a Mac too (design 016 E7)', () => {
+    expect(buildKeymap('mac', {}, 'web').byContext.global.get('F10')).toBe('app.focusMenu');
+    expect(buildKeymap('other', {}, 'web').byContext.global.get('F10')).toBe('app.focusMenu');
+    expect(buildKeymap('mac', {}, 'desktop').byContext.global.get('F10')).toBeUndefined();
+    for (const os of ['mac', 'other'] as const) {
+      const web = buildKeymap(os, {}, 'web');
+      expect(web.notes).toEqual([]);
+      // everything else is the keymap of the OS
+      const desktop = buildKeymap(os);
+      for (const ctx of ['grid', 'reader'] as const) {
+        expect([...web.byContext[ctx]]).toEqual([...desktop.byContext[ctx]]);
+      }
+    }
+    // the user's file still wins
+    const mine = buildKeymap('mac', { 'app.focusMenu': ['Mod+Shift+m'] }, 'web');
+    expect(mine.byContext.global.get('F10')).toBeUndefined();
+    expect(mine.chords.get('app.focusMenu')).toEqual(['Mod+Shift+m']);
+  });
 });

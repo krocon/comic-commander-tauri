@@ -3,8 +3,10 @@ import { CategoriesApi } from '../app/core/categories/categories-api';
 import {
   CategoriesConfig,
   CategoriesLoaded,
+  FolderListing,
   LegacyImport,
 } from '../app/core/categories/categories.models';
+import { FsError } from '../app/core/errors/fs-error';
 import { config } from './fixtures';
 
 /** Test double of `CategoriesApi` (never import in app code). */
@@ -40,6 +42,33 @@ export class FakeCategoriesApi extends CategoriesApi {
 
   pickFolder(): Promise<string | null> {
     return Promise.resolve(this.pickResult);
+  }
+
+  /** The folders of the server (design 016 E8): path → listing or error; `''` = the start. */
+  readonly folders = new Map<string, FolderListing | FsError>();
+  readonly listed: (string | null)[] = [];
+  /** Listings are held back until `releaseFolders()` when set. */
+  holdFolders = false;
+  private heldFolders: (() => void)[] = [];
+
+  listFolders(path: string | null): Promise<FolderListing> {
+    this.listed.push(path);
+    const answer = this.folders.get(path ?? '') ?? {
+      code: 'not_found',
+      message: `no test folder ${path}`,
+    };
+    return new Promise((resolve, reject) => {
+      const settle = () =>
+        'folders' in answer ? resolve(structuredClone(answer)) : reject(answer);
+      if (this.holdFolders) this.heldFolders.push(settle);
+      else settle();
+    });
+  }
+
+  releaseFolders(): void {
+    const held = this.heldFolders;
+    this.heldFolders = [];
+    held.forEach((f) => f());
   }
 
   importLegacy(): Promise<LegacyImport | null> {

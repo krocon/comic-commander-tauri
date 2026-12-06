@@ -34,8 +34,13 @@ export class AppActions {
       // settings follow with prompt 009
       'app.settings': { run: () => undefined, enabled: () => false },
       'app.about': { run: () => dialogs.show('about') },
-      'app.quit': { run: () => void this.menu.quit().catch(() => undefined) },
     });
+    // a browser tab is not ours to close (design 016 E7)
+    if (this.actions.host === 'desktop') {
+      this.actions.register('app.quit', {
+        run: () => void this.menu.quit().catch(() => undefined),
+      });
+    }
     for (let n = 1; n <= MAX_CATEGORY_ACTIONS; n++) {
       this.actions.register(`app.category.${n}`, {
         run: () => {

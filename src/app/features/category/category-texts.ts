@@ -47,4 +47,7 @@ export const CATEGORY_TEXTS = {
   useComics: (dir: string) => `Use ${dir}`,
   editCategory: 'Edit category…',
   configBroken: 'The categories file was broken and has been set aside.',
+  /** Design 016 E11: the page is older than the server process. */
+  serverRestarted: 'The server was started again – covers and pages of this page are outdated.',
+  reload: 'Reload',
 };

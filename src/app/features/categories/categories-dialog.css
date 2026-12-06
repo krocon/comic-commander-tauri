@@ -85,6 +85,12 @@
   min-width: 0;
 }
 
+.folders {
+  grid-column: 2;
+  min-width: 0;
+  margin-bottom: var(--space-2);
+}
+
 .problem {
   grid-column: 2;
   min-height: 1em;

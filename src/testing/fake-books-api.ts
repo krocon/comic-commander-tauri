@@ -16,6 +16,13 @@ export class FakeBooksApi extends BooksApi {
     return this.record(`reveal ${categoryId}.${bookId}`);
   }
 
+  /** Set for a test of the browser (design 016 E7); `null` = the desktop app. */
+  web = false;
+
+  downloadUrl(categoryId: string, bookId: string): string | null {
+    return this.web ? `download/${categoryId}.${bookId}` : null;
+  }
+
   private record(call: string): Promise<void> {
     this.calls.push(call);
     return this.failWith ? Promise.reject(this.failWith) : Promise.resolve();

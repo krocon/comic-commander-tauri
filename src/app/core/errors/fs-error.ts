@@ -24,7 +24,8 @@ export type FsErrorCode =
   | 'program_not_found'
   | 'job_running'
   | 'invalid_menu'
-  /** Frontend only: no Tauri backend (e.g. `pnpm start` in a browser). */
+  | 'outside_library'
+  /** Frontend only: no backend answers (`pnpm start` without one, or the connection is gone). */
   | 'backend_unavailable'
   /** Frontend only: something that is no `FsError` was thrown. */
   | 'unknown';
@@ -57,9 +58,15 @@ const KNOWN: readonly FsErrorCode[] = [
   'program_not_found',
   'job_running',
   'invalid_menu',
+  'outside_library',
   'backend_unavailable',
   'unknown',
 ];
+
+/** No backend answers – the desktop window is not there, the server is down or the connection lost. */
+export function backendUnavailable(message = 'the backend does not answer'): FsError {
+  return { code: 'backend_unavailable', message };
+}
 
 export function isFsError(value: unknown): value is FsError {
   if (typeof value !== 'object' || value === null) return false;
@@ -121,8 +128,10 @@ export function describeFsError(error: FsError): string {
       return 'This job is running already.';
     case 'invalid_menu':
       return 'The menu could not be built.';
+    case 'outside_library':
+      return 'The folder must be inside the library of the server.';
     case 'backend_unavailable':
-      return 'The desktop backend is not available (running in a browser?).';
+      return 'The backend does not answer.';
     case 'unknown':
       return 'Something went wrong.';
   }

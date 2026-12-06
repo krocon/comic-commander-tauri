@@ -12,7 +12,9 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { BooksApi } from '../../core/books/books-api';
+import { startDownload } from '../../core/books/download';
 import { describeFsError } from '../../core/errors/fs-error';
 import {
   anchorOf,
@@ -74,6 +76,9 @@ export class Reader {
   private readonly books = inject(BooksApi);
   private readonly session = inject(ReaderService);
   private readonly actions = inject(ActionService);
+  private readonly document = inject(DOCUMENT);
+  /** In a browser the way out of a book that cannot be read is the download (design 016 E7). */
+  protected readonly web = this.actions.host === 'web';
   private readonly destroyRef = inject(DestroyRef);
   private readonly retryMs = inject(PAGE_RETRY_MS);
   private readonly idleMs = inject(BAR_IDLE_MS);
@@ -763,7 +768,10 @@ export class Reader {
   protected openExternal(): void {
     const s = this.session.session();
     const book = this.store.book();
-    if (s && book) void this.books.openExternal(s.categoryId, book.id).catch(() => undefined);
+    if (!s || !book) return;
+    const url = this.books.downloadUrl(s.categoryId, book.id);
+    if (url) startDownload(this.document, url);
+    else void this.books.openExternal(s.categoryId, book.id).catch(() => undefined);
   }
 
   // ---- bar (014 E11) -----------------------------------------------------------------------

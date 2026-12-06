@@ -82,15 +82,31 @@
             class="input grow"
             type="text"
             spellcheck="false"
-            [placeholder]="t.folderPlaceholder"
+            [placeholder]="web ? t.folderPlaceholderWeb : t.folderPlaceholder"
             [value]="c.baseDir"
             [attr.aria-invalid]="problemsOf('baseDir').length > 0"
             aria-describedby="cat-folder-problem"
             (input)="update({ baseDir: text($event) })"
           />
-          <button type="button" class="btn" (click)="chooseFolder()">{{ t.choose }}</button>
+          <button
+            #choose
+            type="button"
+            class="btn"
+            [attr.aria-expanded]="web ? browsing() : null"
+            (click)="chooseFolder()"
+          >
+            {{ t.choose }}
+          </button>
         </div>
         <p id="cat-folder-problem" class="problem">{{ problemsOf('baseDir').join(' ') }}</p>
+        @if (browsing()) {
+          <app-folder-picker
+            class="folders"
+            [start]="c.baseDir"
+            (picked)="onFolderPicked($event)"
+            (closed)="closeFolders()"
+          />
+        }
 
         <span id="cat-types-label" class="label">{{ t.extensions }}</span>
         <div class="checks" role="group" aria-labelledby="cat-types-label">

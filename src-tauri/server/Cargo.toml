@@ -30,6 +30,8 @@ tokio-util = { version = "0.7", features = ["io"] }
 base64 = "0.22"
 # file names in `Content-Disposition` (RFC 5987)
 percent-encoding = "2"
+# hashes of the inline scripts of `index.html` for the CSP – as tauri-codegen does it for the desktop app
+sha2 = "0.10"
 
 [dev-dependencies]
 tempfile = "3"

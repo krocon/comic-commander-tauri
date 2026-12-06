@@ -66,6 +66,31 @@ export class ThumbsJobStore {
     }
   }
 
+  /**
+   * Joins a job that runs on the server already (design 016 E11) – after the page was loaded
+   * again, or when another device started it. Nothing happens when none runs.
+   */
+  async attach(): Promise<void> {
+    if (this.running()) return;
+    const run = ++this.run;
+    try {
+      const id = await this.api.attachThumbs((e) => {
+        if (run !== this.run) return;
+        // the last state arrives right after the answer: show the job from the first event on
+        if (this.phase() === 'idle') {
+          this.cancelled.set(false);
+          this.errorList.set([]);
+          this.error.set(null);
+          this.phase.set('starting');
+        }
+        this.onEvent(e);
+      });
+      if (run === this.run && id && this.running()) this.jobId.set(id);
+    } catch {
+      // no server, no job: the store stays as it is
+    }
+  }
+
   private onEvent(e: JobEvent): void {
     switch (e.kind) {
       case 'counting':

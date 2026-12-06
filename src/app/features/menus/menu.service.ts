@@ -10,8 +10,9 @@ const NATIVE_DEBOUNCE_MS = 150;
 
 /**
  * The menus of the app (design 008 E8): one resolved model from the catalog, the registered
- * actions and the categories. On macOS it becomes the native menu bar (rebuilt when a state
- * changes) and its clicks come back as actions; elsewhere the HTML menu bar draws it.
+ * actions and the categories. In the desktop app on macOS it becomes the native menu bar
+ * (rebuilt when a state changes) and its clicks come back as actions; elsewhere – and in a
+ * browser on every OS (design 016 E7) – the HTML menu bar draws it.
  */
 @Injectable({ providedIn: 'root' })
 export class MenuService {
@@ -30,6 +31,7 @@ export class MenuService {
     const model = buildMenuModel(
       os,
       this.categories.categories().map((c) => ({ id: c.id, title: c.title })),
+      this.actions.host,
     );
     return resolveMenu(
       model,
@@ -43,17 +45,20 @@ export class MenuService {
     );
   });
 
-  /** Native menu (macOS) and its clicks; call once at start. */
+  /** The HTML menu bar draws the menus (not the system). */
+  readonly htmlBar = this.actions.os !== 'mac' || this.actions.host === 'web';
+
+  /** Native menu (macOS desktop) and its clicks; call once at start. */
   start(): void {
     if (this.started) return;
     this.started = true;
+    if (this.htmlBar) return;
     void this.api.onAction((id) => {
       this.clicks.update((n) => n + 1);
       // a dialog owns the app (E4) – native shortcuts and clicks wait, quitting does not
       if (this.dialogs.open() !== null && id !== 'app.quit') return;
       this.actions.run(id);
     });
-    if (this.actions.os !== 'mac') return;
     effect(
       () => {
         this.clicks();

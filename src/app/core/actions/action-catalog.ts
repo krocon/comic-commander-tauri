@@ -85,6 +85,8 @@ export const ACTIONS: readonly ActionDef[] = [
   grid('grid.escape', 'Clear filter', { palette: false }),
   grid('grid.levelUp', 'Up one level'),
   grid('book.openExternal', 'Open with default app'),
+  // the browser's way to the file (design 016 E7) – instead of the default app and the file manager
+  grid('book.download', 'Download'),
   grid('book.reveal', revealText()),
   grid('book.filterSeries', 'Filter series'),
   grid('book.copyPath', 'Copy path'),

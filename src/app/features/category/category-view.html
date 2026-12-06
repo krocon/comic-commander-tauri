@@ -163,6 +163,12 @@
       </ol>
     </nav>
   }
+  @if (backend.restarted()) {
+    <p class="note warn" role="status">
+      {{ t.serverRestarted }}
+      <button type="button" class="btn" (click)="backend.reload()">{{ t.reload }}</button>
+    </p>
+  }
   @if (categories.warning()) {
     <p class="note warn">{{ t.configBroken }}</p>
   }

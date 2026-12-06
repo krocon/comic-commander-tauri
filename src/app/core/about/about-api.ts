@@ -8,7 +8,7 @@ export abstract class AboutApi {
 }
 
 @Injectable()
-export class TauriAboutApi extends AboutApi {
+export class BackendAboutApi extends AboutApi {
   appInfo(): Promise<AppInfo> {
     return call<AppInfo>('get_app_info');
   }

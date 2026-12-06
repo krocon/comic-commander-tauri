@@ -1,7 +1,9 @@
 import base from './keymap.base.json';
 import mac from './keymap.mac.json';
 import other from './keymap.other.json';
+import web from './keymap.web.json';
 import { actionDef, ActionContext } from './action-catalog';
+import { Host } from '../backend/host';
 import { Os } from './platform';
 import { normalizeChord } from './shortcut';
 
@@ -18,12 +20,19 @@ export interface Keymap {
 /**
  * Base + OS keymap, then the user's overrides (`keymap.json`): an action named there gets
  * exactly those chords (`[]` = none) in its own context; a chord taken by another action of the
- * same context moves to the overriding one.
+ * same context moves to the overriding one. In a browser (`host` = `web`, design 016 E7) one
+ * more layer: there the HTML menu bar is used on a Mac too and needs its key.
  */
-export function buildKeymap(os: Os, overrides: Record<string, string[]> = {}): Keymap {
+export function buildKeymap(
+  os: Os,
+  overrides: Record<string, string[]> = {},
+  host: Host = 'desktop',
+): Keymap {
   const notes: string[] = [];
   const byContext: Keymap['byContext'] = { global: new Map(), grid: new Map(), reader: new Map() };
-  for (const file of [base as KeymapFile, (os === 'mac' ? mac : other) as KeymapFile]) {
+  const files = [base as KeymapFile, (os === 'mac' ? mac : other) as KeymapFile];
+  if (host === 'web') files.push(web as KeymapFile);
+  for (const file of files) {
     for (const ctx of Object.keys(byContext) as ActionContext[]) {
       for (const [chord, id] of Object.entries(file[ctx] ?? {})) {
         const c = normalizeChord(chord, os);

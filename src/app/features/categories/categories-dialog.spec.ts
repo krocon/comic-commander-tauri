@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Host, HOST } from '../../core/backend/host';
 import { CategoriesApi } from '../../core/categories/categories-api';
 import { FakeCategoriesApi } from '../../../testing/fake-categories-api';
 import { category, config } from '../../../testing/fixtures';
@@ -10,10 +11,14 @@ const flush = () => new Promise((r) => setTimeout(r));
 
 async function render(
   cats = [category('c1'), category('c2', { title: 'Make', bookExtensions: ['.pdf'] })],
+  host: Host = 'desktop',
 ) {
   TestBed.configureTestingModule({
     imports: [CategoriesDialog],
-    providers: [{ provide: CategoriesApi, useClass: FakeCategoriesApi }],
+    providers: [
+      { provide: CategoriesApi, useClass: FakeCategoriesApi },
+      { provide: HOST, useValue: host },
+    ],
   });
   const api = TestBed.inject(CategoriesApi) as FakeCategoriesApi;
   api.loaded = { config: config(cats), warning: null };
@@ -146,6 +151,73 @@ describe('CategoriesDialog', () => {
     await update();
     expect(el.querySelector('[role=alert]')?.textContent).toContain('could not be saved');
     expect(dialogs.open()).toBe('categories');
+  });
+
+  describe('in a browser (design 016 E8)', () => {
+    const web = async () => {
+      const r = await render(undefined, 'web');
+      r.api.folders.set('', {
+        path: '/comics',
+        parent: null,
+        folders: [{ name: 'Bu\u0308cher', path: '/comics/Bu\u0308cher' }],
+        truncated: false,
+      });
+      r.api.folders.set('/comics/Bu\u0308cher', {
+        path: '/comics/Bu\u0308cher',
+        parent: '/comics',
+        folders: [],
+        truncated: false,
+      });
+      r.api.folders.set('/comics/c1', { code: 'not_found', message: 'x' });
+      return r;
+    };
+
+    it('„Choose…“ unfolds the folders of the server instead of a system dialog', async () => {
+      const { el, api, update, button } = await web();
+      const choose = button('Choose…');
+      expect(choose.getAttribute('aria-expanded')).toBe('false');
+      expect(el.querySelector('app-folder-picker')).toBeNull();
+      expect(el.querySelector<HTMLInputElement>('#cat-folder')!.placeholder).toContain('server');
+      choose.click();
+      await update();
+      expect(choose.getAttribute('aria-expanded')).toBe('true');
+      const picker = el.querySelector('app-folder-picker')!;
+      // the folder of the form is gone on the server: the list begins at the top
+      expect(api.listed).toEqual(['/comics/c1', null]);
+      expect(picker.textContent).toContain('Bu\u0308cher');
+      // open the folder, take it: the path arrives unchanged (NFD stays NFD)
+      const list = picker.querySelector('[role=listbox]')!;
+      list.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await update();
+      [...picker.querySelectorAll('button')]
+        .find((b) => b.textContent?.trim() === 'Use this folder')!
+        .click();
+      await update();
+      expect(el.querySelector<HTMLInputElement>('#cat-folder')!.value).toBe('/comics/Bu\u0308cher');
+      expect(el.querySelector('app-folder-picker')).toBeNull();
+      expect(document.activeElement).toBe(choose);
+      // only one dialog all the time, and no native one was asked for
+      expect(el.querySelectorAll('[role=dialog]').length).toBe(1);
+    });
+
+    it('Esc in the folder list closes the list, not the dialog; another category closes it too', async () => {
+      const { el, dialogs, update, button } = await web();
+      button('Choose…').click();
+      await update();
+      el.querySelector('app-folder-picker [role=listbox]')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await update();
+      expect(el.querySelector('app-folder-picker')).toBeNull();
+      expect(dialogs.open()).toBe('categories');
+      expect(el.textContent).not.toContain('Discard your changes?');
+      button('Choose…').click();
+      await update();
+      expect(el.querySelector('app-folder-picker')).not.toBeNull();
+      (el.querySelectorAll('[role=option]')[1] as HTMLElement).click();
+      await update();
+      expect(el.querySelector('app-folder-picker')).toBeNull();
+    });
   });
 
   it('first start: begins with a new category', async () => {

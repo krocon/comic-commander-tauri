@@ -247,19 +247,32 @@ pub async fn guard(State(server): State<Arc<Server>>, req: Request, next: Next) 
     next.run(req).await
 }
 
+/// The content security policy: strict as in the desktop app (`'unsafe-inline'` for styles
+/// because of Angular's runtime styles). `script_hashes`: the inline scripts of `index.html`
+/// (`web::inline_script_hashes`) – they run, nothing else that is not a file of ours.
+pub fn csp(script_hashes: &[String]) -> String {
+    let hashes: String = script_hashes
+        .iter()
+        .map(|h| format!(" 'sha256-{h}'"))
+        .collect();
+    format!(
+        "default-src 'self'; script-src 'self'{hashes}; style-src 'self' 'unsafe-inline'; \
+         img-src 'self' data:; font-src 'self' data:; connect-src 'self'; \
+         frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    )
+}
+
 /// Headers of every answer: nothing from elsewhere runs in our pages, nothing of ours shows up
-/// in someone else's (strict CSP as in the desktop app; `'unsafe-inline'` for styles because of
-/// Angular's runtime styles).
-pub async fn security_headers(req: Request, next: Next) -> Response {
+/// in someone else's.
+pub async fn security_headers(
+    State(server): State<Arc<Server>>,
+    req: Request,
+    next: Next,
+) -> Response {
     let mut response = next.run(req).await;
     let headers = response.headers_mut();
+    headers.insert("content-security-policy", server.csp.clone());
     for (name, value) in [
-        (
-            "content-security-policy",
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
-             img-src 'self' data:; font-src 'self' data:; connect-src 'self'; \
-             frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
-        ),
         ("x-content-type-options", "nosniff"),
         ("referrer-policy", "no-referrer"),
         ("cross-origin-resource-policy", "same-origin"),
@@ -280,6 +293,18 @@ mod tests {
             h.insert(*k, HeaderValue::from_str(v).unwrap());
         }
         h
+    }
+
+    #[test]
+    fn the_policy_names_the_inline_scripts() {
+        assert!(csp(&[]).contains("script-src 'self'; style-src"));
+        let with = csp(&["AAA=".into(), "BBB=".into()]);
+        assert!(
+            with.contains("script-src 'self' 'sha256-AAA=' 'sha256-BBB='; style-src"),
+            "{with}"
+        );
+        assert!(!with.contains("unsafe-eval") && with.contains("frame-ancestors 'none'"));
+        assert!(HeaderValue::from_str(&with).is_ok());
     }
 
     #[test]

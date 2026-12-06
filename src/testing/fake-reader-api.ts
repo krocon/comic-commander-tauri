@@ -73,6 +73,20 @@ export class FakeReaderApi extends ReaderApi {
     this.calls.push(`fullscreen ${this.fullscreen}`);
     return Promise.resolve(this.fullscreen);
   }
+
+  /** What the browser tells when full screen changes by itself (`Esc`): call it in a test. */
+  fullscreenChanged: (on: boolean) => void = () => undefined;
+
+  onFullscreenChange(listener: (on: boolean) => void): () => void {
+    this.fullscreenChanged = (on) => {
+      this.fullscreen = on;
+      listener(on);
+    };
+    return () => {
+      this.fullscreenChanged = () => undefined;
+      this.calls.push('unlisten fullscreen');
+    };
+  }
 }
 
 /** A book of `n` pages (`p1.jpg` …). */

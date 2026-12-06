@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { book } from '../../../testing/fixtures';
+import { Host as AppHost, HOST } from '../../core/backend/host';
 import { BookAction, BookMenu } from './book-menu';
 import { GridItem } from './grouping';
 
@@ -21,7 +22,8 @@ class Host {
   readonly closed = signal(false);
 }
 
-async function render() {
+async function render(appHost: AppHost = 'desktop') {
+  TestBed.configureTestingModule({ providers: [{ provide: HOST, useValue: appHost }] });
   const fixture = TestBed.createComponent(Host);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
@@ -53,6 +55,15 @@ describe('BookMenu', () => {
     key('End');
     key('Enter');
     expect(host.chosen()).toBe('copy');
+  });
+
+  it('in a browser the file actions give way to „Download“ (design 016 E7)', async () => {
+    const { host, el, key } = await render('web');
+    const labels = [...el.querySelectorAll('[role="menuitem"] span')].map((i) => i.textContent);
+    expect(labels).toEqual(['Read', 'Download', 'Filter series']);
+    key('ArrowDown');
+    key('Enter');
+    expect(host.chosen()).toBe('download');
   });
 
   it('closes with Escape and a click outside', async () => {

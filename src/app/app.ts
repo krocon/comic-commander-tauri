@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
 import { CategoriesDialog } from './features/categories/categories-dialog';
 import { CategoriesStore } from './features/categories/categories.store';
 import { ImportDialog } from './features/categories/import-dialog';
@@ -9,6 +9,8 @@ import { CommandPalette } from './features/menus/command-palette';
 import { MenuBar } from './features/menus/menu-bar';
 import { MenuService } from './features/menus/menu.service';
 import { ActionService } from './core/actions/action.service';
+import { BackendStatus } from './core/backend/backend-status';
+import { ThumbsJobStore } from './features/jobs/thumbs-job.store';
 import { KeyboardDispatcher } from './core/actions/keyboard-dispatcher';
 import { AppActions } from './features/menus/app-actions';
 import { DOCUMENT } from '@angular/common';
@@ -32,7 +34,7 @@ const WHILE_READING = new Set(['app.palette', 'app.about', 'app.settings', 'app.
     Reader,
   ],
   template: `
-    @if (!mac) {
+    @if (htmlMenu) {
       <app-menu-bar [inert]="reader.session() !== null" />
     }
     <!-- the reader lies over the mounted category view (design 005 E6) -->
@@ -67,8 +69,8 @@ export class App {
 
   private readonly actions = inject(ActionService);
   private readonly categories = inject(CategoriesStore);
-  /** macOS: native menu bar (design 008 E8); elsewhere the HTML one. */
-  protected readonly mac = this.actions.os === 'mac';
+  /** macOS desktop: native menu bar (design 008 E8); elsewhere and in a browser the HTML one. */
+  protected readonly htmlMenu = inject(MenuService).htmlBar;
 
   constructor() {
     void this.categories.load();
@@ -90,5 +92,9 @@ export class App {
     inject(AppActions).register();
     void this.actions.loadOverrides();
     inject(MenuService).start();
+    // in a browser (design 016 E11): a job started before this page was loaded, and the server
+    // itself, which may be started again while the page stays open
+    void inject(ThumbsJobStore).attach();
+    inject(BackendStatus).start(inject(DestroyRef));
   }
 }

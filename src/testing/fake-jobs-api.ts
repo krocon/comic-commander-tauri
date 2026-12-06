@@ -18,6 +18,16 @@ export class FakeJobsApi extends JobsApi {
     return Promise.resolve(`thumbs-${++this.seq}`);
   }
 
+  /** The job a page joins (design 016 E11); `null` = nothing runs on the server. */
+  attached: string | null = null;
+
+  attachThumbs(onEvent: (event: JobEvent) => void): Promise<string | null> {
+    this.calls.push('attach');
+    if (this.failWith) return Promise.reject(this.failWith);
+    if (this.attached) this.emit = onEvent;
+    return Promise.resolve(this.attached);
+  }
+
   pause(jobId: string, paused: boolean): Promise<void> {
     this.calls.push(`${paused ? 'pause' : 'resume'} ${jobId}`);
     return Promise.resolve();

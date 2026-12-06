@@ -519,6 +519,9 @@ export class CoverGrid {
         return this.store.openExternal(book);
       case 'reveal':
         return this.store.reveal(book);
+      case 'download':
+        this.store.download(book);
+        return;
       case 'series':
         this.store.filterSeries(book);
         return;
@@ -573,8 +576,14 @@ export class CoverGrid {
           enabled: () => this.store.focusedItem() !== null,
         },
         'grid.escape': { run: () => this.escape.emit() },
-        'book.openExternal': onBook('open'),
-        'book.reveal': onBook('reveal'),
+        // the way to the file: the desktop's programs, in a browser the download (design 016 E7)
+        ...(this.actions.host === 'web'
+          ? { 'book.download': onBook('download') }
+          : {
+              'book.openExternal': onBook('open'),
+              'book.reveal': onBook('reveal'),
+              'book.copyPath': onBook('copy'),
+            }),
         'book.filterSeries': {
           run: () => {
             const i = this.store.focusedItem();
@@ -587,7 +596,6 @@ export class CoverGrid {
             return bookInfo(i.book).series !== null;
           },
         },
-        'book.copyPath': onBook('copy'),
       },
       destroyRef,
     );

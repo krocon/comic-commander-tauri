@@ -5,6 +5,7 @@ use crate::events::{self, Permit};
 use crate::{api, guard, images, web};
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
+use axum::http::HeaderValue;
 use axum::routing::{get, post};
 use cc_lib::app::{AppCore, Dirs, Options};
 use hyper_util::rt::{TokioIo, TokioTimer};
@@ -35,6 +36,9 @@ pub struct Server {
     /// Changes with every start: a page that was loaded before the restart notices it
     /// (its books and tokens are unknown to the new process).
     pub instance: String,
+    /// The `Content-Security-Policy` of every answer, with the hashes of the inline scripts of
+    /// the frontend's `index.html` (read once, at the start).
+    pub csp: HeaderValue,
     pub wrong_password_delay: Duration,
     streams: Arc<AtomicUsize>,
     downloads: Arc<AtomicUsize>,
@@ -57,9 +61,13 @@ impl Server {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
         let seed = format!("{nanos}\0{}", std::process::id());
+        let index = std::fs::read_to_string(config.web_dir.join("index.html")).unwrap_or_default();
+        let csp = HeaderValue::from_str(&guard::csp(&web::inline_script_hashes(&index)))
+            .unwrap_or_else(|_| HeaderValue::from_static("default-src 'self'"));
         Arc::new(Self {
             core,
             config,
+            csp,
             instance: format!("{:016x}", cc_lib::categories::fnv64(seed.as_bytes())),
             wrong_password_delay: guard::WRONG_PASSWORD_DELAY,
             streams: Arc::new(AtomicUsize::new(0)),
@@ -103,7 +111,10 @@ pub fn router(server: Arc<Server>) -> Router {
             server.clone(),
             guard::guard,
         ))
-        .layer(axum::middleware::from_fn(guard::security_headers))
+        .layer(axum::middleware::from_fn_with_state(
+            server.clone(),
+            guard::security_headers,
+        ))
         .with_state(server)
 }
 
@@ -230,10 +241,18 @@ pub mod testing {
 
     /// A server with `<tmp>/lib` as its library and `<tmp>/web` as its frontend.
     pub fn server_with(change: impl FnOnce(&mut Config)) -> TestServer {
+        server_with_index("", change)
+    }
+
+    /// As [`server_with`], with this `index.html` in place before the server starts.
+    pub fn server_with_index(index: &str, change: impl FnOnce(&mut Config)) -> TestServer {
         let tmp = tempfile::tempdir().unwrap();
         let base = std::fs::canonicalize(tmp.path()).unwrap();
         std::fs::create_dir(base.join("lib")).unwrap();
         std::fs::create_dir(base.join("web")).unwrap();
+        if !index.is_empty() {
+            std::fs::write(base.join("web").join("index.html"), index).unwrap();
+        }
         let mut config = config(&base);
         change(&mut config);
         let mut server = Server::new(config);
