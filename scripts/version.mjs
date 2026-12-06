@@ -4,7 +4,8 @@
 //   package.json            "version"            ← the source
 //   src-tauri/tauri.conf.json "version": "../package.json"  (Tauri reads package.json)
 //   src-tauri/Cargo.toml    [package] version    ← kept in sync by this script
-//   src-tauri/Cargo.lock    our package entry    ← kept in sync by this script
+//   src-tauri/server/Cargo.toml  [package] version  ← the server crate (design 016), kept in sync
+//   src-tauri/Cargo.lock    our package entries  ← kept in sync by this script
 //
 //   node scripts/version.mjs check        exit 1 if anything differs
 //   node scripts/version.mjs set 0.2.0    writes package.json, Cargo.toml, Cargo.lock
@@ -16,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const CRATE = 'comic-commander-tauri';
+/** The windowless server for a NAS (design 016): a second crate in the same workspace and lock file. */
+export const SERVER_CRATE = 'comic-commander-server';
 export const TAURI_VERSION_REF = '../package.json';
 
 const SEMVER =
@@ -48,8 +51,8 @@ export function setCargoLockVersion(lock, version, name = CRATE) {
   return lock.replace(lockEntry(name), `$1${version}$3`);
 }
 
-/** Problems as readable lines; empty = consistent. */
-export function checkVersions({ pkg, tauriConf, cargoToml, cargoLock }) {
+/** Problems as readable lines; empty = consistent. `serverToml` = the server crate's manifest, if there is one. */
+export function checkVersions({ pkg, tauriConf, cargoToml, cargoLock, serverToml = null }) {
   const problems = [];
   const v = pkg.version;
   if (!isSemver(v)) problems.push(`package.json: "${v}" is not a semantic version`);
@@ -60,9 +63,16 @@ export function checkVersions({ pkg, tauriConf, cargoToml, cargoLock }) {
   }
   const ct = cargoTomlVersion(cargoToml);
   if (ct !== v) problems.push(`Cargo.toml: version "${ct}" ≠ package.json "${v}"`);
+  if (serverToml !== null) {
+    const st = cargoTomlVersion(serverToml);
+    if (st !== v) problems.push(`server/Cargo.toml: version "${st}" ≠ package.json "${v}"`);
+  }
   if (cargoLock !== null) {
-    const cl = cargoLockVersion(cargoLock);
-    if (cl !== v) problems.push(`Cargo.lock: ${CRATE} "${cl}" ≠ package.json "${v}"`);
+    const crates = serverToml === null ? [CRATE] : [CRATE, SERVER_CRATE];
+    for (const name of crates) {
+      const cl = cargoLockVersion(cargoLock, name);
+      if (cl !== v) problems.push(`Cargo.lock: ${name} "${cl}" ≠ package.json "${v}"`);
+    }
   }
   return problems;
 }
@@ -73,22 +83,27 @@ function paths(root) {
     tauriConf: join(root, 'src-tauri', 'tauri.conf.json'),
     cargoToml: join(root, 'src-tauri', 'Cargo.toml'),
     cargoLock: join(root, 'src-tauri', 'Cargo.lock'),
+    serverToml: join(root, 'src-tauri', 'server', 'Cargo.toml'),
   };
+}
+
+function readOptional(file) {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
 }
 
 export function readAll(root = ROOT) {
   const p = paths(root);
-  let cargoLock = null;
-  try {
-    cargoLock = readFileSync(p.cargoLock, 'utf8');
-  } catch {
-    // no lock file yet – nothing to compare
-  }
   return {
     pkg: JSON.parse(readFileSync(p.pkg, 'utf8')),
     tauriConf: JSON.parse(readFileSync(p.tauriConf, 'utf8')),
     cargoToml: readFileSync(p.cargoToml, 'utf8'),
-    cargoLock,
+    // no lock file yet – nothing to compare
+    cargoLock: readOptional(p.cargoLock),
+    serverToml: readOptional(p.serverToml),
   };
 }
 
@@ -99,8 +114,13 @@ export function setVersion(version, root = ROOT) {
   const pkgText = readFileSync(p.pkg, 'utf8');
   writeFileSync(p.pkg, pkgText.replace(/("version"\s*:\s*")[^"]*(")/, `$1${version}$2`));
   writeFileSync(p.cargoToml, setCargoTomlVersion(all.cargoToml, version));
+  if (all.serverToml !== null) {
+    writeFileSync(p.serverToml, setCargoTomlVersion(all.serverToml, version));
+  }
   if (all.cargoLock !== null) {
-    writeFileSync(p.cargoLock, setCargoLockVersion(all.cargoLock, version));
+    let lock = setCargoLockVersion(all.cargoLock, version);
+    if (all.serverToml !== null) lock = setCargoLockVersion(lock, version, SERVER_CRATE);
+    writeFileSync(p.cargoLock, lock);
   }
 }
 
@@ -113,12 +133,16 @@ function main(argv) {
       console.error('Fix: node scripts/version.mjs set <version>');
       return 1;
     }
-    console.log(`version ${readAll().pkg.version} – package.json, tauri.conf.json, Cargo.toml, Cargo.lock agree`);
+    console.log(
+      `version ${readAll().pkg.version} – package.json, tauri.conf.json, Cargo.toml (app + server), Cargo.lock agree`,
+    );
     return 0;
   }
   if (cmd === 'set' && arg) {
     setVersion(arg);
-    console.log(`version set to ${arg} (package.json, Cargo.toml, Cargo.lock); tauri.conf.json follows package.json`);
+    console.log(
+      `version set to ${arg} (package.json, Cargo.toml of app and server, Cargo.lock); tauri.conf.json follows package.json`,
+    );
     return 0;
   }
   console.error('usage: node scripts/version.mjs check | set <x.y.z>');

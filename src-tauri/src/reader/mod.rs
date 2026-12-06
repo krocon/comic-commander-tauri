@@ -3,7 +3,8 @@
 //!
 //! - `open` lists the book (by content, limits of 003), keeps the pages (`cover::choose::pages`:
 //!   images only, natural order) and hands out a **token** (E7). At most [`MAX_SESSIONS`] books
-//!   are open; the oldest is closed.
+//!   are open (the server sets its own limit, design 016 E11); beyond that the book that was
+//!   used least recently is closed.
 //! - Every open book gets one background **pass** (E1/E9): ZIP/TAR read the first bytes of each
 //!   page for its size; 7z and solid RAR are unpacked once, in order, into the page cache – their
 //!   page requests wait until the page is there. Closing cancels the pass.
@@ -30,7 +31,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 use url::PageRequest;
 
-/// Books open at once (a reader per window; the oldest is closed).
+/// Books open at once in the desktop app (a reader per window; the least recently used is closed).
 pub const MAX_SESSIONS: usize = 4;
 /// Page requests in work at once (E8).
 pub const MAX_WORKING: usize = 4;
@@ -440,7 +441,9 @@ impl Memory {
 }
 
 pub struct ReaderService {
+    /// Open books, the least recently used first.
     sessions: Mutex<VecDeque<Arc<Session>>>,
+    max_sessions: usize,
     /// Books being read from the page cache, by key – also the lock that keeps `trim` and
     /// `open` apart (review 005 #7).
     unpacks: Mutex<HashMap<String, Weak<Unpacked>>>,
@@ -461,8 +464,15 @@ fn modified_ms(meta: &std::fs::Metadata) -> i64 {
 
 impl ReaderService {
     pub fn new(cache_dir: &Path, limit: u64) -> Arc<Self> {
+        Self::with_sessions(cache_dir, limit, MAX_SESSIONS)
+    }
+
+    /// As [`ReaderService::new`] with room for `max_sessions` open books – the server reads for
+    /// several browsers (design 016 E11). An open PDF holds its file in memory.
+    pub fn with_sessions(cache_dir: &Path, limit: u64, max_sessions: usize) -> Arc<Self> {
         Arc::new(Self {
             sessions: Mutex::new(VecDeque::new()),
+            max_sessions: max_sessions.max(1),
             unpacks: Mutex::new(HashMap::new()),
             unpack_waiters: AtomicUsize::new(0),
             cache: Arc::new(PageCache::new(cache_dir, limit)),
@@ -604,13 +614,13 @@ impl ReaderService {
         })
     }
 
-    /// Adds an open session; beyond [`MAX_SESSIONS`] the oldest is closed.
+    /// Adds an open session; beyond the limit the least recently used is closed.
     fn register(&self, session: Arc<Session>) {
         let closed: Vec<Arc<Session>> = {
             let mut list = lock(&self.sessions);
             list.push_back(session);
             let mut out = Vec::new();
-            while list.len() > MAX_SESSIONS {
+            while list.len() > self.max_sessions {
                 out.extend(list.pop_front());
             }
             out
@@ -691,11 +701,14 @@ impl ReaderService {
         }
     }
 
+    /// The open book of `token`. Asking for it counts as use: a book that is being read is not
+    /// the one closed for a new one (design 016 E11).
     pub fn session(&self, token: &str) -> Option<Arc<Session>> {
-        lock(&self.sessions)
-            .iter()
-            .find(|s| s.token == token)
-            .cloned()
+        let mut list = lock(&self.sessions);
+        let i = list.iter().position(|s| s.token == token)?;
+        let session = list.remove(i)?;
+        list.push_back(session.clone());
+        Some(session)
     }
 
     /// Answers a page request (blocking).

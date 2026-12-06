@@ -215,6 +215,7 @@ pub fn split_chord(chord: &str) -> Option<(Vec<&str>, &str)> {
 
 /// Builds and sets the native menu (macOS). Compiled on every OS, so that a Linux build checks it
 /// too (called on macOS only).
+#[cfg(feature = "desktop")]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn apply(app: &tauri::AppHandle, spec: &MenuSpec) -> tauri::Result<()> {
     use tauri::menu::{

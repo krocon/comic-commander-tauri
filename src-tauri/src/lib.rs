@@ -1,6 +1,12 @@
-//! Comic Commander – Tauri backend.
+//! Comic Commander – the Rust backend.
+//!
+//! One core, two hosts (design 016): the desktop app (Tauri, feature `desktop`, on by default)
+//! and the windowless HTTP server for a NAS (crate `server/`, built without that feature – no
+//! Tauri, no WebKit). Everything a host needs is in [`app`].
 //!
 //! Module overview:
+//! - [`app`]           the app without a host: categories, scans, registry, covers, reader, jobs (design 016 E3)
+//! - [`folders`]       folder lists for the server's folder picker, library roots (design 016 E8/E9)
 //! - [`error`]         structured, serialisable errors (`FsError { code, message, path }`)
 //! - [`model`]         DTOs shared with the frontend (`src/app/core/scan/scan.models.ts`, `about.models.ts`)
 //! - [`paths`]         validation of paths coming from the frontend (`~`, absolute, no NUL)
@@ -13,8 +19,8 @@
 //! - [`book`]          comic books by content: ZIP/RAR/7z/TAR, list + one entry with limits (design 003)
 //! - [`cover`]         cover choice, decoder, sidecars, disk cache, LIFO pool, scheme `cccover` (design 003)
 //! - [`book_registry`] which books the scans listed – the only ones covers are served for
-//! - [`opener`]        open a listed book with the default app (design 004 E5, from files-and-folders)
-//! - [`platform`]      OS functions with one signature each: `desktop::reveal` (design 004 E5)
+//! - [`opener`]        a listed book as a file; with `desktop`: open it with the default app (design 004 E5)
+//! - `platform`        (`desktop`) OS functions with one signature each: `desktop::reveal` (design 004 E5)
 //! - [`pdf`]           PDF books: pages, sizes, fast way for scans, rendering with hayro (design 006)
 //! - [`reader`]        open books, pages in reading order, page cache, scheme `ccpage` (design 005)
 //! - [`reading_state`] last page per book in `reading-state.json` (design 005 E5)
@@ -22,18 +28,21 @@
 //! - [`app_menu`]      native menu bar of macOS from the frontend's menu model (design 008)
 //! - [`keymap_file`]   the user's shortcut overrides `keymap.json` (design 008 E2)
 //! - [`about`]         data for the About dialog (version, platform)
-//! - [`commands`]      thin Tauri command layer (validate, `spawn_blocking`, never synchronous)
+//! - `commands`        (`desktop`) thin Tauri command layer (`spawn_blocking`, never synchronous)
 
 pub mod about;
+pub mod app;
 pub mod app_menu;
 pub mod book;
 pub mod book_registry;
 pub mod categories;
 pub mod comic_info;
+#[cfg(feature = "desktop")]
 pub mod commands;
 pub mod config_file;
 pub mod cover;
 pub mod error;
+pub mod folders;
 pub mod fs_atomic;
 pub mod jobs;
 pub mod keymap_file;
@@ -42,6 +51,7 @@ pub mod model;
 pub mod opener;
 pub mod paths;
 pub mod pdf;
+#[cfg(feature = "desktop")]
 pub mod platform;
 pub mod reader;
 pub mod reading_state;
@@ -50,6 +60,7 @@ pub mod scan_cache;
 pub mod scan_hub;
 
 /// The HTTP answer of the cover scheme: images are immutable (the URL holds the book's mtime).
+#[cfg(feature = "desktop")]
 fn http_reply(reply: cover::Reply) -> tauri::http::Response<Vec<u8>> {
     let cache = if reply.status == 200 {
         "public, max-age=31536000, immutable"
@@ -70,6 +81,8 @@ fn http_reply(reply: cover::Reply) -> tauri::http::Response<Vec<u8>> {
         })
 }
 
+/// Starts the desktop app.
+#[cfg(feature = "desktop")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -115,12 +128,9 @@ pub fn run() {
             // trim the cover cache once per start, in the background
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                if let Ok(c) = commands::covers(&handle) {
-                    c.trim_cache();
-                }
-                // pages unpacked in earlier sessions (design 005 E1)
-                if let Ok(r) = commands::reader(&handle) {
-                    r.trim_cache();
+                // covers, and pages unpacked in earlier sessions (design 005 E1)
+                if let Ok(core) = commands::core(&handle) {
+                    core.trim_caches();
                 }
             });
             Ok(())

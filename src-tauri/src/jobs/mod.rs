@@ -118,6 +118,73 @@ impl Reporter {
     }
 }
 
+/// A listener of a [`Broadcast`].
+pub type Listener<E> = Arc<dyn Fn(E) + Send + Sync>;
+
+struct BroadcastInner<E> {
+    listeners: Vec<Listener<E>>,
+    last: Option<E>,
+    closed: bool,
+}
+
+/// The events of one run for any number of listeners (design 016 E11): a browser tab that was
+/// loaded again – or a second device – joins the running job and first gets the last state.
+/// The desktop app has one listener, the window.
+pub struct Broadcast<E> {
+    inner: Mutex<BroadcastInner<E>>,
+}
+
+/// Calls a listener; a panicking one never takes the job thread down.
+fn deliver<E>(listener: &Listener<E>, event: E) {
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| listener(event)));
+}
+
+impl<E: Clone> Broadcast<E> {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self {
+            inner: Mutex::new(BroadcastInner {
+                listeners: Vec::new(),
+                last: None,
+                closed: false,
+            }),
+        })
+    }
+
+    /// Adds a listener – it gets the last event at once; `false` when the run is over.
+    pub fn subscribe(&self, listener: Listener<E>) -> bool {
+        let mut inner = lock(&self.inner);
+        if inner.closed {
+            return false;
+        }
+        if let Some(last) = inner.last.clone() {
+            deliver(&listener, last);
+        }
+        inner.listeners.push(listener);
+        true
+    }
+
+    /// Sends to every listener. The lock is held, so every listener sees the events in order;
+    /// listeners only pass the event on (a channel), they never block.
+    pub fn send(&self, event: E) {
+        let mut inner = lock(&self.inner);
+        for l in &inner.listeners {
+            deliver(l, event.clone());
+        }
+        inner.last = Some(event);
+    }
+
+    /// The run is over: the listeners are let go (an event stream ends when its listener drops).
+    pub fn close(&self) {
+        let listeners = {
+            let mut inner = lock(&self.inner);
+            inner.closed = true;
+            inner.last = None;
+            std::mem::take(&mut inner.listeners)
+        };
+        drop(listeners);
+    }
+}
+
 /// Kind → (id, control) of the running jobs.
 type RunningMap = Arc<Mutex<HashMap<&'static str, (String, Arc<Control>)>>>;
 
@@ -218,6 +285,42 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         c.cancel();
         assert!(!t.join().unwrap());
+    }
+
+    fn recorder() -> (Listener<u32>, Arc<Mutex<Vec<u32>>>) {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let l = log.clone();
+        (Arc::new(move |e| lock(&l).push(e)), log)
+    }
+
+    /// Design 016 E11: a late listener gets the last state, then everything; `close` lets the
+    /// listeners go.
+    #[test]
+    fn broadcast_serves_late_listeners_and_ends() {
+        let bus = Broadcast::<u32>::new();
+        bus.send(1); // nobody listens yet
+        let (first, first_log) = recorder();
+        assert!(bus.subscribe(first.clone()));
+        bus.send(2);
+        let (late, late_log) = recorder();
+        assert!(bus.subscribe(late.clone()));
+        bus.send(3);
+        assert_eq!(*lock(&first_log), [1, 2, 3]);
+        assert_eq!(*lock(&late_log), [2, 3], "the last state first");
+        // a panicking listener does not stop the others
+        assert!(bus.subscribe(Arc::new(|_| panic!("boom"))));
+        bus.send(4);
+        assert_eq!(*lock(&first_log), [1, 2, 3, 4]);
+        // the bus holds the listeners until the run is over
+        assert_eq!(Arc::strong_count(&first), 2);
+        bus.close();
+        assert_eq!(Arc::strong_count(&first), 1);
+        assert_eq!(Arc::strong_count(&late), 1);
+        let (after, after_log) = recorder();
+        assert!(!bus.subscribe(after), "over: nobody joins");
+        bus.send(5);
+        assert!(lock(&after_log).is_empty());
+        assert_eq!(*lock(&first_log), [1, 2, 3, 4]);
     }
 
     #[test]

@@ -1,0 +1,40 @@
+[package]
+name = "comic-commander-server"
+version = "1.0.1"
+description = "Comic Commander without a window: the comic browser as an HTTP server for a NAS (Docker, Unraid)"
+authors = ["krocon"]
+license = "MIT"
+repository = "https://github.com/krocon/comic-commander-tauri"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[dependencies]
+# the app core without Tauri (design 016 E2)
+cc_lib = { package = "comic-commander-tauri", path = "..", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# design 016 E4: the HTTP stack (hyper, tokio and tower are in the lock file of the desktop app already)
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "net", "signal", "sync", "time", "macros", "fs", "io-util"] }
+# our own accept loop instead of `axum::serve`: connections with a timer (a request head that never
+# ends is dropped) and a limit
+hyper = { version = "1.12", features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+tower = { version = "0.5", features = ["util"] }
+# the event stream of a command is a `Stream`
+futures-core = "0.3"
+# a download is the file as a stream
+tokio-util = { version = "0.7", features = ["io"] }
+# `Authorization: Basic …` (design 016 E10)
+base64 = "0.22"
+# file names in `Content-Disposition` (RFC 5987)
+percent-encoding = "2"
+
+[dev-dependencies]
+tempfile = "3"
+# reading the answers of the router
+http-body-util = "0.1"
+# test books (as the builders in cc_lib's own tests)
+zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }

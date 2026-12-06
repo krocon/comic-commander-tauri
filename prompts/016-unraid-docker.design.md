@@ -93,7 +93,7 @@ nicht.
 | Weg | Inhalt |
 |---|---|
 | `POST /api/<command>` | Argumente als JSON-Objekt (camelCase, wie bei `invoke`), Header `Content-Type: application/json` + `X-CC-Request: 1` → `200` + JSON-Ergebnis; Fehler: Status + `FsError` |
-| … mit Ereignissen | `open_category`, `open_book`, `start_generate_thumbs`, `attach_job` antworten mit `text/event-stream`: zuerst `event: result` (Rückgabewert) **oder** `event: error` (`FsError`, Ende), danach `event: message` je Ereignis; `: ping` alle 15 s; `X-Accel-Buffering: no`. Lässt der Lauf seinen Empfänger los, kommt `event: end` und der Strom schließt. Endet er **ohne** `end` (Verbindung weg), meldet die Fassade dem Store das passende Schluss-Ereignis (`failed` bzw. `metaDone { cancelled: true }`) |
+| … mit Ereignissen | `open_category`, `open_book`, `start_generate_thumbs`, `attach_job` antworten mit `text/event-stream`: zuerst `event: result` (Rückgabewert), danach `event: message` je Ereignis; `: ping` alle 15 s; `X-Accel-Buffering: no`. Schlägt der Command fehl, antwortet er wie jeder andere mit Status + `FsError`. Lässt der Lauf seinen Empfänger los, kommt `event: end` und der Strom schließt. Endet er **ohne** `end` (Verbindung weg, oder der Client kam nicht nach: > 512 wartende Ereignisse), meldet die Fassade dem Store das passende Schluss-Ereignis (`failed` bzw. `metaDone { cancelled: true }`) |
 | `GET /cover/<cat>.<book>.<dim>?v=<mtime>` | wie `cccover` (A17), Status nach A22, `immutable` |
 | `GET /page/<token>.<seite>.<breite>` | wie `ccpage` (A29) |
 | `GET /download/<cat>.<book>` | das Buch als Anhang (`Content-Disposition` nach RFC 6266/5987), nur Bücher der Registry |
@@ -159,10 +159,11 @@ src-tauri/src/commands.rs     dünn: AppHandle → AppCore; Dialoge, Menü, Voll
 src-tauri/src/reader/mod.rs   Grenze als Parameter, Verdrängen nach Nutzung
 src-tauri/src/jobs/mod.rs     Ereignis-Verteiler je Lauf (mehrere Empfänger, letzter Stand)
 src-tauri/server/             NEU  Crate comic-commander-server
-  src/main.rs                 Umgebung lesen, binden, SIGTERM/SIGINT, `--healthcheck`, `--version`
+  src/main.rs                 Umgebung lesen, Ordner prüfen, binden, SIGTERM/SIGINT, `--healthcheck`, `--version`
   src/config.rs               Einstellungen prüfen (rein)
+  src/server.rs               Zustand, Routen, eigene Annahmeschleife (hyper: Timer, ≤ 512 Verbindungen, Stopp ≤ 2 s)
   src/api.rs                  Command-Name → AppCore (spawn_blocking), Fehler → Status
-  src/events.rs               Sink → Ereignisstrom (≤ 1024 wartende Ereignisse, sonst Ende; ≤ 64 Ströme, sonst 503)
+  src/events.rs               Sink → Ereignisstrom (≤ 512 wartende Ereignisse, sonst Ende; ≤ 32 Ströme, sonst 503)
   src/images.rs               /cover, /page, /download
   src/guard.rs                Host, Same-Origin, Passwort, Antwort-Header (rein + Schicht)
   src/web.rs                  statische Dateien
