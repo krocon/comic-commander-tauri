@@ -170,7 +170,8 @@ pub fn valid_host_name(name: &str) -> bool {
         && !name.contains("..")
 }
 
-#[cfg(test)]
+// the settings of a Linux container: `/config` is no absolute path on Windows
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::collections::HashMap;

@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!--
+  Profile of a template repository for Unraid's Community Apps (design 016 E13) – a draft.
+  Community Apps reads it from the root of the repository that holds the templates
+  (https://github.com/unraid/unraid-community-apps-starter): copy this file there as
+  ca_profile.xml and comic-commander.xml as templates/comic-commander.xml, set the TemplateURL
+  of the template to that place, then run Validate and Scan on https://ca.unraid.net/submit.
+-->
+<CommunityApplications>
+  <Profile>
+    Templates for the apps of Marc Kronberg. Comic Commander: a comic browser and reader for CBZ, CBR, CB7, CBT and PDF with cover thumbnails, served to any browser on your network. Support: https://github.com/krocon/comic-commander-tauri/issues
+  </Profile>
+  <Icon>https://raw.githubusercontent.com/krocon/comic-commander-tauri/main/src-tauri/icons/128x128@2x.png</Icon>
+  <WebPage>https://github.com/krocon/comic-commander-tauri</WebPage>
+</CommunityApplications>

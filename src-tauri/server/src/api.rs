@@ -608,7 +608,9 @@ mod tests {
         let (status, inner) = t.call("list_folders", json!({ "path": sub })).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(inner["parent"], json!(t.lib.to_string_lossy()));
-        let (status, e) = t.call("list_folders", json!({ "path": "/" })).await;
+        // above the library (a path that is absolute on every system)
+        let above = t.lib.parent().unwrap().to_string_lossy().into_owned();
+        let (status, e) = t.call("list_folders", json!({ "path": above })).await;
         assert_eq!(
             (status, e["code"].as_str()),
             (StatusCode::BAD_REQUEST, Some("outside_library"))
@@ -618,8 +620,14 @@ mod tests {
     #[tokio::test]
     async fn a_thumbnail_job_reports_to_its_stream_and_to_one_that_joins() {
         let t = server();
-        for i in 0..60 {
-            std::fs::write(t.lib.join(format!("broken {i:02}.cbz")), b"no archive").unwrap();
+        // real books with a page that takes a moment to scale: the job is still at work when it
+        // is paused right after its start
+        let page = build::jpeg(600, 900, 1);
+        for i in 0..40 {
+            build::cbz(
+                &t.lib.join(format!("Band {i:02}.cbz")),
+                &[("1.jpg", page.clone())],
+            );
         }
         category(&t).await;
         let (_, none) = t

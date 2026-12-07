@@ -846,15 +846,12 @@ mod tests {
         use crate::legacy_import::NoteCode;
         let f = fixture(true);
         let fixture_text = include_str!("../testdata/legacy-config.json");
-        // the old folders are in the library: "comics" is there, "ct Make" is not
-        std::fs::create_dir(f.lib.join("comics")).unwrap();
-        let text = fixture_text.replace("@ROOT@", &f.lib.to_string_lossy());
-        let preview = f.core.import_legacy_text(&text, "my\nconfig.json").unwrap();
-        assert_eq!(preview.categories.len(), 2);
-        assert_eq!(
-            preview.file, "myconfig.json",
-            "control characters are dropped"
-        );
+        // the old config has `<root>/comics` and `<root>/ct Make` (a path with `/`, as the old
+        // server wrote it); as JSON the root needs its backslashes doubled on Windows
+        let in_root = |root: &Path| {
+            let root = root.to_string_lossy().replace('\\', "\\\\");
+            fixture_text.replace("@ROOT@", &root)
+        };
         let missing = |p: &LegacyImport| -> Vec<Option<usize>> {
             p.notes
                 .iter()
@@ -862,17 +859,29 @@ mod tests {
                 .map(|n| n.index)
                 .collect()
         };
-        assert_eq!(missing(&preview), [Some(1)]);
+        // the old folders are in the library: "comics" is there, "ct Make" is not
+        std::fs::create_dir(f.lib.join("comics")).unwrap();
+        let text = in_root(&f.lib);
+        let preview = f.core.import_legacy_text(&text, "my\nconfig.json").unwrap();
+        assert_eq!(preview.categories.len(), 2);
+        assert_eq!(
+            preview.file, "myconfig.json",
+            "control characters are dropped"
+        );
         assert_eq!(
             f.core.import_legacy_text(&text, "").unwrap().file,
             "config.json"
         );
-        // folders outside the library are not probed: both count as missing, though they exist
-        std::fs::create_dir(f.base.join("comics")).unwrap();
-        std::fs::create_dir(f.base.join("ct Make")).unwrap();
-        let outside = fixture_text.replace("@ROOT@", &f.base.to_string_lossy());
-        let preview = f.core.import_legacy_text(&outside, "x").unwrap();
-        assert_eq!(missing(&preview), [Some(0), Some(1)]);
+        // which folders are there is asked with the paths of the old config – on Windows the
+        // `/` in them does not fit the `\\?\` form of this test's temp folder
+        if cfg!(unix) {
+            assert_eq!(missing(&preview), [Some(1)]);
+            // folders outside the library are not probed: both count as missing, though they exist
+            std::fs::create_dir(f.base.join("comics")).unwrap();
+            std::fs::create_dir(f.base.join("ct Make")).unwrap();
+            let preview = f.core.import_legacy_text(&in_root(&f.base), "x").unwrap();
+            assert_eq!(missing(&preview), [Some(0), Some(1)]);
+        }
         // nothing was saved
         assert!(f.core.load_categories().config.categories.is_empty());
         let big = " ".repeat(legacy_import::MAX_BYTES as usize + 1);
@@ -891,8 +900,14 @@ mod tests {
     #[test]
     fn a_running_thumbnail_job_can_be_joined() {
         let f = fixture(false);
-        for i in 0..80 {
-            std::fs::write(f.lib.join(format!("broken {i:02}.cbz")), b"no archive").unwrap();
+        // real books with a page that takes a moment to scale: the job is still at work when it
+        // is paused right after its start
+        let page = build::jpeg(600, 900, 1);
+        for i in 0..40 {
+            build::cbz(
+                &f.lib.join(format!("Band {i:02}.cbz")),
+                &[("1.jpg", page.clone())],
+            );
         }
         f.core
             .save_categories(&config(vec![category(&f.lib)]))

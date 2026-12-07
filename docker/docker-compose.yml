@@ -1,0 +1,24 @@
+# Comic Commander with Docker Compose (design 016). Settings: docs/server.md.
+#
+#   docker compose -f docker/docker-compose.yml up -d      →  http://localhost:8080
+services:
+  comic-commander:
+    image: ghcr.io/krocon/comic-commander:latest
+    container_name: comic-commander
+    restart: unless-stopped
+    ports:
+      - '8080:8080'
+    environment:
+      # the user the files in /config belong to (Unraid: 99 / 100, a desktop Linux: 1000 / 1000)
+      PUID: '1000'
+      PGID: '1000'
+      # ask for a password (any user name):
+      # CC_PASSWORD: 'change-me'
+      # the name a reverse proxy calls the server by:
+      # CC_ALLOWED_HOSTS: 'comics.example.com'
+    volumes:
+      # categories, reading positions and the cache (covers, pages)
+      - ./config:/config
+      # the library – read-only is enough, nothing is ever written there.
+      # More folders: map them below /comics, e.g. /path/to/manga:/comics/manga:ro
+      - /path/to/comics:/comics:ro

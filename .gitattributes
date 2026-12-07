@@ -15,3 +15,6 @@
 *.jpg binary
 *.ico binary
 *.icns binary
+
+# Shell scripts run inside Linux containers: a CRLF after `#!/bin/sh` breaks them
+*.sh text eol=lf

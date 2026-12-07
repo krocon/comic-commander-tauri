@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<!--
+  Comic Commander for Unraid (design 016) – a Docker template, format: Container version="2"
+  as in https://github.com/unraid/unraid-community-apps-starter (templates/example-app.xml).
+
+  Install without Community Apps: copy this file to the flash drive as
+    /boot/config/plugins/dockerMan/templates-user/my-comic-commander.xml
+  then Docker tab → Add Container → Template → comic-commander. Steps: docs/unraid.md.
+
+  For a listing in Community Apps this file goes into a template repository
+  (templates/comic-commander.xml, next to ca_profile.xml) and TemplateURL names that place.
+-->
+<Container version="2">
+  <Name>comic-commander</Name>
+  <Repository>ghcr.io/krocon/comic-commander:latest</Repository>
+  <Registry>https://ghcr.io/krocon/comic-commander</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Icon>https://raw.githubusercontent.com/krocon/comic-commander-tauri/main/src-tauri/icons/128x128@2x.png</Icon>
+  <!-- the port in the entry is the port of the container, Unraid puts the mapped one in -->
+  <WebUI>http://[IP]:[PORT:8080]</WebUI>
+  <Overview>Comic Commander shows a comic library (CBZ, CBR, CB7, CBT, PDF) as a grid of cover thumbnails – or as a bookshelf – and opens the books in a built-in reader, in any browser on your network. Filter and sort, series and folder views, ComicInfo.xml, zoom, rotate, manga (right to left), reading positions. The library can be mapped read-only: nothing is ever written into the comic folders, thumbnails and settings live in the appdata folder. No account needed; a password is optional.</Overview>
+  <Support>https://github.com/krocon/comic-commander-tauri/issues</Support>
+  <Project>https://github.com/krocon/comic-commander-tauri</Project>
+  <TemplateURL>https://raw.githubusercontent.com/krocon/comic-commander-tauri/main/distribution/manifests/unraid/comic-commander.xml</TemplateURL>
+  <ReadMe>https://raw.githubusercontent.com/krocon/comic-commander-tauri/main/docs/unraid.md</ReadMe>
+  <Category>MediaApp:Books MediaServer:Books</Category>
+  <ExtraSearchTerms>comic comics manga cbz cbr cb7 cbt pdf reader bookshelf</ExtraSearchTerms>
+  <License>MIT</License>
+  <Screenshot>https://raw.githubusercontent.com/krocon/comic-commander-tauri/main/site/img/grid.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/krocon/comic-commander-tauri/main/site/img/shelf.png</Screenshot>
+
+  <Config Name="WebUI" Target="8080" Default="8080" Mode="tcp" Description="Port of the web interface." Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="Comics" Target="/comics" Default="" Mode="ro" Description="Your comic library. Read-only is enough: Comic Commander never writes into it. More shares: add a path below /comics, e.g. /comics/manga." Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/comic-commander" Mode="rw" Description="Categories, reading positions and the cache of thumbnails and pages (cache/, up to about 3 GB)." Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Password" Target="CC_PASSWORD" Default="" Description="Optional. If set, the browser asks for it (any user name). Use HTTPS (a reverse proxy) when the server is reachable from outside your network." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Allowed host names" Target="CC_ALLOWED_HOSTS" Default="" Description="Only for a reverse proxy or a name with dots: the names the server answers to, separated by commas, e.g. comics.example.com,tower.fritz.box. Addresses, names without a dot and *.local always work." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="PUID" Target="PUID" Default="99" Description="User the server runs as; the files in appdata belong to it (99 = nobody)." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="PGID" Target="PGID" Default="100" Description="Group the server runs as (100 = users)." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="UMASK" Target="UMASK" Default="022" Description="Permissions of new files in appdata." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+</Container>
