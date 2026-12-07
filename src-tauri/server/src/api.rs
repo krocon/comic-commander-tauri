@@ -4,9 +4,10 @@
 //! thread, turn an `FsError` into a status.
 //!
 //! Commands that report events (`open_category`, `open_book`, `start_generate_thumbs`,
-//! `attach_job`) answer with an event stream ([`crate::events`]). What needs a window or a
-//! desktop (`pick_folder`, `open_book_external`, `reveal_book`, `toggle_fullscreen`,
-//! `set_app_menu`, `quit_app`) does not exist here.
+//! `start_find_duplicates`, `attach_job`) answer with an event stream ([`crate::events`]). What
+//! needs a window or a desktop (`pick_folder`, `open_book_external`, `reveal_book`,
+//! `toggle_fullscreen`, `set_app_menu`, `quit_app`) does not exist here – and neither does
+//! `start_dedupe` (design 010 §8): the server is a network face, it never deletes a book.
 
 use crate::events::{self, Outbox};
 use crate::server::{MAX_BODY, NAME, Server, VERSION};
@@ -17,6 +18,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use cc_lib::app::AppCore;
 use cc_lib::categories::CategoriesConfig;
+use cc_lib::duplicates::model::DupOptions;
 use cc_lib::error::{FsError, FsErrorCode};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -36,7 +38,8 @@ pub fn status_of(code: FsErrorCode) -> StatusCode {
         | C::InvalidMenu
         | C::OutsideLibrary => StatusCode::BAD_REQUEST,
         C::PermissionDenied => StatusCode::FORBIDDEN,
-        C::JobRunning => StatusCode::CONFLICT,
+        // both only come from the job that removes copies – which the server does not offer
+        C::JobRunning | C::DuplicateChanged => StatusCode::CONFLICT,
         C::ArchiveError
         | C::ArchiveTooLarge
         | C::ArchiveEncrypted
@@ -45,7 +48,9 @@ pub fn status_of(code: FsErrorCode) -> StatusCode {
         | C::NoImage => StatusCode::UNPROCESSABLE_ENTITY,
         C::Busy => StatusCode::SERVICE_UNAVAILABLE,
         C::Timeout => StatusCode::GATEWAY_TIMEOUT,
-        C::NoHomeDirectory | C::Io | C::ProgramNotFound => StatusCode::INTERNAL_SERVER_ERROR,
+        C::NoHomeDirectory | C::Io | C::ProgramNotFound | C::TrashFailed => {
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
     }
 }
 
@@ -191,6 +196,14 @@ struct SaveSettings {
 #[derive(Deserialize)]
 struct What {
     what: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FindDuplicates {
+    category_id: String,
+    #[serde(default)]
+    options: DupOptions,
 }
 
 #[derive(Deserialize)]
@@ -363,16 +376,28 @@ pub async fn command(
             })
             .await
         }
+        "start_find_duplicates" => {
+            let a = args!(FindDuplicates);
+            stream(&server, move |out| {
+                core.start_find_duplicates(
+                    &a.category_id,
+                    a.options,
+                    Arc::new(move |e| out.send(&e)),
+                )
+            })
+            .await
+        }
         "attach_job" => {
             let a = args!(Kind);
             stream(&server, move |out| {
                 // the job lets this listener go when its stream is gone (a closed tab)
                 let stream = out.clone();
-                Ok(core.attach_job_while(
-                    &a.kind,
-                    Arc::new(move |e| out.send(&e)),
-                    Some(Arc::new(move || stream.is_open())),
-                ))
+                let alive: cc_lib::jobs::Alive = Arc::new(move || stream.is_open());
+                Ok(if a.kind == cc_lib::jobs::duplicates::KIND {
+                    core.attach_duplicates_while(Arc::new(move |e| out.send(&e)), Some(alive))
+                } else {
+                    core.attach_job_while(&a.kind, Arc::new(move |e| out.send(&e)), Some(alive))
+                })
             })
             .await
         }
@@ -600,6 +625,8 @@ mod tests {
             "import_settings",
             "set_window_theme",
             "take_opened_books",
+            // design 010 §8: the server never deletes a book
+            "start_dedupe",
             "nonsense",
         ] {
             let (status, e) = t.call(desktop, json!({})).await;
@@ -965,5 +992,161 @@ mod tests {
             status_of(FsErrorCode::Io),
             StatusCode::INTERNAL_SERVER_ERROR
         );
+        assert_eq!(
+            status_of(FsErrorCode::DuplicateChanged),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            status_of(FsErrorCode::TrashFailed),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+
+    /// Design 010 §8: the duplicate search runs on the server, reports to its stream and to a
+    /// tab that joins; removing copies is no command here, whatever is sent.
+    #[tokio::test]
+    async fn a_duplicate_search_reports_to_its_stream_and_to_one_that_joins() {
+        let t = server();
+        // real pages that take a moment to decode: the job is still at work when it is paused
+        // right after its start. Every book has other bytes (the note), all have the same pages.
+        let page = build::jpeg(600, 900, 1);
+        for i in 0..40 {
+            build::cbz(
+                &t.lib.join(format!("Band {i:02}.cbz")),
+                &[
+                    ("1.jpg", page.clone()),
+                    ("2.jpg", page.clone()),
+                    ("3.jpg", page.clone()),
+                    ("note.txt", format!("book {i}").into_bytes()),
+                ],
+            );
+        }
+        // three names of the same bytes
+        let original = t.lib.join("Band 00.cbz");
+        std::fs::copy(&original, t.lib.join("Kopie ä 🦸.cbz")).unwrap();
+        std::fs::create_dir(t.lib.join("sub")).unwrap();
+        std::fs::copy(&original, t.lib.join("sub").join("x.cbz")).unwrap();
+        let cat = category(&t).await;
+        let (_, none) = t
+            .fetch(post("attach_job", json!({ "kind": "duplicates" })))
+            .await;
+        let none = String::from_utf8(none).unwrap();
+        assert!(none.contains("event: result\ndata: null"), "{none}");
+        // errors answer like any command
+        let (status, e) = t
+            .call(
+                "start_find_duplicates",
+                json!({ "categoryId": "c000000000000", "options": {} }),
+            )
+            .await;
+        assert_eq!(
+            (status, e["code"].as_str()),
+            (StatusCode::NOT_FOUND, Some("unknown_category"))
+        );
+        let (status, e) = t.call("start_find_duplicates", json!({})).await;
+        assert_eq!(
+            (status, e["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("bad_request"))
+        );
+        // start: the id is the result; the stream stays open while the job runs
+        let started = t
+            .send(post(
+                "start_find_duplicates",
+                json!({ "categoryId": cat, "options": { "similar": true, "name": true, "threshold": 8 } }),
+            ))
+            .await;
+        let mut body = started.into_body();
+        let first = body.frame().await.unwrap().unwrap().into_data().unwrap();
+        let first = String::from_utf8(first.to_vec()).unwrap();
+        let id = first
+            .split("data: ")
+            .nth(1)
+            .and_then(|d| serde_json::from_str::<String>(d.trim()).ok())
+            .unwrap_or_else(|| panic!("{first}"));
+        assert!(id.starts_with("duplicates-"), "{id}");
+        let (status, _) = t
+            .call("pause_job", json!({ "jobId": id, "paused": true }))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, e) = t
+            .call("start_find_duplicates", json!({ "categoryId": cat }))
+            .await;
+        assert_eq!(
+            (status, e["code"].as_str()),
+            (StatusCode::CONFLICT, Some("job_running"))
+        );
+        // a second tab joins and gets the same id; the thumbnail job is another kind
+        let joined = t
+            .send(post("attach_job", json!({ "kind": "duplicates" })))
+            .await;
+        let (_, thumbs) = t
+            .fetch(post("attach_job", json!({ "kind": "thumbs" })))
+            .await;
+        assert!(String::from_utf8(thumbs).unwrap().contains("data: null"));
+        t.call("pause_job", json!({ "jobId": id, "paused": false }))
+            .await;
+        let joined = frames(joined).await;
+        assert_eq!(joined[0], ("result".to_owned(), json!(id)));
+        assert_eq!(joined.last().unwrap().0, "end");
+        let done = joined
+            .iter()
+            .find(|(_, d)| d["kind"] == "done")
+            .map(|(_, d)| d.clone())
+            .unwrap_or_else(|| panic!("{joined:?}"));
+        assert_eq!(done["cancelled"], false);
+        assert_eq!(done["stats"]["books"], 42);
+        // all books have the same pages: one group; in it the three files with the same bytes
+        let groups = done["groups"].as_array().unwrap();
+        assert_eq!(groups.len(), 1, "{groups:?}");
+        assert_eq!(groups[0]["kind"], "similar");
+        let members = groups[0]["members"].as_array().unwrap();
+        assert_eq!(members.len(), 42);
+        let id_of = |p: &std::path::Path| cc_lib::scan::book_id(&p.to_string_lossy());
+        let mut same_bytes: Vec<&str> = members
+            .iter()
+            .filter(|m| m["relation"] == "identical")
+            .map(|m| m["bookId"].as_str().unwrap())
+            .collect();
+        same_bytes.sort_unstable();
+        let mut expected = [
+            id_of(&original),
+            id_of(&t.lib.join("Kopie ä 🦸.cbz")),
+            id_of(&t.lib.join("sub").join("x.cbz")),
+        ];
+        expected.sort_unstable();
+        assert_eq!(same_bytes, expected);
+        assert!(members.iter().all(|m| m["container"] == "zip"));
+        // no full path of the server in any event
+        let lib = t.lib.to_string_lossy().into_owned();
+        for (_, data) in &joined {
+            assert!(!data.to_string().contains(&lib), "{data}");
+        }
+        // the first stream ends too
+        let rest = tokio::time::timeout(Duration::from_secs(60), body.collect())
+            .await
+            .expect("the first stream ends")
+            .unwrap()
+            .to_bytes();
+        let rest = String::from_utf8(rest.to_vec()).unwrap();
+        assert!(
+            rest.contains("\"kind\":\"done\"") && rest.ends_with("event: end\ndata: {}\n\n"),
+            "{rest}"
+        );
+        // removing copies: no such command, nothing is touched
+        let shown = |m: &Value| json!({ "bookId": m["bookId"], "size": 1, "modifiedMs": 1 });
+        let (status, e) = t
+            .call(
+                "start_dedupe",
+                json!({ "categoryId": cat, "threshold": 8, "groups": [{
+                    "keep": shown(&members[0]),
+                    "remove": [{ "bookId": members[1]["bookId"], "size": 1, "modifiedMs": 1, "relation": "identical" }]
+                }] }),
+            )
+            .await;
+        assert_eq!(
+            (status, e["code"].as_str()),
+            (StatusCode::NOT_FOUND, Some("unknown_command"))
+        );
+        assert_eq!(std::fs::read_dir(&t.lib).unwrap().count(), 42);
     }
 }

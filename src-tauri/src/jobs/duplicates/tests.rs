@@ -1,0 +1,330 @@
+//! Tests of the job `duplicates` (design 010 §4): events, the cache file, the guard.
+
+use super::*;
+use crate::book::tests::build;
+use crate::duplicates::cache;
+use crate::duplicates::model::{DupGroup, DupStats, Relation};
+use crate::duplicates::tests::{EXTENSIONS, Lib, lib, refs, testimg};
+use crate::error::FsErrorCode;
+use std::fs;
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
+
+const CATEGORY: &str = "c0000000000a1";
+
+struct Fixture {
+    lib: Lib,
+    cache: tempfile::TempDir,
+    target: Target,
+}
+
+fn fixture() -> Fixture {
+    let lib = lib();
+    let target = Target {
+        category_id: CATEGORY.into(),
+        base_dir: lib.root.to_string_lossy().into_owned(),
+        extensions: EXTENSIONS.iter().map(|e| (*e).to_owned()).collect(),
+        live_categories: vec![CATEGORY.into()],
+    };
+    Fixture {
+        lib,
+        cache: tempfile::tempdir().unwrap(),
+        target,
+    }
+}
+
+fn run_job(f: &Fixture, options: &DupOptions) -> Vec<DupEvent> {
+    run_guarded(f, options, &|_| true)
+}
+
+fn run_guarded(
+    f: &Fixture,
+    options: &DupOptions,
+    allowed: &(dyn Fn(&Path) -> bool + Sync),
+) -> Vec<DupEvent> {
+    let events = Mutex::new(Vec::new());
+    run(
+        &f.target,
+        f.cache.path(),
+        options,
+        allowed,
+        &Control::default(),
+        &|e| events.lock().unwrap().push(e),
+    );
+    events.into_inner().unwrap()
+}
+
+fn done(events: &[DupEvent]) -> (Vec<DupGroup>, DupStats, bool) {
+    match events.last() {
+        Some(DupEvent::Done {
+            groups,
+            stats,
+            cancelled,
+            ..
+        }) => (groups.clone(), stats.clone(), *cancelled),
+        other => panic!("no done: {other:?}"),
+    }
+}
+
+/// Three kinds of duplicates and a broken book.
+fn collection(l: &Lib) {
+    let pages = testimg::pages(1, 4, 85);
+    build::cbz(&l.path("Asterix 01.cbz"), &refs(&pages));
+    fs::copy(l.path("Asterix 01.cbz"), l.path("alt/Kopie ä 🦸.cbz")).unwrap();
+    build::cbt(&l.path("neu/Asterix 01 neu.cbt"), &refs(&pages));
+    build::cbz(&l.path("Band 01.cbz"), &refs(&testimg::pages(2, 4, 85)));
+    build::cb7(
+        &l.path("Band_1.cb7"),
+        &refs(&testimg::pages(3, 4, 85)),
+        false,
+    );
+    build::cbz(&l.path("Einzeln.cbz"), &refs(&testimg::pages(4, 4, 85)));
+    fs::write(l.path("kaputt.cbz"), b"PK\x03\x04 nothing").unwrap();
+}
+
+fn all_files(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(d) = todo.pop() {
+        for e in fs::read_dir(d).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                todo.push(p);
+            } else {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn from_listing_to_done_with_no_full_path_in_any_event() {
+    let f = fixture();
+    collection(&f.lib);
+    let before = all_files(&f.lib.root);
+    let events = run_job(&f, &DupOptions::default());
+    assert!(
+        matches!(
+            events[0],
+            DupEvent::Progress {
+                phase: DupPhase::Listing,
+                done: 0,
+                ..
+            }
+        ),
+        "{:?}",
+        events[0]
+    );
+    let (groups, stats, cancelled) = done(&events);
+    assert!(!cancelled);
+    assert_eq!(stats.books, 7);
+    let kinds: Vec<(Relation, usize)> = groups.iter().map(|g| (g.kind, g.members.len())).collect();
+    assert_eq!(kinds, [(Relation::Similar, 3), (Relation::Name, 2)]);
+    let Some(DupEvent::Done { error_list, .. }) = events.last() else {
+        unreachable!()
+    };
+    assert_eq!(error_list.len(), 1);
+    assert_eq!(
+        (error_list[0].rel_path.as_str(), error_list[0].code),
+        ("kaputt.cbz", FsErrorCode::ArchiveError)
+    );
+    // only `relPath` and ids leave the backend
+    let root = f.lib.root.to_string_lossy().into_owned();
+    let tmp = f.lib.root.parent().unwrap().to_string_lossy().into_owned();
+    for e in &events {
+        let json = serde_json::to_string(e).unwrap();
+        assert!(!json.contains(&root) && !json.contains(&tmp), "{json}");
+    }
+    assert!(events.iter().any(|e| matches!(
+        e,
+        DupEvent::Progress {
+            current_file: Some(_),
+            ..
+        }
+    )));
+    // the cache is in the app cache; the comic folder is as it was
+    assert!(cache::cache_file(f.cache.path()).is_file());
+    assert_eq!(all_files(&f.lib.root), before);
+}
+
+#[test]
+fn the_second_run_opens_no_book() {
+    let f = fixture();
+    collection(&f.lib);
+    let (groups, first, _) = done(&run_job(&f, &DupOptions::default()));
+    // 6 files with their own bytes are fingerprinted (the copy is not), the pair was hashed
+    assert_eq!(
+        (first.hashed, first.fingerprinted, first.from_cache),
+        (2, 6, 0)
+    );
+    let (again, second, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!(again, groups);
+    assert_eq!(
+        (second.hashed, second.fingerprinted, second.from_cache),
+        (0, 0, 7),
+        "nothing is read twice – the broken book is remembered too"
+    );
+    // a book changes (its time): it is read again, the others are not
+    let changed = f.lib.path("Einzeln.cbz");
+    fs::File::options()
+        .write(true)
+        .open(&changed)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(3600))
+        .unwrap();
+    let (_, third, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!(
+        (third.hashed, third.fingerprinted, third.from_cache),
+        (0, 1, 6)
+    );
+    // another size: again
+    build::cbz(&changed, &refs(&testimg::pages(5, 5, 85)));
+    let (_, fourth, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!((fourth.fingerprinted, fourth.from_cache), (1, 6));
+    // a book that is gone leaves the cache with the next run
+    fs::remove_file(&changed).unwrap();
+    done(&run_job(&f, &DupOptions::default()));
+    let text = fs::read_to_string(cache::cache_file(f.cache.path())).unwrap();
+    assert!(!text.contains("Einzeln"), "{text}");
+    assert!(text.contains("Asterix 01.cbz"));
+
+    // a broken cache file: kept aside, the run reads everything again and writes a new one
+    let file = cache::cache_file(f.cache.path());
+    fs::write(&file, "{ not json").unwrap();
+    let (broken_groups, fifth, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!(broken_groups.len(), 2);
+    assert_eq!(
+        (fifth.hashed, fifth.fingerprinted, fifth.from_cache),
+        (2, 5, 0)
+    );
+    assert!(f.cache.path().join("duplicates.json.bad").is_file());
+    assert!(serde_json::from_str::<serde_json::Value>(&fs::read_to_string(&file).unwrap()).is_ok());
+    // a forged cache cannot make two books "the same" beyond the result list: the entries are
+    // only believed for the exact state of a file – and never by the job that removes copies
+    let (_, sixth, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!((sixth.hashed, sixth.fingerprinted), (0, 0));
+}
+
+#[test]
+fn a_cancelled_run_keeps_what_it_read() {
+    let f = fixture();
+    collection(&f.lib);
+    let control = Control::default();
+    let events = Mutex::new(Vec::new());
+    run(
+        &f.target,
+        f.cache.path(),
+        &DupOptions::default(),
+        &|_| true,
+        &control,
+        &|e| {
+            if matches!(
+                e,
+                DupEvent::Progress {
+                    phase: DupPhase::Grouping,
+                    ..
+                }
+            ) {
+                control.cancel();
+            }
+            events.lock().unwrap().push(e);
+        },
+    );
+    let (groups, _, cancelled) = done(&events.into_inner().unwrap());
+    assert!(cancelled && groups.is_empty());
+    // the next run finds everything in the cache
+    let (groups, stats, cancelled) = done(&run_job(&f, &DupOptions::default()));
+    assert!(!cancelled);
+    assert_eq!(groups.len(), 2);
+    assert_eq!((stats.hashed, stats.fingerprinted), (0, 0));
+}
+
+#[test]
+fn books_the_guard_refuses_are_not_read() {
+    let f = fixture();
+    collection(&f.lib);
+    let refused = f.lib.path("alt/Kopie ä 🦸.cbz");
+    let events = run_guarded(&f, &DupOptions::default(), &|p| p != refused);
+    let (groups, stats, _) = done(&events);
+    assert_eq!(stats.books, 6);
+    // without the copy there is nothing with the same bytes
+    assert_eq!(stats.hashed, 0);
+    assert!(
+        groups
+            .iter()
+            .flat_map(|g| &g.members)
+            .all(|m| m.relation != Relation::Identical)
+    );
+    let text = fs::read_to_string(cache::cache_file(f.cache.path())).unwrap();
+    assert!(!text.contains("Kopie"), "not even in the cache: {text}");
+}
+
+#[test]
+fn a_category_that_cannot_be_read_fails_without_its_path() {
+    let mut f = fixture();
+    f.target.base_dir = f
+        .lib
+        .root
+        .join("gibt es nicht")
+        .to_string_lossy()
+        .into_owned();
+    let events = run_job(&f, &DupOptions::default());
+    match events.last() {
+        Some(DupEvent::Failed { error }) => {
+            assert_eq!(error.code, FsErrorCode::NotFound);
+            assert_eq!(error.path, None);
+            assert!(!error.message.contains("gibt es nicht"));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(!cache::cache_file(f.cache.path()).exists());
+}
+
+/// The books come from the scan cache when there is one – with their ComicInfo (design 011):
+/// the veto against other volumes works on it.
+#[test]
+fn the_scan_cache_brings_the_comic_info_for_the_veto() {
+    use crate::comic_info::BookMeta;
+    use crate::scan_cache::{self, ScanCache};
+    let f = fixture();
+    build::cbz(
+        &f.lib.path("a/Sonderband.cbz"),
+        &refs(&testimg::pages(1, 3, 85)),
+    );
+    build::cbt(
+        &f.lib.path("b/Sonderband.cbt"),
+        &refs(&testimg::pages(2, 3, 85)),
+    );
+    // no scan cache: a walk, the same name → a suggestion
+    let (groups, _, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].kind, Relation::Name);
+    // the scan read ComicInfo: two numbers of a series
+    let (mut books, stats) = crate::scan::scan(&f.lib.root, &f.target.extensions).unwrap();
+    for (book, number) in books.iter_mut().zip(["1", "2"]) {
+        book.meta = Some(Box::new(BookMeta {
+            series: Some("Sonderband".into()),
+            number: Some(number.into()),
+            ..BookMeta::default()
+        }));
+    }
+    let mut extensions = f.target.extensions.clone();
+    extensions.sort();
+    scan_cache::write(
+        f.cache.path(),
+        &ScanCache {
+            version: scan_cache::VERSION,
+            base_dir: f.target.base_dir.clone(),
+            book_extensions: extensions,
+            scanned_at: 0,
+            books,
+            stats,
+        },
+    )
+    .unwrap();
+    let (groups, stats, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!(stats.books, 2);
+    assert!(groups.is_empty(), "{groups:?}");
+}

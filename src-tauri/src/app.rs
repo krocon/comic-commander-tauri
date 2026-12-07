@@ -12,10 +12,12 @@
 use crate::book_registry::BookRegistry;
 use crate::categories::{self, CategoriesConfig, CategoriesLoaded, Category};
 use crate::cover::{self, CoverService, Reply};
+use crate::duplicates::model::{DupEvent, DupOptions};
 use crate::error::{FsError, FsErrorCode};
 use crate::folders::{self, FolderListing};
+use crate::jobs::dedupe::{self, DedupeEvent, DedupeGroup};
 use crate::jobs::thumbs::{self, JobEvent};
-use crate::jobs::{Broadcast, JobHub};
+use crate::jobs::{Broadcast, JobHub, duplicates as dup_job};
 use crate::keymap_file::{self, KeymapOverrides};
 use crate::legacy_import::{self, LegacyImport};
 use crate::model::{CacheUsage, OpenedBooks};
@@ -71,6 +73,8 @@ impl Default for Options {
 
 /// The listeners of the running thumbnail job, with its id.
 type ThumbsBus = (String, Arc<Broadcast<JobEvent>>);
+/// The listeners of the running duplicate search, with its id (design 010 §8).
+type DupBus = (String, Arc<Broadcast<DupEvent>>);
 
 pub struct AppCore {
     dirs: Dirs,
@@ -97,6 +101,8 @@ pub struct AppCore {
     settings: Mutex<Option<serde_json::Map<String, serde_json::Value>>>,
     /// One writer of `settings.json` at a time.
     settings_lock: Mutex<()>,
+    /// Set while a duplicate search runs: late listeners join it (design 010 §8).
+    dup_bus: Mutex<Option<DupBus>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -132,6 +138,7 @@ impl AppCore {
             thumbs_bus: Mutex::new(None),
             settings: Mutex::new(None),
             settings_lock: Mutex::new(()),
+            dup_bus: Mutex::new(None),
         })
     }
 
@@ -668,6 +675,113 @@ impl AppCore {
         }
         let (id, bus) = lock(&self.thumbs_bus).clone()?;
         bus.subscribe_while(sink, alive).then_some(id)
+    }
+
+    /// Searches the duplicates of one category in the background (design 010): identical
+    /// files always, similar books and equal names as `options` say. Progress and the result go
+    /// to `sink` and to everyone who joins with [`Self::attach_duplicates_while`]. The id names
+    /// the run for pause/cancel.
+    pub fn start_find_duplicates(
+        self: &Arc<Self>,
+        category_id: &str,
+        options: DupOptions,
+        sink: dup_job::Sink,
+    ) -> Result<String, FsError> {
+        let all = self.current_categories().categories;
+        let category = all
+            .iter()
+            .find(|c| c.id == category_id)
+            .cloned()
+            .ok_or_else(|| FsError::new(FsErrorCode::UnknownCategory, "unknown category", None))?;
+        // a category outside the library is never read
+        self.check_library(&category.base_dir)?;
+        let target = dup_job::Target {
+            category_id: category.id,
+            base_dir: category.base_dir,
+            extensions: category.book_extensions,
+            live_categories: all.into_iter().map(|c| c.id).collect(),
+        };
+        let running = self.jobs.start(dup_job::KIND)?;
+        let id = running.id.clone();
+        let bus = Broadcast::new();
+        bus.subscribe(sink);
+        *lock(&self.dup_bus) = Some((id.clone(), bus.clone()));
+        let me = self.clone();
+        std::thread::spawn(move || {
+            let control = running.control.clone();
+            let send = |e| bus.send(e);
+            // the guard of the registry: what it would not hand out is not read (review 016 #1)
+            let allowed = |path: &Path| me.registry.allows(path);
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                dup_job::run(&target, &me.dirs.cache, &options, &allowed, &control, &send)
+            }));
+            if outcome.is_err() {
+                // the UI must leave its running state (review 007 #1)
+                send(DupEvent::Failed {
+                    error: FsError::new(FsErrorCode::Io, "the job failed", None),
+                });
+            }
+            // nobody joins a run that is over; then the kind is free; then the listeners go
+            *lock(&me.dup_bus) = None;
+            drop(running);
+            bus.close();
+        });
+        Ok(id)
+    }
+
+    /// Joins the running duplicate search (design 010 §8, as [`Self::attach_job_while`] for the
+    /// thumbnails): its id and – through `sink` – the last state and all later events. `None`
+    /// when none runs. Once `alive` says no, the job lets the listener go.
+    pub fn attach_duplicates_while(
+        &self,
+        sink: dup_job::Sink,
+        alive: Option<crate::jobs::Alive>,
+    ) -> Option<String> {
+        let (id, bus) = lock(&self.dup_bus).clone()?;
+        bus.subscribe_while(sink, alive).then_some(id)
+    }
+
+    /// Moves copies of books to the trash (design 010 E9): `groups` name the book that stays
+    /// and the copies by id, as the result showed them; every copy is checked again right
+    /// before it goes ([`dedupe`]). `trash` is the trash of the host – the core cannot delete.
+    /// Only the desktop app offers this; the server has no such command.
+    pub fn start_dedupe(
+        self: &Arc<Self>,
+        category_id: &str,
+        groups: Vec<DedupeGroup>,
+        threshold: u8,
+        trash: dedupe::Trash,
+        sink: dedupe::Sink,
+    ) -> Result<String, FsError> {
+        let category = self.find_category(category_id)?;
+        self.check_library(&category.base_dir)?;
+        dedupe::validate(&groups)?;
+        let running = self.jobs.start(dedupe::KIND)?;
+        let id = running.id.clone();
+        let me = self.clone();
+        let category_id = category.id;
+        std::thread::spawn(move || {
+            let control = running.control.clone();
+            // ids → paths only through the registry (and its guard), asked before every use
+            let resolve = |book_id: &str| me.registry.path(&category_id, book_id);
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                dedupe::run(
+                    &groups,
+                    threshold,
+                    &resolve,
+                    &|path| trash(path),
+                    &control,
+                    &|e| sink(e),
+                )
+            }));
+            if outcome.is_err() {
+                sink(DedupeEvent::Failed {
+                    error: FsError::new(FsErrorCode::Io, "the job failed", None),
+                });
+            }
+            drop(running);
+        });
+        Ok(id)
     }
 
     /// Pauses / resumes a job (unknown id: it is over).
@@ -1541,5 +1655,344 @@ mod tests {
             })
             .collect();
         assert_eq!(f.core.register_opened_files(&paths).books.len(), MAX_OPENED);
+    }
+
+    // --- duplicates (design 010) -------------------------------------------------------------
+
+    use crate::duplicates::model::Relation;
+    use crate::duplicates::tests::{refs, testimg};
+    use crate::jobs::dedupe::{RemoveCopy, Shown};
+
+    fn dup_recorder() -> (dup_job::Sink, Arc<Mutex<Vec<DupEvent>>>) {
+        let log = Arc::new(Mutex::new(Vec::<DupEvent>::new()));
+        let l = log.clone();
+        (Arc::new(move |e| lock(&l).push(e)), log)
+    }
+
+    fn dup_done(log: &Arc<Mutex<Vec<DupEvent>>>) -> Option<DupEvent> {
+        lock(log)
+            .iter()
+            .find(|e| matches!(e, DupEvent::Done { .. } | DupEvent::Failed { .. }))
+            .cloned()
+    }
+
+    /// Runs a search to its end and returns its groups.
+    fn find_duplicates(f: &Fixture, cat: &str) -> Vec<crate::duplicates::model::DupGroup> {
+        let (sink, log) = dup_recorder();
+        f.core
+            .start_find_duplicates(cat, DupOptions::default(), sink)
+            .unwrap();
+        wait("duplicates", || dup_done(&log).is_some());
+        // the kind is free again
+        wait("job over", || lock(&f.core.dup_bus).is_none());
+        match dup_done(&log) {
+            Some(DupEvent::Done {
+                groups, cancelled, ..
+            }) => {
+                assert!(!cancelled);
+                groups
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn shown(path: &Path) -> Shown {
+        let meta = std::fs::metadata(path).unwrap();
+        Shown {
+            book_id: crate::scan::book_id(&path.to_string_lossy()),
+            size: meta.len(),
+            modified_ms: crate::platform::modified_ms(&meta),
+        }
+    }
+
+    fn group_of(keep: &Path, remove: &[&Path], relation: Relation) -> DedupeGroup {
+        DedupeGroup {
+            keep: shown(keep),
+            remove: remove
+                .iter()
+                .map(|p| RemoveCopy {
+                    copy: shown(p),
+                    relation,
+                })
+                .collect(),
+        }
+    }
+
+    /// A trash for the tests: the file moves into `<base>/trash`. Counts its calls.
+    fn test_trash(f: &Fixture) -> (dedupe::Trash, Arc<std::sync::atomic::AtomicUsize>) {
+        let dir = f.base.join("trash");
+        std::fs::create_dir_all(&dir).unwrap();
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let c = calls.clone();
+        let trash: dedupe::Trash = Arc::new(move |path: &Path| {
+            let n = c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let name = path.file_name().unwrap().to_string_lossy();
+            std::fs::rename(path, dir.join(format!("{n}-{name}")))
+                .map_err(|e| FsError::new(FsErrorCode::TrashFailed, e.to_string(), None))
+        });
+        (trash, calls)
+    }
+
+    /// Runs a dedupe job to its end: (removed ids, skipped (id, code)).
+    fn dedupe_now(
+        f: &Fixture,
+        cat: &str,
+        groups: Vec<DedupeGroup>,
+        trash: dedupe::Trash,
+    ) -> (Vec<String>, Vec<(String, FsErrorCode)>) {
+        let log = Arc::new(Mutex::new(Vec::<DedupeEvent>::new()));
+        let l = log.clone();
+        let id = f
+            .core
+            .start_dedupe(cat, groups, 8, trash, Arc::new(move |e| lock(&l).push(e)))
+            .unwrap();
+        assert!(id.starts_with("dedupe-"), "{id}");
+        let over = || {
+            lock(&log)
+                .iter()
+                .find(|e| matches!(e, DedupeEvent::Done { .. } | DedupeEvent::Failed { .. }))
+                .cloned()
+        };
+        wait("dedupe", || over().is_some());
+        wait("dedupe over", || f.core.jobs.control(&id).is_none());
+        match over() {
+            Some(DedupeEvent::Done {
+                removed,
+                skipped,
+                cancelled,
+            }) => {
+                assert!(!cancelled);
+                (
+                    removed,
+                    skipped.into_iter().map(|s| (s.book_id, s.code)).collect(),
+                )
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Design 010: a search over a category, a second listener that joins it (§8), and copies
+    /// that go to the trash of the host – only books the scan listed, only by id.
+    #[test]
+    fn duplicates_are_found_joined_and_removed_by_id() {
+        let f = fixture(false);
+        // every book has the same pages and other bytes: the search has real work to do, so it
+        // is still running when it is paused right after its start
+        let pages = testimg::pages(1, 4, 85);
+        for i in 0..40 {
+            let mut entries = refs(&pages);
+            entries.push(("note.txt", format!("book {i}").into_bytes()));
+            build::cbz(&f.lib.join(format!("Band {i:02}.cbz")), &entries);
+        }
+        let keep = f.lib.join("Band 00.cbz");
+        std::fs::create_dir(f.lib.join("alt")).unwrap();
+        let copy = f.lib.join("alt").join("Band 00 - Kopie ä 🦸.cbz");
+        std::fs::copy(&keep, &copy).unwrap();
+        let cat = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap()
+            .categories[0]
+            .id
+            .clone();
+        assert_eq!(
+            f.core
+                .start_find_duplicates("c000000000000", DupOptions::default(), dup_recorder().0)
+                .unwrap_err()
+                .code,
+            FsErrorCode::UnknownCategory
+        );
+        assert_eq!(f.core.attach_duplicates_while(dup_recorder().0, None), None);
+
+        // the category was never opened: the search walks it itself
+        let (first, first_log) = dup_recorder();
+        let id = f
+            .core
+            .start_find_duplicates(&cat, DupOptions::default(), first.clone())
+            .unwrap();
+        assert!(id.starts_with("duplicates-"), "{id}");
+        f.core.pause_job(&id, true);
+        assert_eq!(
+            f.core
+                .start_find_duplicates(&cat, DupOptions::default(), dup_recorder().0)
+                .unwrap_err()
+                .code,
+            FsErrorCode::JobRunning
+        );
+        let (second, second_log) = dup_recorder();
+        assert_eq!(
+            f.core.attach_duplicates_while(second.clone(), None),
+            Some(id.clone())
+        );
+        // the thumbnail job is another kind: nothing to join there
+        assert_eq!(f.core.attach_job(thumbs::KIND, Arc::new(|_| {})), None);
+        assert!(dup_done(&first_log).is_none(), "the job waits while paused");
+        f.core.pause_job(&id, false);
+        wait("done for both", || {
+            dup_done(&first_log).is_some() && dup_done(&second_log).is_some()
+        });
+        wait("listeners let go", || {
+            Arc::strong_count(&first) == 1 && Arc::strong_count(&second) == 1
+        });
+        assert_eq!(f.core.attach_duplicates_while(dup_recorder().0, None), None);
+        let Some(DupEvent::Done { groups, stats, .. }) = dup_done(&second_log) else {
+            panic!("{:?}", dup_done(&second_log));
+        };
+        assert_eq!(stats.books, 41);
+        assert_eq!(groups.len(), 1);
+        let same_bytes: Vec<&str> = groups[0]
+            .members
+            .iter()
+            .filter(|m| m.relation == Relation::Identical)
+            .map(|m| m.book_id.as_str())
+            .collect();
+        let (keep_id, copy_id) = (shown(&keep).book_id, shown(&copy).book_id);
+        assert_eq!(same_bytes.len(), 2);
+        assert!(same_bytes.contains(&keep_id.as_str()) && same_bytes.contains(&copy_id.as_str()));
+        // the cache of the search is in the app cache, nothing in the comic folder
+        assert!(f.core.dirs().cache.join("duplicates.json").is_file());
+        assert_eq!(std::fs::read_dir(&f.lib).unwrap().count(), 41);
+
+        // removing: requests that make no sense are refused before anything runs
+        let (trash, calls) = test_trash(&f);
+        let request = || vec![group_of(&keep, &[&copy], Relation::Identical)];
+        assert_eq!(
+            f.core
+                .start_dedupe(
+                    "c000000000000",
+                    request(),
+                    8,
+                    trash.clone(),
+                    Arc::new(|_| {})
+                )
+                .unwrap_err()
+                .code,
+            FsErrorCode::UnknownCategory
+        );
+        assert_eq!(
+            f.core
+                .start_dedupe(
+                    &cat,
+                    vec![group_of(&keep, &[&keep], Relation::Identical)],
+                    8,
+                    trash.clone(),
+                    Arc::new(|_| {})
+                )
+                .unwrap_err()
+                .code,
+            FsErrorCode::DuplicateChanged
+        );
+        // the scan has not listed the books yet: their ids lead nowhere, nothing is touched
+        let (removed, skipped) = dedupe_now(&f, &cat, request(), trash.clone());
+        assert!(removed.is_empty());
+        assert_eq!(skipped, [(copy_id.clone(), FsErrorCode::UnknownBook)]);
+        assert!(copy.exists());
+        // listed: the copy goes to the trash of the host, the book to keep stays
+        assert_eq!(scan(&f, &cat).len(), 41);
+        let (removed, skipped) = dedupe_now(&f, &cat, request(), trash.clone());
+        assert_eq!(removed, [copy_id.as_str()]);
+        assert!(skipped.is_empty());
+        assert!(!copy.exists() && keep.exists());
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(std::fs::read_dir(f.base.join("trash")).unwrap().count(), 1);
+        // a book of another category's id space: the ids of this category under another one
+        let other = f.base.join("other");
+        std::fs::create_dir(&other).unwrap();
+        let mut two = f.core.load_categories().config;
+        two.categories.push(category(&other));
+        let other_cat = f.core.save_categories(&two).unwrap().categories[1]
+            .id
+            .clone();
+        let similar = f.lib.join("Band 01.cbz");
+        let (removed, skipped) = dedupe_now(
+            &f,
+            &other_cat,
+            vec![group_of(&keep, &[&similar], Relation::Similar)],
+            trash,
+        );
+        assert!(removed.is_empty());
+        assert_eq!(skipped[0].1, FsErrorCode::UnknownBook);
+        assert!(similar.exists());
+        // after the removal the search finds no pair of the same bytes any more
+        let groups = find_duplicates(&f, &cat);
+        assert!(
+            groups
+                .iter()
+                .flat_map(|g| &g.members)
+                .all(|m| m.relation != Relation::Identical)
+        );
+    }
+
+    /// Review 016 #1 for design 010: with library roots a link out of the library is neither
+    /// hashed nor removed – not when the search walks the folder itself, and not when a listed
+    /// link is turned around after the scan.
+    #[cfg(unix)]
+    #[test]
+    fn links_out_of_the_library_are_neither_hashed_nor_removed() {
+        use std::os::unix::fs::symlink;
+        let f = fixture(true);
+        let outside = f.base.join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        let secret = outside.join("secret.cbz");
+        build::cbz(&secret, &refs(&testimg::pages(1, 3, 85)));
+        // inside: a copy of the secret, a link to it and a link to a book of the library
+        let inside_copy = f.lib.join("copy of the secret.cbz");
+        std::fs::copy(&secret, &inside_copy).unwrap();
+        symlink(&secret, f.lib.join("leak.cbz")).unwrap();
+        let real = f.lib.join("real.cbz");
+        build::cbz(&real, &refs(&testimg::pages(2, 3, 85)));
+        let real_copy = f.lib.join("real copy.cbz");
+        std::fs::copy(&real, &real_copy).unwrap();
+        let cat = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap()
+            .categories[0]
+            .id
+            .clone();
+        // not opened yet: the search walks the folder – the leak is no book of the library
+        let groups = find_duplicates(&f, &cat);
+        let leak_id = crate::scan::book_id(&f.lib.join("leak.cbz").to_string_lossy());
+        assert_eq!(groups.len(), 1, "{groups:?}");
+        let ids: Vec<&str> = groups[0]
+            .members
+            .iter()
+            .map(|m| m.book_id.as_str())
+            .collect();
+        assert_eq!(ids.len(), 2);
+        assert!(!ids.contains(&leak_id.as_str()));
+        assert!(ids.contains(&shown(&real).book_id.as_str()));
+        let cache = std::fs::read_to_string(f.core.dirs().cache.join("duplicates.json")).unwrap();
+        assert!(
+            !cache.contains("leak") && !cache.contains("outside"),
+            "{cache}"
+        );
+        // listed books only – then a listed book is replaced by a link out of the library
+        assert_eq!(scan(&f, &cat).len(), 3);
+        let request = vec![group_of(&real, &[&real_copy], Relation::Identical)];
+        std::fs::remove_file(&real_copy).unwrap();
+        symlink(&secret, &real_copy).unwrap();
+        let (trash, calls) = test_trash(&f);
+        let (removed, skipped) = dedupe_now(&f, &cat, request, trash.clone());
+        assert!(removed.is_empty());
+        assert_eq!(skipped[0].1, FsErrorCode::UnknownBook);
+        // … and the same for the book to keep
+        let request = vec![DedupeGroup {
+            keep: Shown {
+                book_id: shown(&inside_copy).book_id,
+                ..shown(&secret)
+            },
+            remove: vec![RemoveCopy {
+                copy: shown(&real),
+                relation: Relation::Name,
+            }],
+        }];
+        std::fs::remove_file(&inside_copy).unwrap();
+        symlink(&secret, &inside_copy).unwrap();
+        let (removed, skipped) = dedupe_now(&f, &cat, request, trash);
+        assert!(removed.is_empty());
+        assert_eq!(skipped[0].1, FsErrorCode::UnknownBook);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert!(secret.exists() && real.exists());
     }
 }
