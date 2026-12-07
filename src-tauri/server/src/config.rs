@@ -106,6 +106,22 @@ impl Config {
             }
             None => None,
         };
+        // the server deletes in its own folders (cache trim, „clear cache“) and never in the
+        // library: the two must not be the same place or lie inside each other (review 010 #3)
+        if let Some(roots) = &library_roots {
+            for (what, dir) in [("CC_CONFIG_DIR", &config_dir), ("CC_CACHE_DIR", &cache_dir)] {
+                if let Some(root) = roots
+                    .iter()
+                    .find(|r| dir.starts_with(r) || r.starts_with(dir))
+                {
+                    return Err(format!(
+                        "{what} ({}) and the library folder {} overlap: the server needs a folder of its own",
+                        dir.display(),
+                        root.display()
+                    ));
+                }
+            }
+        }
         // fail closed (design 016 E9): without roots every archive and PDF the server can read
         // would be one category away for everyone on the network
         if library_roots.is_none() && !bind.is_loopback() {
@@ -310,5 +326,23 @@ mod tests {
             Some(" s3cret: ")
         );
         assert_eq!(with(&[("CC_PASSWORD", "")]).unwrap().password, None);
+    }
+
+    /// Review 010 #3.
+    #[test]
+    fn the_folders_of_the_server_and_the_library_never_overlap() {
+        for vars in [
+            [("CC_CACHE_DIR", "/comics/cache")],
+            [("CC_CACHE_DIR", "/comics")],
+            [("CC_CONFIG_DIR", "/comics/.cc")],
+            [("CC_LIBRARY_ROOTS", "/config/cache/comics")],
+            [("CC_LIBRARY_ROOTS", "/config")],
+            [("CC_LIBRARY_ROOTS", "/")],
+        ] {
+            let e = with(&vars).unwrap_err();
+            assert!(e.contains("overlap"), "{vars:?}: {e}");
+        }
+        // names that only begin alike are other folders
+        assert!(with(&[("CC_CACHE_DIR", "/comics-cache")]).is_ok());
     }
 }

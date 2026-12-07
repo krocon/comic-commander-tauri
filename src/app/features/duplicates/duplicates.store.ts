@@ -394,10 +394,13 @@ export class DuplicatesStore {
     return out;
   }
 
-  /** Moves the marked copies to the trash (desktop app). */
-  async startDedupe(): Promise<void> {
+  /**
+   * Moves copies to the trash (desktop app): `plan` is what the confirmation showed – exactly
+   * that is sent (review 010), not what the marks are by the time the button is pressed.
+   */
+  async startDedupe(plan: DedupeGroup[] = this.dedupeGroups()): Promise<void> {
     const categoryId = this.categoryId();
-    const groups = this.dedupeGroups();
+    const groups = plan;
     if (!this.canRemove || !categoryId || groups.length === 0) return;
     if (this.dedupePhase() === 'running') return;
     const total = groups.reduce((n, g) => n + g.remove.length, 0);

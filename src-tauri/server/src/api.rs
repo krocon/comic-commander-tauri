@@ -1010,9 +1010,14 @@ mod tests {
         // real pages that take a moment to decode: the job is still at work when it is paused
         // right after its start. Every book has other bytes (the note), all have the same pages.
         let page = build::jpeg(600, 900, 1);
+        // names in words: names that differ only in a number are other volumes, never copies
+        let name = |i: usize| {
+            let letter = |n: usize| char::from(b'a' + u8::try_from(n % 26).unwrap());
+            format!("Band {}{}.cbz", letter(i / 26), letter(i))
+        };
         for i in 0..40 {
             build::cbz(
-                &t.lib.join(format!("Band {i:02}.cbz")),
+                &t.lib.join(name(i)),
                 &[
                     ("1.jpg", page.clone()),
                     ("2.jpg", page.clone()),
@@ -1022,7 +1027,7 @@ mod tests {
             );
         }
         // three names of the same bytes
-        let original = t.lib.join("Band 00.cbz");
+        let original = t.lib.join(name(0));
         std::fs::copy(&original, t.lib.join("Kopie ä 🦸.cbz")).unwrap();
         std::fs::create_dir(t.lib.join("sub")).unwrap();
         std::fs::copy(&original, t.lib.join("sub").join("x.cbz")).unwrap();

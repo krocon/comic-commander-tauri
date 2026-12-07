@@ -33,13 +33,16 @@ pub fn candidates(book: &Path, suffix: &str) -> Vec<PathBuf> {
     ]
 }
 
-/// Writes a new sidecar for `book` (`Band{suffix}.jpg`, the first place [`candidates`] looks)
-/// unless one of the places has a file already. Through a temporary file in the same folder, so
-/// a crash leaves no half image that would be served as the cover; an existing file is never
-/// replaced. `Ok(false)` = nothing written (there is one, or the book has no folder).
+/// Writes a new sidecar for `book` unless one of the places [`candidates`] looks at has a file
+/// already. The name holds the whole file name of the book – `Band.cbz{suffix}.jpg`, the second
+/// place the old app looked at –, so `Band.cbz` and `Band.pdf` in one folder never share a
+/// cover (review 010 #5). Through a temporary file of this call in the same folder, so a crash
+/// leaves no half image that would be served as the cover; an existing file is never replaced.
+/// `Ok(false)` = nothing written (there is one, or the book has no folder).
 pub fn write_new(book: &Path, suffix: &str, jpeg: &[u8]) -> std::io::Result<bool> {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let places = candidates(book, suffix);
-    let Some(target) = places.first() else {
+    let Some(target) = places.get(1) else {
         return Ok(false);
     };
     if places.iter().any(|p| p.symlink_metadata().is_ok()) {
@@ -48,9 +51,14 @@ pub fn write_new(book: &Path, suffix: &str, jpeg: &[u8]) -> std::io::Result<bool
     let Some(name) = target.file_name() else {
         return Ok(false);
     };
+    // one temporary file per call: two writers of one target never touch each other's
     let mut tmp_name = OsString::from(".");
     tmp_name.push(name);
-    tmp_name.push(format!(".cc-tmp-{}", std::process::id()));
+    tmp_name.push(format!(
+        ".cc-tmp-{}-{}",
+        std::process::id(),
+        SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     let tmp = target.with_file_name(tmp_name);
     let written = (|| {
         use std::io::Write;
@@ -62,7 +70,10 @@ pub fn write_new(book: &Path, suffix: &str, jpeg: &[u8]) -> std::io::Result<bool
         f.sync_all()
     })();
     if let Err(e) = written {
-        let _ = std::fs::remove_file(&tmp);
+        // only what this call made (create_new failed = it is not ours)
+        if e.kind() != std::io::ErrorKind::AlreadyExists {
+            let _ = std::fs::remove_file(&tmp);
+        }
         return Err(e);
     }
     // a hard link never replaces; where the file system has none: look again, then rename
@@ -217,15 +228,15 @@ mod tests {
         std::fs::write(&book, b"x").unwrap();
         let jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5];
         assert!(write_new(&book, "_xl", &jpeg).unwrap());
-        let file = d.path().join("Hägar 01 🦸_xl.jpg");
+        let file = d.path().join("Hägar 01 🦸.cbz_xl.jpg");
         assert_eq!(std::fs::read(&file).unwrap(), jpeg);
         // a second time nothing happens, the file stays as it is
         assert!(!write_new(&book, "_xl", b"other").unwrap());
         assert_eq!(std::fs::read(&file).unwrap(), jpeg);
-        // a file at one of the other places counts too (`Band.cbz.jpg`)
-        std::fs::write(d.path().join("Hägar 01 🦸.cbz.jpg"), b"old").unwrap();
+        // a file at one of the other places counts too (`Band.jpg` of the old app)
+        std::fs::write(d.path().join("Hägar 01 🦸.jpg"), b"old").unwrap();
         assert!(!write_new(&book, "", &jpeg).unwrap());
-        assert!(!d.path().join("Hägar 01 🦸.jpg").exists());
+        assert!(!d.path().join("Hägar 01 🦸.cbz.jpg").exists());
         // no temporary file is left
         let left: Vec<_> = std::fs::read_dir(d.path())
             .unwrap()
@@ -243,7 +254,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let book = d.path().join("a.cbz");
         std::fs::write(&book, b"x").unwrap();
-        std::os::unix::fs::symlink(d.path().join("gone"), d.path().join("a.jpg")).unwrap();
+        std::os::unix::fs::symlink(d.path().join("gone"), d.path().join("a.cbz.jpg")).unwrap();
         assert!(!write_new(&book, "", b"data").unwrap());
         assert!(!d.path().join("gone").exists());
     }
@@ -265,5 +276,56 @@ mod tests {
             assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied);
             assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         }
+    }
+
+    /// Review 010 #5: books with the same stem in one folder each get their own cover.
+    #[test]
+    fn books_with_the_same_stem_do_not_share_a_sidecar() {
+        let d = tempfile::tempdir().unwrap();
+        let cbz = d.path().join("Band 01.cbz");
+        let pdf = d.path().join("Band 01.pdf");
+        let a = [0xFF, 0xD8, 0xFF, 0xE0, 1, 1, 1, 1, 1];
+        let b = [0xFF, 0xD8, 0xFF, 0xE0, 2, 2, 2, 2, 2];
+        assert!(write_new(&cbz, "", &a).unwrap());
+        assert!(write_new(&pdf, "", &b).unwrap());
+        assert_eq!(find(&cbz, "").unwrap().0, a);
+        assert_eq!(find(&pdf, "").unwrap().0, b);
+        // nor does `Band.cbz` with the suffix `_xl` collide with the book `Band_xl.cbz`
+        let band = d.path().join("Band.cbz");
+        let band_xl = d.path().join("Band_xl.cbz");
+        assert!(write_new(&band, "_xl", &a).unwrap());
+        assert!(write_new(&band_xl, "", &b).unwrap());
+        assert_eq!(find(&band_xl, "").unwrap().0, b);
+    }
+
+    /// Review 010 #7: two writers of one target leave one whole file and nothing else.
+    #[test]
+    fn two_writers_of_one_sidecar_leave_one_whole_file() {
+        let d = tempfile::tempdir().unwrap();
+        let jpeg: Vec<u8> = [0xFF, 0xD8, 0xFF, 0xE0]
+            .into_iter()
+            .chain(std::iter::repeat_n(7u8, 50_000))
+            .collect();
+        for round in 0..20 {
+            let book = d.path().join(format!("Band {round}.cbz"));
+            std::fs::write(&book, b"x").unwrap();
+            let wrote: usize = std::thread::scope(|s| {
+                let writers: Vec<_> = (0..4)
+                    .map(|_| s.spawn(|| write_new(&book, "", &jpeg).unwrap_or(false)))
+                    .collect();
+                writers
+                    .into_iter()
+                    .map(|w| usize::from(w.join().unwrap()))
+                    .sum()
+            });
+            assert_eq!(wrote, 1, "round {round}");
+            assert_eq!(find(&book, "").unwrap().0, jpeg);
+        }
+        let left = std::fs::read_dir(d.path())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains("cc-tmp"))
+            .count();
+        assert_eq!(left, 0);
     }
 }

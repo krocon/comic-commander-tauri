@@ -524,6 +524,12 @@ fn search(
     let mut errors = Errors::default();
     let mut usage = Usage::default();
     let meta_of = |unit: &Unit| books[unit.primary].meta.as_deref();
+    // never one group by their pages (E7): ComicInfo names other volumes, or the names differ
+    // only in a number – the first pages of two volumes can be the same (review 010 #1)
+    let apart = |a: &Unit, b: &Unit| {
+        veto(meta_of(a), meta_of(b))
+            || name_key::other_volume(&books[a.primary].name, &books[b.primary].name)
+    };
 
     progress.send(DupPhase::Listing, 0, books.len(), None, true);
     let units = make_units(books, control, progress, &mut errors);
@@ -613,7 +619,7 @@ fn search(
                     .then(a.0.cmp(&b.0))
             },
             |a, b| {
-                if veto(meta_of(&units[a.0]), meta_of(&units[b.0])) {
+                if apart(&units[a.0], &units[b.0]) {
                     None
                 } else {
                     fingerprint::distance(&a.1, &b.1)
@@ -632,10 +638,7 @@ fn search(
             let mut kept: Vec<(usize, u32)> = Vec::new();
             for (i, d) in cluster {
                 let u = items[i].0;
-                if kept
-                    .iter()
-                    .all(|(k, _)| !veto(meta_of(&units[*k]), meta_of(&units[u])))
-                {
+                if kept.iter().all(|(k, _)| !apart(&units[*k], &units[u])) {
                     kept.push((u, d));
                 }
             }

@@ -290,6 +290,15 @@ describe('SettingsStore', () => {
       // an import replaces
       expect(store.get('reader.rtl')).toBe(false);
       expect(language()).toBe('de');
+      // … except the switch for writing next to the books: never taken from a file (review 010)
+      const sneaky = store.importText(bundle({ 'covers.writeSidecars': true, 'reader.rtl': true }));
+      expect(store.get('covers.writeSidecars')).toBe(false);
+      expect(sneaky.warnings).toEqual([
+        { code: 'not_imported', key: 'covers.writeSidecars', file: null },
+      ]);
+      store.set('covers.writeSidecars', true);
+      store.importText(bundle({ 'reader.rtl': false }));
+      expect(store.get('covers.writeSidecars')).toBe(true);
     });
   });
 });

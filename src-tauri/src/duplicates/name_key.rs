@@ -165,8 +165,8 @@ fn squeeze(s: &str) -> String {
     out.trim_end().to_owned()
 }
 
-/// The key of a file name; `None` when nothing is left to compare.
-pub fn name_key(name: &str) -> Option<String> {
+/// The normalised name, whatever is left of it.
+fn raw_key(name: &str) -> String {
     let name: String = name.chars().take(MAX_CHARS).collect();
     // lower case can leave NFC (rare) – normalise again
     let lower: String = name
@@ -176,8 +176,52 @@ pub fn name_key(name: &str) -> Option<String> {
         .nfc()
         .collect();
     let stem = strip_extension(lower.trim());
-    let key = squeeze(&strip_brackets(strip_copy_marks(stem)));
-    (!key.is_empty()).then_some(key)
+    squeeze(&strip_brackets(strip_copy_marks(stem)))
+}
+
+/// The key of a file name; `None` when nothing is left to compare – also when only numbers
+/// are left: `Asterix/01.cbz` and `Lucky Luke/01.cbz` share nothing but a number (review 010
+/// #2).
+pub fn name_key(name: &str) -> Option<String> {
+    let key = raw_key(name);
+    key.chars().any(char::is_alphabetic).then_some(key)
+}
+
+/// A key as its words with every number taken out, and the numbers in order.
+fn skeleton(key: &str) -> (String, Vec<&str>) {
+    let mut words = String::with_capacity(key.len());
+    let mut numbers = Vec::new();
+    let bytes = key.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_digit() {
+            let start = i;
+            while i < bytes.len()
+                && (bytes[i].is_ascii_digit()
+                    || (bytes[i] == b'.' && bytes.get(i + 1).is_some_and(u8::is_ascii_digit)))
+            {
+                i += 1;
+            }
+            numbers.push(&key[start..i]);
+            words.push('#');
+        } else {
+            // not a digit: a whole character (the key is UTF-8, digits are single bytes)
+            let len = key[i..].chars().next().map_or(1, char::len_utf8);
+            words.push_str(&key[i..i + len]);
+            i += len;
+        }
+    }
+    (words, numbers)
+}
+
+/// Two names that are the same but for a number – `Serie 01` and `Serie 02`, `Batman (2011) 1`
+/// and `Batman (2016) 1`: other volumes of a series, never copies of each other, however much
+/// their first pages look alike (review 010 #1). Names that differ in their words say nothing.
+pub fn other_volume(a: &str, b: &str) -> bool {
+    let (a, b) = (raw_key(a), raw_key(b));
+    let (words_a, numbers_a) = skeleton(&a);
+    let (words_b, numbers_b) = skeleton(&b);
+    !numbers_a.is_empty() && words_a == words_b && numbers_a != numbers_b
 }
 
 #[cfg(test)]
@@ -245,11 +289,46 @@ mod tests {
             assert_eq!(name_key(&key).as_deref(), Some(key.as_str()), "{name}");
         }
         // hostile names: long, only brackets, never closed, only separators
-        let long = "(".repeat(100_000);
+        let long = format!("x{}", "(".repeat(100_000));
         assert!(name_key(&long).unwrap().chars().count() <= MAX_CHARS);
+        assert_eq!(name_key(&"(".repeat(100_000)), None);
         assert_eq!(name_key(&"-".repeat(5000)), None);
         assert_eq!(name_key(""), None);
         assert_eq!(name_key("()[]{}"), None);
         assert_eq!(name_key(" . "), None);
+    }
+
+    /// Review 010 #1/#2.
+    #[test]
+    fn names_that_differ_only_in_a_number_are_other_volumes() {
+        for (a, b) in [
+            ("Serie 01.cbz", "Serie 02.cbz"),
+            ("Asterix 1 - Der Gallier.cbz", "Asterix 2 - Der Gallier.cbz"),
+            ("Heft 1.5.cbz", "Heft 15.cbz"),
+            ("Batman (2011) 001.cbr", "Batman (2016) 001.cbz"),
+        ] {
+            assert!(other_volume(a, b), "{a} / {b}");
+            assert!(other_volume(b, a), "{b} / {a}");
+        }
+        for (a, b) in [
+            ("Band 01.cbr", "Band 1.cbz"),
+            ("Serie 02.cbz", "alt Serie 2 (Digital).cbt"),
+            ("Asterix 1.cbz", "Obelix 2.cbz"),
+            ("Heft.cbz", "Heft + Bonus.cbz"),
+            ("keep.cbz", "close.cbt"),
+            ("", "x.cbz"),
+        ] {
+            assert!(!other_volume(a, b), "{a} / {b}");
+        }
+    }
+
+    #[test]
+    fn a_name_of_numbers_only_is_no_key() {
+        // `Asterix/01.cbz` and `Lucky Luke/01.cbz` share nothing but a number
+        for name in ["01.cbz", "-001.cbz", "0.cbz", "1.5.pdf", "2021 (1).cbz"] {
+            assert_eq!(name_key(name), None, "{name}");
+        }
+        assert_eq!(name_key("Band 01.cbz").as_deref(), Some("band 1"));
+        assert_eq!(name_key("Ü 1.cbz").as_deref(), Some("ü 1"));
     }
 }

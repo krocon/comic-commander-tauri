@@ -32,10 +32,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 /// The pseudo category of files the system handed to the app (design 012 E1). Shaped like a
-/// category id so every command takes it; `save_categories` never gives this id out (ids come
-/// from the clock and a counter) and `find_category` does not know it – nothing is scanned,
-/// no cover is served for it.
-pub const OPENED_CATEGORY: &str = "c0000000f11e5";
+/// category id so every command takes it; `save_categories` never stores this id
+/// (`categories::RESERVED_ID`, review 010 #4) and `find_category` does not know it – nothing is
+/// scanned, no cover is served for it.
+pub const OPENED_CATEGORY: &str = categories::RESERVED_ID;
 /// Files taken from one hand-over.
 pub const MAX_OPENED: usize = 50;
 
@@ -66,7 +66,8 @@ impl Default for Options {
         Self {
             library_roots: None,
             max_open_books: reader::MAX_SESSIONS,
-            library_writes: true,
+            // fail closed: a host says so when it may write next to the books (review 010)
+            library_writes: false,
         }
     }
 }
@@ -103,6 +104,9 @@ pub struct AppCore {
     settings_lock: Mutex<()>,
     /// Set while a duplicate search runs: late listeners join it (design 010 §8).
     dup_bus: Mutex<Option<DupBus>>,
+    /// How alike two pages had to be in the last search: the job that removes copies never
+    /// checks with more room than that, whatever the request says (review 010).
+    dup_threshold: Mutex<Option<u8>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -139,6 +143,7 @@ impl AppCore {
             settings: Mutex::new(None),
             settings_lock: Mutex::new(()),
             dup_bus: Mutex::new(None),
+            dup_threshold: Mutex::new(None),
         })
     }
 
@@ -347,8 +352,20 @@ impl AppCore {
     }
 
     /// Takes over the settings of an export file (hostile input, sanitised like any save).
+    /// One setting is never taken from a file: writing covers next to the books is switched on
+    /// by the person at the keyboard only (legacy §10.2, review 010) – it keeps what it was.
     pub fn import_settings_from(&self, file: &Path) -> Result<ImportReport, FsError> {
-        let warnings = self.save_settings(settings::read_bundle(file)?)?;
+        const BY_HAND: &str = "covers.writeSidecars";
+        let mut incoming = settings::read_bundle(file)?;
+        let mut skipped = Vec::new();
+        if incoming.remove(BY_HAND).is_some() {
+            skipped.push(SettingsWarning::new("not_imported", Some(BY_HAND), None));
+        }
+        if let Some(current) = self.current_settings().get(BY_HAND) {
+            incoming.insert(BY_HAND.to_owned(), current.clone());
+        }
+        let mut warnings = self.save_settings(incoming)?;
+        warnings.extend(skipped);
         Ok(ImportReport {
             imported: self.current_settings().len(),
             warnings,
@@ -702,6 +719,11 @@ impl AppCore {
             live_categories: all.into_iter().map(|c| c.id).collect(),
         };
         let running = self.jobs.start(dup_job::KIND)?;
+        *lock(&self.dup_threshold) = Some(if options.similar {
+            u8::try_from(options.threshold()).unwrap_or(0)
+        } else {
+            0
+        });
         let id = running.id.clone();
         let bus = Broadcast::new();
         bus.subscribe(sink);
@@ -759,11 +781,20 @@ impl AppCore {
         let running = self.jobs.start(dedupe::KIND)?;
         let id = running.id.clone();
         let me = self.clone();
-        let category_id = category.id;
+        let category_id = category.id.clone();
+        // never more room than the search had; without a search in this session: none
+        let threshold = threshold.min(lock(&self.dup_threshold).unwrap_or(0));
         std::thread::spawn(move || {
             let control = running.control.clone();
-            // ids → paths only through the registry (and its guard), asked before every use
-            let resolve = |book_id: &str| me.registry.path(&category_id, book_id);
+            // ids → paths only through the registry (and its guard), asked before every use –
+            // and only files below the folder of the category (review 010 #4: a registry entry
+            // from a tampered scan cache names no file elsewhere)
+            let base_dir = PathBuf::from(&category.base_dir);
+            let resolve = |book_id: &str| {
+                me.registry
+                    .path(&category_id, book_id)
+                    .filter(|path| path.starts_with(&base_dir))
+            };
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 dedupe::run(
                     &groups,
@@ -1994,5 +2025,68 @@ mod tests {
         assert_eq!(skipped[0].1, FsErrorCode::UnknownBook);
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
         assert!(secret.exists() && real.exists());
+    }
+
+    // --- review 010 (07.12.2026) -------------------------------------------------------------
+
+    #[test]
+    fn writing_next_to_the_books_is_never_taken_from_an_export() {
+        let f = fixture(false);
+        let file = f.base.join("fremd.json");
+        std::fs::write(
+            &file,
+            settings::bundle_text(&settings_of(serde_json::json!({
+                "covers.writeSidecars": true,
+                "reader.rtl": true,
+            }))),
+        )
+        .unwrap();
+        let report = f.core.import_settings_from(&file).unwrap();
+        assert!(!f.core.effective_settings().write_sidecars);
+        assert_eq!(f.core.load_settings().settings["reader.rtl"], true);
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.code == "not_imported"
+                    && w.key.as_deref() == Some("covers.writeSidecars"))
+        );
+        // a user who switched it on keeps it across an import that says nothing or „off“
+        f.core
+            .save_settings(settings_of(
+                serde_json::json!({ "covers.writeSidecars": true }),
+            ))
+            .unwrap();
+        std::fs::write(
+            &file,
+            settings::bundle_text(&settings_of(serde_json::json!({ "reader.rtl": false }))),
+        )
+        .unwrap();
+        f.core.import_settings_from(&file).unwrap();
+        assert!(f.core.effective_settings().write_sidecars);
+    }
+
+    #[test]
+    fn a_host_writes_next_to_the_books_only_when_it_says_so() {
+        assert!(!Options::default().library_writes);
+    }
+
+    /// Review 010 #4: with the reserved id no category can be stored – the files the system
+    /// handed over stay out of reach of every command that takes a category.
+    #[test]
+    fn no_category_takes_the_place_of_the_opened_files() {
+        let f = fixture(false);
+        let mut cat = category(&f.lib);
+        cat.id = OPENED_CATEGORY.into();
+        let saved = f.core.save_categories(&config(vec![cat])).unwrap();
+        assert_ne!(saved.categories[0].id, OPENED_CATEGORY);
+        let trash: dedupe::Trash = Arc::new(|_| panic!("nothing may reach the trash"));
+        assert_eq!(
+            f.core
+                .start_dedupe(OPENED_CATEGORY, Vec::new(), 8, trash, Arc::new(|_| {}))
+                .unwrap_err()
+                .code,
+            FsErrorCode::UnknownCategory
+        );
     }
 }

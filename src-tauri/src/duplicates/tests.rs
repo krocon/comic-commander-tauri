@@ -1020,3 +1020,29 @@ fn more_books_than_the_limit_are_told() {
     assert!(!found.stats.truncated);
     assert_eq!(MAX_BOOKS, 200_000);
 }
+
+/// Review 010 #1: the fingerprint looks at the first four pages – volumes that begin alike
+/// (the same front matter) would be one group. Names that differ only in a number veto it.
+#[test]
+fn volumes_with_the_same_first_pages_are_no_duplicates() {
+    let l = lib();
+    for n in [1u32, 2, 10] {
+        let mut pages = testimg::pages(1, 4, 85);
+        pages.push(("Heft ä/page5.jpg".into(), testimg::page(40 + n, 5, 85)));
+        build::cbz(&l.path(&format!("Serie {n:02}.cbz")), &refs(&pages));
+    }
+    let (books, found) = run(&l, &DupOptions::default());
+    assert!(found.groups.is_empty(), "{:?}", shape(&books, &found));
+    // the same volume under another spelling is still found
+    let mut pages = testimg::pages(1, 4, 85);
+    pages.push(("Heft ä/page5.jpg".into(), testimg::page(42, 5, 85)));
+    build::cbt(&l.path("alt/Serie_2 (Digital).cbt"), &refs(&pages));
+    let (books, found) = run(&l, &no_names());
+    assert_eq!(
+        shape(&books, &found),
+        vec![(
+            Relation::Similar,
+            names(&["alt/Serie_2 (Digital).cbt", "Serie 02.cbz"])
+        )]
+    );
+}

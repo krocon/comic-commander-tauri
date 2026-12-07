@@ -189,6 +189,16 @@ fn fresh_fp(path: &Path, control: &Control) -> Result<Fp, Stop> {
     }
 }
 
+/// The names of the two files differ only in a number (see [`name_key::other_volume`]).
+fn other_volume(keep: &Path, copy: &Path) -> bool {
+    let name = |p: &Path| p.file_name().and_then(|n| n.to_str()).map(str::to_owned);
+    match (name(keep), name(copy)) {
+        (Some(a), Some(b)) => name_key::other_volume(&a, &b),
+        // a name that is no text cannot be told apart: nothing is removed on a guess
+        _ => true,
+    }
+}
+
 /// E7 again, with the `ComicInfo.xml` as it is in the books now.
 fn vetoed(keep: &Path, copy: &Path, control: &Control) -> Result<(), Stop> {
     let cancel = Some(control.cancel_flag());
@@ -289,6 +299,11 @@ fn check_copy(
             if !fingerprint::distance(&kept, &fp).is_some_and(|d| d <= threshold) {
                 return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
             }
+            // the fingerprint sees four pages: names that differ only in a number are other
+            // volumes, whatever their first pages look like (review 010 #1)
+            if other_volume(keep, &path) {
+                return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
+            }
             vetoed(keep, &path, control)?;
         }
         Relation::Name => {
@@ -300,6 +315,23 @@ fn check_copy(
             match (key(keep), key(&path)) {
                 (Some(a), Some(b)) if a == b => {}
                 _ => return Err(Stop::Skip(FsErrorCode::DuplicateChanged)),
+            }
+            // a name vouches for little: both must be books that can be read, of about the
+            // same length – a broken download named like the book keeps nothing (review 010 #2)
+            let pages = |p: &Path| -> Result<usize, Stop> {
+                let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    fingerprint::page_count(p, Some(control.cancel_flag()))
+                }));
+                if control.cancelled() {
+                    return Err(Stop::Cancelled);
+                }
+                match read {
+                    Ok(Ok(n)) => Ok(n),
+                    _ => Err(Stop::Skip(FsErrorCode::DuplicateChanged)),
+                }
+            };
+            if pages(keep)?.abs_diff(pages(&path)?) > 1 {
+                return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
             }
             vetoed(keep, &path, control)?;
         }
@@ -422,6 +454,20 @@ pub fn run(
                         run.bytes_freed += r.copy.size;
                         run.done += 1;
                         run.progress(false);
+                        // the book to keep must still be there. If it went with the copy, both
+                        // names were one file after all (two ways to one share the identity
+                        // check could not see): stop everything – the damage stays at this one
+                        // file, which lies in the trash (review 010 #6)
+                        if as_shown(&keep, &g.keep).is_err() {
+                            crate::cover::image::set_low_priority(false);
+                            return sink(DedupeEvent::Failed {
+                                error: FsError::new(
+                                    FsErrorCode::DuplicateChanged,
+                                    "the book to keep is gone after its copy went to the trash",
+                                    None,
+                                ),
+                            });
+                        }
                     }
                     // whatever the trash says: the copy is still there, that is what counts
                     Err(_) => run.skip(r, FsErrorCode::TrashFailed),

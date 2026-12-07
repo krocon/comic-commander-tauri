@@ -168,6 +168,9 @@ CC_LIBRARY_ROOTS="$HOME/Comics" \
   src-tauri/target/release/comic-commander-server   # http://127.0.0.1:8080
 ```
 
+Config- und Cache-Ordner dürfen nicht in der Bibliothek liegen (und umgekehrt) – der Server räumt in seinen
+eigenen Ordnern auf und fasst die Bibliothek nie an; bei einer Überschneidung startet er nicht.
+
 Ohne `CC_BIND` hört der Server nur auf `127.0.0.1`. Eine andere Adresse verlangt `CC_LIBRARY_ROOTS` – sonst wäre
 jedes Archiv und PDF des Rechners für das ganze Netz nur eine Kategorie entfernt. `--help` nennt alle Variablen,
 `--healthcheck` fragt den laufenden Server (Exit-Code 0 = gesund).

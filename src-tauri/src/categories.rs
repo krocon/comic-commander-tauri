@@ -292,12 +292,17 @@ fn sanitize_category(c: &Category, strict: bool) -> Result<Category, String> {
     })
 }
 
+/// The id of the pseudo category of files the system handed to the app (design 012 E1). No
+/// stored category may have it – then every command that takes a category would reach those
+/// files (review 010 #4).
+pub const RESERVED_ID: &str = "c0000000f11e5";
+
 fn finish(categories: Vec<Category>, active_id: Option<String>) -> CategoriesConfig {
     let mut seen = HashSet::new();
     let categories: Vec<Category> = categories
         .into_iter()
         .map(|mut c| {
-            if !is_valid_id(&c.id) || !seen.insert(c.id.clone()) {
+            if !is_valid_id(&c.id) || c.id == RESERVED_ID || !seen.insert(c.id.clone()) {
                 c.id = new_id();
                 seen.insert(c.id.clone());
             }
@@ -528,6 +533,21 @@ mod tests {
         assert_eq!(loaded.config, CategoriesConfig::default());
         assert_eq!(loaded.warning.unwrap().code, "broken");
         assert!(dir.path().join("categories.json.bad").exists());
+    }
+
+    /// Review 010 #4.
+    #[test]
+    fn the_reserved_id_is_never_stored() {
+        assert!(is_valid_id(RESERVED_ID));
+        let mut reserved = cat("/comics", &[".cbz"]);
+        reserved.id = RESERVED_ID.into();
+        let config = finish(vec![reserved], Some(RESERVED_ID.into()));
+        assert_ne!(config.categories[0].id, RESERVED_ID);
+        assert!(is_valid_id(&config.categories[0].id));
+        assert_eq!(
+            config.active_id.as_deref(),
+            Some(config.categories[0].id.as_str())
+        );
     }
 
     #[test]

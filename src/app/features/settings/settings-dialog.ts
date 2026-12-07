@@ -303,6 +303,8 @@ export class SettingsDialog {
         return t.invalid_value(w.key ?? '');
       case 'unknown_dropped':
         return t.unknown_dropped;
+      case 'not_imported':
+        return t.not_imported;
       default:
         return t.other;
     }

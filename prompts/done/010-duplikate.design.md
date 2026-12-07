@@ -420,6 +420,27 @@ werden“, Ergebnis-Ebene mit Covern, Fakten und Zuständen, Deutsch und Englisc
 - Papierkorb unter Windows und Linux und auf Netzlaufwerken: nur typgeprüft bzw. per CI gebaut, nicht abgenommen.
 - Unter Linux schreibt `trash` kein `DeletionDate` in die `.trashinfo` (Feature `jiff` bewusst aus).
 
+## 10. Review 07.12.2026 (separater Agent: Löschen, Schreiben in Comic-Ordner, Cache leeren)
+
+Kein Weg gefunden, auf dem das behaltene Exemplar selbst in den Papierkorb geht. Behoben, jeweils mit rotem Test
+zuerst:
+
+| # | Schwere | Befund | Ausgang |
+|---|---|---|---|
+| 1 | hoch | Bände einer Serie mit gleichen ersten Seiten sind für den Fingerabdruck „ähnlich“; der Löschjob bestätigte das mit demselben Maß | Namen, die sich nur in einer Zahl unterscheiden (`Serie 01` / `Serie 02`, `Batman (2011) 1` / `(2016) 1`), sind **andere Bände**: nie eine `similar`-Gruppe, nie eine bestätigte `similar`-Kopie (`name_key::other_volume`, in Suche und Job). Dazu die Vorgabe aus §9: ähnliche Kopien werden nicht von selbst markiert |
+| 2 | mittel | `name`: nur der Dateiname zählte – ein kaputter Download gleichen Namens konnte „behalten“ werden und das intakte Buch ging; `Asterix/01.cbz` und `Lucky Luke/01.cbz` hatten denselben Schlüssel | für `name` müssen **beide** lesbare Bücher sein, Seitenzahl höchstens ±1 (`fingerprint::page_count`); ein Name nur aus Zahlen ist kein Schlüssel mehr. Bleibt: Klammerzusätze ohne Ziffer fallen weg (`X (Ultimate)` = `X (Amazing)`) – solche Gruppen sind Vorschläge, die der Nutzer bestätigt |
+| 3 | mittel | „Cache leeren“ und das Trimmen löschten alles unter `covers/` und `pages/`, auch durch einen Symlink an dieser Stelle hindurch | nur noch Einträge mit dem Namensmuster der App (`<2 hex>/<16 hex>.jpg`, `<16 hex>/`), und nur wenn `covers`/`pages` echte Ordner sind; der Server lehnt den Start ab, wenn sich Config-/Cache-Ordner und Bibliothek überschneiden |
+| 4 | niedrig | die Id der Pseudo-Kategorie („Öffnen mit“) war nicht reserviert; ein gefälschter Scan-Cache-Eintrag blieb in der Registry | `categories::RESERVED_ID` wird nie gespeichert; `start_dedupe` nimmt nur Pfade unter dem Ordner der Kategorie; die Registry listet nur Einträge, deren Id zum Pfad passt |
+| 5 | niedrig | zwei Bücher mit gleichem Stamm (`Band 01.cbz`, `Band 01.pdf`) teilten einen geschriebenen Sidecar – gleiche Cover in der Vergleichsansicht | geschrieben wird `Band 01.cbz{suffix}.jpg` (der zweite Platz der Vorlage) |
+| 6 | niedrig | nach dem Papierkorb prüfte niemand, ob das behaltene Buch noch da ist (zwei Wege zu einer Freigabe) | danach erneut geprüft; fehlt es, bricht der ganze Job ab – der Schaden bleibt bei einer Datei, die im Papierkorb liegt |
+| 7 | niedrig | Sidecar-Schreiben: gemeinsamer Temp-Name zweier Schreiber | eigener Temp-Name je Aufruf, nichts Fremdes wird gelöscht. Offen: Rest nach einem Absturz mitten im Schreiben; auf Dateisystemen ohne Hardlinks bleibt ein winziges Fenster vor dem Umbenennen |
+| – | Hinweise | gezeigter Plan ≠ gesendeter Plan; Schwelle vom Client; Import schaltet „neben die Bücher schreiben“ ein; `Options::default()` erlaubte Schreiben | der Dialog sendet, was er zeigte; der Kern merkt sich die Schwelle der Suche und nimmt nie mehr; der Schalter wird nie aus einer Datei übernommen; Default `library_writes: false`, die Desktop-Hülle setzt ihn ausdrücklich |
+
+Nicht geändert (bewusst): `bytes_freed` zählt auch Namen mit weiteren Hardlinks; zwischen letzter Prüfung und
+Papierkorb bleibt ein Fenster, weil der Papierkorb pfadbasiert ist (schlimmstenfalls liegt eine andere Datei im
+Papierkorb – wiederherstellbar). Ein manipulierter Aufruf kann weiterhin namensgleiche, lesbare Bücher ähnlicher
+Länge in den Papierkorb legen – nie endgültig löschen, nie das behaltene.
+
 ## Fortschritt
 
 - 07.12.2026: freigegeben (Nachtrag §8); Rust (Suche, Cache, Job `dedupe`, beide Hüllen) und Frontend (Regeln, Store,

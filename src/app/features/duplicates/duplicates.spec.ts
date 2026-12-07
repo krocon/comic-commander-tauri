@@ -318,9 +318,14 @@ describe('DedupeDialog', () => {
     // the safe button has the focus
     expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
     expect(api.dedupes).toEqual([]);
+    // what the dialog showed is what is sent – whatever the marks are by now (review 010)
+    store.keep(cbr.id);
     button('Move 1 to the trash')!.click();
     await update();
     expect(api.dedupes.length).toBe(1);
+    expect(
+      api.dedupes[0].groups.map((g) => [g.keep.bookId, g.remove.map((r) => r.bookId)]),
+    ).toEqual([[cbz.id, [cbr.id]]]);
     api.emitDedupe({
       kind: 'progress',
       done: 1,

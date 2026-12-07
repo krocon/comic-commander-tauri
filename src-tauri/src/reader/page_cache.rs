@@ -69,20 +69,24 @@ impl PageCache {
             .store(limit, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// The folders of the unpacked books: (name, bytes, path).
+    /// The folders of the unpacked books: (name, bytes, path) – only what this cache made
+    /// itself: folders named by 16 hex digits, below a `pages` folder that is a folder and no
+    /// link. Whatever else lies there is not ours to count or delete (review 009/010 #3).
     fn books(&self) -> Vec<(String, u64, PathBuf)> {
+        if !crate::fs_atomic::is_real_dir(&self.dir) {
+            return Vec::new();
+        }
         fs::read_dir(&self.dir)
             .into_iter()
             .flatten()
             .flatten()
             .filter(|d| d.file_type().is_ok_and(|t| t.is_dir()))
-            .map(|d| {
-                let path = d.path();
-                (
-                    d.file_name().to_string_lossy().into_owned(),
-                    dir_size(&path),
-                    path,
-                )
+            .filter_map(|d| {
+                let name = d.file_name().to_str()?.to_owned();
+                crate::fs_atomic::is_hex_name(&name, 16).then(|| {
+                    let path = d.path();
+                    (name, dir_size(&path), path)
+                })
             })
             .collect()
     }
@@ -147,18 +151,14 @@ impl PageCache {
     /// `keep` (open ones) stay. Returns (books removed, bytes left).
     pub fn trim(&self, keep: &HashSet<String>) -> (usize, u64) {
         let mut books: Vec<(SystemTime, u64, PathBuf, bool)> = Vec::new();
-        for d in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
-            let path = d.path();
-            if !path.is_dir() {
-                continue;
-            }
-            let name = d.file_name().to_string_lossy().into_owned();
+        for (name, size, path) in self.books() {
             // the marker's time (touched when read), else the folder's
             let time = fs::metadata(path.join(COMPLETE))
                 .or_else(|_| fs::metadata(&path))
                 .and_then(|m| m.modified())
                 .unwrap_or(SystemTime::UNIX_EPOCH);
-            books.push((time, dir_size(&path), path, keep.contains(&name)));
+            let kept = keep.contains(&name);
+            books.push((time, size, path, kept));
         }
         let mut total: u64 = books.iter().map(|b| b.1).sum();
         let limit = self.limit();
@@ -221,7 +221,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let c = PageCache::new(d.path(), 10_000);
         for i in 0..20u64 {
-            let k = format!("book{i:02}");
+            let k = format!("{i:016x}");
             c.reset(&k).unwrap();
             c.write_page(&k, 0, &[0u8; 1000]).unwrap();
             c.mark_complete(
@@ -241,13 +241,48 @@ mod tests {
                 .unwrap();
         }
         // the oldest one is open: it stays
-        let keep: HashSet<String> = ["book00".to_string()].into();
+        let keep: HashSet<String> = [format!("{:016x}", 0)].into();
         let (removed, left) = c.trim(&keep);
         assert!(left <= 9_000, "{left}");
         assert!(removed >= 10);
-        assert!(c.book_dir("book00").exists());
-        assert!(!c.book_dir("book01").exists());
-        assert!(c.book_dir("book19").exists());
+        assert!(c.book_dir(&format!("{:016x}", 0)).exists());
+        assert!(!c.book_dir(&format!("{:016x}", 1)).exists());
+        assert!(c.book_dir(&format!("{:016x}", 19)).exists());
         assert_eq!(c.trim(&keep).0, 0);
+    }
+
+    /// Review 009/010 #3: clearing and trimming touch only what the cache made itself.
+    #[test]
+    fn foreign_folders_and_a_linked_cache_are_never_deleted() {
+        let d = tempfile::tempdir().unwrap();
+        let c = PageCache::new(d.path(), 1);
+        let k = key(Path::new("/c/a.cb7"), 1, 1);
+        c.write_page(&k, 0, &[1u8; 100]).unwrap();
+        let root = d.path().join(DIR_NAME);
+        fs::create_dir_all(root.join("Urlaub")).unwrap();
+        fs::write(root.join("Urlaub").join("foto.jpg"), b"mine").unwrap();
+        fs::write(root.join("notes.txt"), b"mine").unwrap();
+        assert_eq!(c.usage(), (1, 100));
+        assert_eq!(c.trim(&HashSet::new()).0, 1);
+        c.write_page(&k, 0, &[1u8; 100]).unwrap();
+        assert_eq!(c.clear(&HashSet::new()), (1, 100));
+        assert!(root.join("Urlaub").join("foto.jpg").exists());
+        assert!(root.join("notes.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pages_folder_that_is_a_link_is_left_alone() {
+        let d = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let book = elsewhere.path().join("0123456789abcdef");
+        fs::create_dir(&book).unwrap();
+        fs::write(book.join("0"), [0u8; 50]).unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), d.path().join(DIR_NAME)).unwrap();
+        let c = PageCache::new(d.path(), 1);
+        assert_eq!(c.usage(), (0, 0));
+        assert_eq!(c.clear(&HashSet::new()), (0, 0));
+        assert_eq!(c.trim(&HashSet::new()), (0, 0));
+        assert!(book.join("0").exists());
     }
 }

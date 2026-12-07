@@ -58,7 +58,7 @@ const EN = {
     'covers.readSidecars':
       'Files like “Band.jpg” or “Band_xl.jpg” that the old Comic Commander left there.',
     'covers.writeSidecars':
-      'Off by default: Comic Commander writes nothing into your comic folders. On, every new cover is also saved next to its book – existing files are never replaced.',
+      'Off by default: Comic Commander writes nothing into your comic folders. On, every new cover is also saved next to its book (“Band.cbz.jpg”) – existing files are never replaced.',
     'covers.cacheLimitMb': 'The oldest covers go first when the cache is full.',
     'reader.cacheLimitMb': 'Pages of 7z and solid RAR books are unpacked once for reading.',
   } satisfies Partial<Record<SettingKey, string>>,
@@ -127,6 +127,8 @@ const EN = {
     newer_version: 'The settings were written by a newer version. Changes are not saved.',
     invalid_value: (key: string) => `An invalid value was dropped (${key}).`,
     unknown_dropped: 'An unknown setting was dropped.',
+    not_imported:
+      '“Write new covers next to the books” is never taken from a file – switch it on here if you want it.',
     other: 'There was a problem with the settings.',
   },
   saveFailed: (reason: string) => `The settings could not be saved: ${reason}`,

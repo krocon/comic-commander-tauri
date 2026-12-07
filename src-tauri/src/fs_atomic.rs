@@ -42,6 +42,21 @@ pub fn keep_broken_file(file: &Path) -> Option<PathBuf> {
     fs::rename(file, &bad).ok().map(|_| bad)
 }
 
+/// `path` is a folder itself – not a link to one. The caches delete below their folders; a
+/// link there (someone moved the cache to another disk and linked it) must never lead a
+/// „clear cache“ into foreign files (review 009/010 #3).
+pub fn is_real_dir(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
+}
+
+/// `name` is `len` lower-case hex digits (the shape of every name the caches make).
+pub fn is_hex_name(name: &str, len: usize) -> bool {
+    name.len() == len
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -96,7 +96,17 @@ pub fn core(app: &AppHandle) -> Result<Arc<AppCore>, FsError> {
     };
     Ok(state
         .core
-        .get_or_init(|| AppCore::new(dirs, Options::default()))
+        .get_or_init(|| {
+            AppCore::new(
+                dirs,
+                Options {
+                    // the desktop app may write covers next to the books when the user asks
+                    // for it (design 009 E6) – no other host does
+                    library_writes: true,
+                    ..Options::default()
+                },
+            )
+        })
         .clone())
 }
 

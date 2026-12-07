@@ -24,6 +24,8 @@ import {
 /** Debounce of writes (design 009: applied at once, saved a moment later). */
 export const SAVE_DELAY_MS = 300;
 const DEVICE_VERSION = 1;
+/** Writing covers next to the books is switched on by the person at the keyboard only. */
+const BY_HAND: SettingKey = 'covers.writeSidecars';
 
 /**
  * The user's settings (root store, design 009 E3): defaults + `settings.json`. Every change
@@ -195,7 +197,10 @@ export class SettingsStore {
     const next: Record<string, unknown> = {};
     const warnings: SettingsWarning[] = [];
     for (const [k, v] of Object.entries(settings as Record<string, unknown>)) {
-      if (!isSettingKey(k)) {
+      if (k === BY_HAND) {
+        // never taken from a file (legacy §10.2, review 010): it keeps what it is
+        warnings.push({ code: 'not_imported', key: k, file: null });
+      } else if (!isSettingKey(k)) {
         warnings.push({ code: 'unknown_dropped', key: null, file: null });
       } else if (!acceptsValue(SCHEMA[k], v)) {
         warnings.push({ code: 'invalid_value', key: k, file: null });
@@ -203,6 +208,7 @@ export class SettingsStore {
         next[k] = v;
       }
     }
+    if (this.isChanged(BY_HAND)) next[BY_HAND] = this.stored()[BY_HAND];
     this.update(next);
     return { imported: Object.keys(next).length, warnings };
   }

@@ -4,7 +4,7 @@
 //! at most once a day → a coarse LRU). Never in the comic folders.
 
 use crate::categories::fnv64;
-use crate::fs_atomic::write_atomic;
+use crate::fs_atomic::{is_hex_name, is_real_dir, write_atomic};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -84,18 +84,28 @@ impl CoverCache {
         self.limit.store(limit, Ordering::Relaxed);
     }
 
-    /// Every cover file with its time and size. Only regular files directly inside the two-letter
-    /// folders of the cache – nothing is followed out of it.
+    /// Every cover file with its time and size – only what this cache made itself: files named
+    /// `<16 hex>.jpg` directly inside folders named by two hex digits, below a `covers` folder
+    /// that is a folder and no link. Whatever else lies there is not ours to count or delete
+    /// (review 009/010 #3).
     fn files(&self) -> Vec<(SystemTime, u64, PathBuf)> {
         let mut files = Vec::new();
+        if !is_real_dir(&self.dir) {
+            return files;
+        }
         for sub in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
-            if !sub.file_type().is_ok_and(|t| t.is_dir()) {
+            let ours = sub.file_type().is_ok_and(|t| t.is_dir())
+                && sub.file_name().to_str().is_some_and(|n| is_hex_name(n, 2));
+            if !ours {
                 continue;
             }
             for f in fs::read_dir(sub.path()).into_iter().flatten().flatten() {
-                if f.file_type().is_ok_and(|t| t.is_file())
-                    && let Ok(m) = f.metadata()
-                {
+                let ours = f.file_type().is_ok_and(|t| t.is_file())
+                    && f.file_name()
+                        .to_str()
+                        .and_then(|n| n.strip_suffix(".jpg"))
+                        .is_some_and(|stem| is_hex_name(stem, 16));
+                if ours && let Ok(m) = f.metadata() {
                     files.push((
                         m.modified().unwrap_or(SystemTime::UNIX_EPOCH),
                         m.len(),
@@ -193,5 +203,51 @@ mod tests {
         assert!(c.get(&key(Path::new("/b"), 1, 3, 1, 1)).is_some());
         assert!(c.get(&key(Path::new("/b"), 1, 4, 1, 1)).is_some());
         assert_eq!(c.trim(), (0, 2000));
+    }
+
+    /// Review 009/010 #3: clearing and trimming touch only what the cache made itself.
+    #[test]
+    fn foreign_files_and_a_linked_folder_are_never_deleted() {
+        let d = tempfile::tempdir().unwrap();
+        let c = CoverCache::new(d.path(), 1);
+        let key = key(Path::new("/c/a.cbz"), 1, 1, 200, 300);
+        c.put_quiet(&key, &[1u8; 100]).unwrap();
+        let root = d.path().join(DIR_NAME);
+        // things a user (or another program) put into the folder
+        fs::create_dir_all(root.join("Mein Ordner")).unwrap();
+        fs::write(root.join("Mein Ordner").join("a.txt"), b"mine").unwrap();
+        fs::write(root.join("notes.txt"), b"mine").unwrap();
+        fs::write(root.join(&key[..2]).join("photo.jpg"), b"mine").unwrap();
+        fs::write(root.join(&key[..2]).join("0123456789abcdeX.jpg"), b"mine").unwrap();
+        assert_eq!(c.usage(), (1, 100));
+        assert_eq!(c.trim().0, 1);
+        c.put_quiet(&key, &[1u8; 100]).unwrap();
+        assert_eq!(c.clear(), (1, 100));
+        for kept in [
+            root.join("Mein Ordner").join("a.txt"),
+            root.join("notes.txt"),
+            root.join(&key[..2]).join("photo.jpg"),
+            root.join(&key[..2]).join("0123456789abcdeX.jpg"),
+        ] {
+            assert!(kept.exists(), "{kept:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cache_folder_that_is_a_link_is_left_alone() {
+        let d = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        // looks exactly like our files – but lies behind a link someone made
+        let sub = elsewhere.path().join("ab");
+        fs::create_dir(&sub).unwrap();
+        let file = sub.join("0123456789abcdef.jpg");
+        fs::write(&file, [0u8; 50]).unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), d.path().join(DIR_NAME)).unwrap();
+        let c = CoverCache::new(d.path(), 1);
+        assert_eq!(c.usage(), (0, 0));
+        assert_eq!(c.clear(), (0, 0));
+        assert_eq!(c.trim(), (0, 0));
+        assert!(file.exists());
     }
 }

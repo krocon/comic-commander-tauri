@@ -14,7 +14,7 @@
 | E3 | Ablage | `settings.json` im App-Config-Ordner: `{version: 1, settings: {<schlüssel>: wert}}`, nur Abweichungen vom Default; Schema `settings-schema.json` gemeinsam für Rust und TS (Typ, Grenzen, Default, `scope`). Rust ist die Grenze (`sanitize`): ungültig → verworfen + Warnung, unbekannte Schlüssel einer neueren Version bleiben (≤ 200, ≤ 4 KiB), kaputt → `.bad`, neuere Version → gelesen, nie geschrieben |
 | E4 | i18n | ohne Bibliothek (fnf 015 E5): Kataloge `*-texts.ts` (Englisch = Quelle) + `*-texts.de.ts`, `translatable()` liefert einen Proxy auf das Sprach-Signal – Templates und `computed`s folgen ohne Neuladen. Zahlen/Datum/Größen über `core/i18n/format.ts` (`Intl` mit der Locale der Sprache). Aktionen: `label` ist ein Getter auf den Katalog `actions` → Menüleiste, natives Menü und Palette folgen |
 | E5 | Server-Modus (016) | Einstellungen haben einen **Geltungsbereich**: `device` (Sprache, Schema, Raster, Leser) bleibt im Browser (`localStorage` `cc.settings`), `app` (Cache-Grenzen, Sidecars, Threads, Auto-Thumbnails) liegt in der `settings.json` des Servers. Ein Tablet und ein PC am selben NAS behalten so je ihren Zoom. In der Desktop-App liegt alles in `settings.json` |
-| E6 | Sidecars schreiben (003 E5) | Schalter `covers.writeSidecars`, **Default aus** (legacy §10.2). Ein: jedes neu erzeugte Cover wird zusätzlich als `Band{suffix}.jpg` neben das Buch gelegt – nie über eine vorhandene Datei, über eine temporäre Datei im selben Ordner (kein halbes Bild). **Nur die Desktop-App**: der Server schreibt nie in die Bibliothek (`Options.library_writes = false`), der Schalter fehlt im Browser |
+| E6 | Sidecars schreiben (003 E5) | Schalter `covers.writeSidecars`, **Default aus** (legacy §10.2). Ein: jedes neu erzeugte Cover wird zusätzlich als `Band.cbz{suffix}.jpg` neben das Buch gelegt – nie über eine vorhandene Datei, über eine temporäre Datei im selben Ordner (kein halbes Bild). **Nur die Desktop-App**: der Server schreibt nie in die Bibliothek (`Options.library_writes = false`), der Schalter fehlt im Browser |
 | E7 | Dialog | ein Modal mit **vertikalen Tabs** (APG, Pfeiltasten wählen den Bereich) und **Suche** über alle Bereiche; jede Änderung wirkt sofort, geschrieben wird entprellt (300 ms) |
 | E8 | „Cache leeren“ | Command `clear_cache` (`covers` / `pages` / `all`) statt eines Jobs: Löschen kleiner Dateien dauert Sekunden. Nur Dateien im App-Cache, die die App selbst angelegt hat; Seiten offener Bücher bleiben; nicht, während Thumbnails im Stapel erzeugt werden (`job_running`) |
 | E9 | Leser-Einstellungen | Was im Leser gewählt wird (Modus, Zoom, Leserichtung, Regler, Toolbar), **ist** die Einstellung – eine Quelle statt „Default + zuletzt benutzt“. Das alte `localStorage` `cc.reader` wird einmal übernommen |
@@ -97,6 +97,15 @@ Kein Aufblitzen beim Start: `main.ts` setzt vor Angular das Schema der letzten S
 - Der Ansichtszustand je Kategorie zieht nicht nach Rust (E10); der Kürzel-Editor (008 E2) bleibt Folge-Idee.
 - Parallelität: die Einstellung gilt für den Stapel-Job; der Pool für einzelne Cover beim Scrollen bleibt bei
   min(4, Kerne − 1) (wird beim Start angelegt).
+
+## Review 07.12.2026 (zusammen mit 010, `010-duplikate.design.md` §10)
+
+- **Cache leeren / Trimmen** (E8): fasste alles unter `covers/` und `pages/` an – jetzt nur Einträge mit dem
+  Namensmuster der App und nur, wenn die Ordner keine Links sind.
+- **Sidecars** (E6): geschrieben wird `Band.cbz{suffix}.jpg` (eigener Name je Buch), eigener Temp-Name je Aufruf;
+  der Schalter wird nie aus einem Import übernommen (Warnung `not_imported`); `Options.library_writes` ist ohne
+  ausdrückliche Angabe `false`.
+- **Server**: Start wird abgelehnt, wenn sich `CC_CONFIG_DIR`/`CC_CACHE_DIR` und `CC_LIBRARY_ROOTS` überschneiden.
 
 ## Fortschritt
 

@@ -204,6 +204,27 @@ pub fn fingerprint(path: &Path, cancel: Option<&AtomicBool>) -> Result<Outcome, 
     }
 }
 
+/// The number of pages of the book at `path` – it must be a book that can be listed and has
+/// at least one page (review 010 #2: what vouches for a copy that only shares its name).
+pub fn page_count(path: &Path, cancel: Option<&AtomicBool>) -> Result<usize, FsError> {
+    let pages = match book::detect(path)? {
+        Container::Pdf => PdfBook::open(path)?.page_count(),
+        _ => {
+            let budget = Budget::new(book::TIME_LIMIT, cancel);
+            let (_, entries) = book::list(path, &budget)?;
+            choose::pages(&entries).len()
+        }
+    };
+    if pages == 0 {
+        return Err(FsError::new(
+            FsErrorCode::NoImage,
+            "no pages (images) in the book",
+            Some(path),
+        ));
+    }
+    Ok(pages)
+}
+
 /// Distance of two books: `None` (never similar) if the page counts differ by more than one
 /// (an extra page at the end), the title pages have other shapes or a flat page meets one that
 /// is not; else the largest distance of the sampled pages.

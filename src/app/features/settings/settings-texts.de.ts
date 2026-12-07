@@ -55,7 +55,7 @@ export const SETTINGS_TEXTS_DE: Translation<SettingsTextsEn> = {
     'covers.readSidecars':
       'Dateien wie „Band.jpg“ oder „Band_xl.jpg“, die der alte Comic Commander dort abgelegt hat.',
     'covers.writeSidecars':
-      'Normalerweise aus: Comic Commander schreibt nichts in deine Comic-Ordner. Eingeschaltet wird jedes neue Cover auch neben sein Buch gelegt – vorhandene Dateien werden nie ersetzt.',
+      'Normalerweise aus: Comic Commander schreibt nichts in deine Comic-Ordner. Eingeschaltet wird jedes neue Cover auch neben sein Buch gelegt („Band.cbz.jpg“) – vorhandene Dateien werden nie ersetzt.',
     'covers.cacheLimitMb': 'Ist der Cache voll, gehen die ältesten Cover zuerst.',
     'reader.cacheLimitMb':
       'Seiten aus 7z- und soliden RAR-Büchern werden zum Lesen einmal entpackt.',
@@ -123,6 +123,8 @@ export const SETTINGS_TEXTS_DE: Translation<SettingsTextsEn> = {
       'Die Einstellungen stammen von einer neueren Version. Änderungen werden nicht gespeichert.',
     invalid_value: (key: string) => `Ein ungültiger Wert wurde verworfen (${key}).`,
     unknown_dropped: 'Eine unbekannte Einstellung wurde verworfen.',
+    not_imported:
+      '„Neue Cover neben die Bücher schreiben“ wird nie aus einer Datei übernommen – schalte es hier ein, wenn du es willst.',
     other: 'Es gab ein Problem mit den Einstellungen.',
   },
   saveFailed: (reason: string) => `Die Einstellungen konnten nicht gespeichert werden: ${reason}`,

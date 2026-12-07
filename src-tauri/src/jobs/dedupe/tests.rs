@@ -101,7 +101,8 @@ impl Harness {
                 .strip_prefix(&self.lib.root)
                 .unwrap()
                 .to_string_lossy()
-                .into_owned(),
+                // like `relPath`: `/` on every system
+                .replace('\\', "/"),
             None => id.to_owned(),
         }
     }
@@ -915,4 +916,102 @@ fn the_contract_with_the_frontend() {
         .unwrap(),
         json!({ "kind": "failed", "error": { "code": "trash_failed", "message": "x", "path": null } })
     );
+}
+
+// --- review 010 (07.12.2026) -----------------------------------------------------------------
+
+/// Review 010 #1: two volumes that start with the same pages look alike to the fingerprint –
+/// names that differ only in a number say they are other volumes.
+#[test]
+fn volumes_that_differ_only_in_their_number_are_never_similar_copies() {
+    let h = Harness::new();
+    let book = |rel: &str, tail: u32| {
+        let mut pages = testimg::pages(1, 4, 85);
+        pages.push(("Heft ä/page5.jpg".into(), testimg::page(tail, 5, 85)));
+        let path = h.lib.path(rel);
+        build::cbz(&path, &refs(&pages));
+        h.list(&path);
+        path
+    };
+    let keep = book("Serie 01.cbz", 20);
+    let other = book("Serie 02.cbz", 30);
+    let again = book("alt/Serie 1 (Digital).cbz", 20);
+    let out = h.run(&[group(&keep, &[&other, &again], Relation::Similar)]);
+    assert_eq!(out.removed, ["alt/Serie 1 (Digital).cbz"]);
+    assert_eq!(out.skipped, skipped(&[("Serie 02.cbz", CHANGED)]));
+    assert!(other.exists());
+}
+
+/// Review 010 #2: for the same name alone both must be books that can be read, of about the
+/// same length – a broken download named like the book vouches for nothing.
+#[test]
+fn a_name_match_needs_two_readable_books_of_the_same_length() {
+    let h = Harness::new();
+    let real = |rel: &str, variant: u32, pages: u32| {
+        let path = h.lib.path(rel);
+        build::cbz(&path, &refs(&testimg::pages(variant, pages, 80)));
+        h.list(&path);
+        path
+    };
+    // the book to keep is no book at all
+    let junk = h.file("Downloads/Band 01.cbz", b"PK\x03\x04 nothing");
+    let intact = real("Serie/Band 1.cbz", 1, 3);
+    let out = h.run(&[group(&junk, &[&intact], Relation::Name)]);
+    assert!(out.removed.is_empty(), "{:?}", out.removed);
+    assert!(intact.exists());
+    // the copy is no book: nothing to compare either
+    let keep = real("Heft 7.cbz", 2, 3);
+    let broken = h.file("alt/Heft 07.cbz", b"PK\x03\x04 nothing");
+    let out = h.run(&[group(&keep, &[&broken], Relation::Name)]);
+    assert!(out.removed.is_empty() && broken.exists());
+    // the same name, a very different length: another book
+    let long = real("alt/Heft_7.cbz", 3, 9);
+    let near = real("neu/Heft 7.cbz", 4, 4);
+    let out = h.run(&[group(&keep, &[&long, &near], Relation::Name)]);
+    assert_eq!(out.removed, ["neu/Heft 7.cbz"]);
+    assert_eq!(out.skipped, skipped(&[("alt/Heft_7.cbz", CHANGED)]));
+    assert!(long.exists() && keep.exists());
+    assert_eq!(h.trashed(), 1);
+}
+
+/// Review 010 #6: when the book to keep is gone after a copy went to the trash (two ways to one
+/// file the identity check could not see), the job stops – the damage stays at one file.
+#[test]
+fn the_job_stops_when_the_book_to_keep_vanishes_with_a_copy() {
+    let h = Harness::new();
+    let keep = h.file("a/Eins.cbz", b"same content");
+    let copy = h.file("b/Eins.cbz", b"same content");
+    let keep2 = h.file("a/Zwei.cbz", b"other content");
+    let copy2 = h.file("b/Zwei.cbz", b"other content");
+    let gone = h.lib.path("gone.cbz");
+    let events = Mutex::new(Vec::new());
+    run(
+        &[
+            group(&keep, &[&copy], Relation::Identical),
+            group(&keep2, &[&copy2], Relation::Identical),
+        ],
+        8,
+        &|id| h.resolve(id),
+        // a trash that takes the book to keep along (as if both names were one file)
+        &|p| {
+            h.trash(p)?;
+            if p == copy.as_path() {
+                fs::rename(&keep, &gone).unwrap();
+            }
+            Ok(())
+        },
+        &Control::default(),
+        &|e| events.lock().unwrap().push(e),
+    );
+    let events = events.into_inner().unwrap();
+    assert!(
+        matches!(events.last(), Some(DedupeEvent::Failed { .. })),
+        "{:?}",
+        events.last()
+    );
+    assert!(
+        keep2.exists() && copy2.exists(),
+        "the next group was not touched"
+    );
+    assert_eq!(h.trashed(), 1);
 }

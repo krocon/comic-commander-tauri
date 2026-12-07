@@ -105,7 +105,13 @@ export function sameValue(a: unknown, b: unknown): boolean {
 }
 
 export type SettingsWarningCode =
-  'broken' | 'unreadable' | 'newer_version' | 'invalid_value' | 'unknown_dropped';
+  | 'broken'
+  | 'unreadable'
+  | 'newer_version'
+  | 'invalid_value'
+  | 'unknown_dropped'
+  /** An import: a setting that is never taken from a file (`covers.writeSidecars`). */
+  | 'not_imported';
 
 /** = Rust `settings::SettingsWarning`. */
 export interface SettingsWarning {

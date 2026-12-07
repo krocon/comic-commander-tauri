@@ -29,7 +29,11 @@ impl BookRegistry {
         let books = map.entry(category_id.to_owned()).or_default();
         fn add(books: &mut HashMap<String, PathBuf>, list: &[crate::model::BookEntry]) {
             for b in list {
-                books.insert(b.id.clone(), PathBuf::from(&b.path));
+                // the id is the hash of the path – an entry that says otherwise (a tampered
+                // scan cache) could never be removed again by a later scan (review 010 #4)
+                if b.id == book_id(&b.path) {
+                    books.insert(b.id.clone(), PathBuf::from(&b.path));
+                }
             }
         }
         match event {
@@ -157,5 +161,21 @@ mod tests {
         assert!(r.path("c1", &a.id).is_some());
         r.forget("c1");
         assert_eq!(r.path("c1", &a.id), None);
+    }
+
+    /// Review 010 #4.
+    #[test]
+    fn an_entry_whose_id_is_not_the_one_of_its_path_is_not_listed() {
+        let r = BookRegistry::default();
+        let mut forged = book("/etc/passwd.cbz");
+        forged.id = book_id("/comics/a.cbz");
+        r.apply(
+            "c1",
+            &ScanEvent::Batch {
+                books: vec![forged.clone(), book("/comics/b.cbz")],
+            },
+        );
+        assert_eq!(r.path("c1", &forged.id), None);
+        assert!(r.path("c1", &book_id("/comics/b.cbz")).is_some());
     }
 }

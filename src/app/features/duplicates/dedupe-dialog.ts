@@ -166,7 +166,7 @@ export class DedupeDialog {
   }
 
   protected confirm(): void {
-    void this.dup.startDedupe();
+    void this.dup.startDedupe(this.plan);
   }
 
   protected close(): void {
