@@ -16,7 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 default = ["desktop"]
 # The desktop app (design 016 E2): Tauri, the native dialogs, "open with the default app" and the file manager.
 # The server crate (`server/`) uses this library without it – no window, no WebKit.
-desktop = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-build", "dep:open"]
+desktop = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-build", "dep:open", "dep:trash"]
 
 # The windowless server for a NAS (design 016): `cargo build -p comic-commander-server`.
 [workspace]
@@ -51,8 +51,12 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 sha2 = "0.10"
 # design 010 E6: the name key compares NFC (file names come in NFC and NFD, CLAUDE.md §4)
 unicode-normalization = "0.1"
-# design 010 E5: volume serial number + file index (hard links are one file) – std has
-# neither; the crate is in the tree already through Tauri
+# design 010 E9: copies go to the trash of the OS – only the desktop app deletes. As in
+# files-and-folders without the date crate (`jiff`); `freedesktop` is the Linux trash itself
+trash = { version = "5.4", default-features = false, features = ["coinit_apartmentthreaded", "freedesktop"], optional = true }
+
+# design 010 E5: volume serial number + file index (hard links are one file) and the drive type
+# (a Recycle Bin?) – std has neither; the crate is in the tree already through Tauri
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 

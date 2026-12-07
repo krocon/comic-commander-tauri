@@ -1,0 +1,443 @@
+//! Removing duplicates (design 010 E9): job `dedupe`. The user decided which book of each group
+//! stays; the copies go to the **trash** – nothing else, there is no deleting for good here.
+//!
+//! The frontend names books only by id; the paths come from the registry of scanned books
+//! (through `resolve`, with its guard against links out of the library). Right before a copy
+//! is touched the job checks, **per copy**:
+//! 1. both ids are listed books (else `unknown_book`), and the copy is not the book to keep;
+//! 2. the book to keep exists, is a file and is unchanged (size + mtime as shown) – else the
+//!    **whole group** is left alone;
+//! 3. the copy is unchanged (size + mtime as shown) and is **not the same file** as the book to
+//!    keep (hard link, a link to it, another mount – an identity that cannot be read counts as
+//!    "the same": nothing is removed);
+//! 4. the relation the search found still holds, checked anew without any cache:
+//!    `identical` → the bytes are compared; `similar` → both fingerprints are read again and
+//!    are within the threshold; `name` → the name keys are equal; for `similar` and `name` the
+//!    `ComicInfo.xml` of both must not name another series or number;
+//! 5. the book to keep is still unchanged, and so is the copy → trash.
+//!
+//! Whatever fails a check stays where it is and is reported (`duplicate_changed`, `not_found`,
+//! `unknown_book`, `trash_failed` …); the rest goes on. The book to keep is never touched, so a
+//! group never loses its last book.
+//!
+//! Übernommen aus files-and-folders-tauri `src-tauri/src/jobs/dedupe.rs` (Design 042 E5,
+//! Reviews 042 #1/#2/#8/#10) samt `jobs/expect.rs` (`changed`) und den Tests
+//! `jobs/tests_dedupe.rs`. Umgestellt: Ids statt Pfade, nur Papierkorb (als übergebene
+//! Funktion – der Kern kennt die Crate `trash` nicht), Prüfung je Beziehung (010 E5).
+
+use super::{Control, REPORT_EVERY, Reporter};
+use crate::comic_info;
+use crate::duplicates::fingerprint::{self, Fp, Outcome};
+use crate::duplicates::model::{MAX_THRESHOLD, Relation};
+use crate::duplicates::{hash, name_key, veto};
+use crate::error::{FsError, FsErrorCode};
+use crate::platform::{FileStamp, file_stamp, modified_ms, possibly_same_file};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::io;
+use std::path::{Path, PathBuf};
+
+pub const KIND: &str = "dedupe";
+/// Books one job may name (kept + removed).
+pub const MAX_BOOKS: usize = crate::duplicates::MAX_BOOKS;
+/// Longest id accepted (book ids have 16 characters).
+const MAX_ID_LEN: usize = 64;
+
+/// A book as the result showed it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shown {
+    pub book_id: String,
+    pub size: u64,
+    /// Without a time a change cannot be seen: such a book is never removed, and nothing is
+    /// removed against it.
+    #[serde(default)]
+    pub modified_ms: Option<i64>,
+}
+
+/// A copy to remove and how it belongs to the book that stays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoveCopy {
+    #[serde(flatten)]
+    pub copy: Shown,
+    pub relation: Relation,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DedupeGroup {
+    /// The book that stays.
+    pub keep: Shown,
+    pub remove: Vec<RemoveCopy>,
+}
+
+/// A copy that was left where it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Skipped {
+    pub book_id: String,
+    pub code: FsErrorCode,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum DedupeEvent {
+    #[serde(rename_all = "camelCase")]
+    Progress {
+        /// Copies dealt with (removed or left).
+        done: usize,
+        total: usize,
+        bytes_freed: u64,
+        paused: bool,
+    },
+    /// `removed`/`skipped`: book ids, in the order of the request.
+    Done {
+        removed: Vec<String>,
+        skipped: Vec<Skipped>,
+        cancelled: bool,
+    },
+    Failed {
+        error: FsError,
+    },
+}
+
+/// Where the events of a run go.
+pub type Sink = std::sync::Arc<dyn Fn(DedupeEvent) + Send + Sync>;
+/// Moves a file to the trash – or fails and leaves it. The desktop app passes
+/// `platform::trash::move_to_trash`; the core itself cannot delete anything.
+pub type Trash = std::sync::Arc<dyn Fn(&Path) -> Result<(), FsError> + Send + Sync>;
+
+fn refused(message: &str) -> FsError {
+    FsError::new(FsErrorCode::DuplicateChanged, message, None)
+}
+
+/// Checks a request without touching the file system: something to remove, not too much, every
+/// book named once – so no book is both kept and removed, in its group or across groups.
+pub fn validate(groups: &[DedupeGroup]) -> Result<(), FsError> {
+    if groups.iter().all(|g| g.remove.is_empty()) {
+        return Err(refused("nothing to remove"));
+    }
+    let total: usize = groups.iter().map(|g| g.remove.len() + 1).sum();
+    if total > MAX_BOOKS {
+        return Err(refused("too many books"));
+    }
+    let mut seen: HashSet<&str> = HashSet::with_capacity(total);
+    for g in groups {
+        for id in std::iter::once(&g.keep.book_id).chain(g.remove.iter().map(|r| &r.copy.book_id)) {
+            if id.is_empty() || id.len() > MAX_ID_LEN {
+                return Err(refused("not a book id"));
+            }
+            if !seen.insert(id.as_str()) {
+                return Err(refused("a book is named twice"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Why a path is not (any more) the book the result showed – `Ok` if it still is.
+fn as_shown(path: &Path, shown: &Shown) -> Result<(), FsErrorCode> {
+    // links are followed, as the scan did when it listed the book
+    let meta = std::fs::metadata(path).map_err(|e| FsError::from_io(&e, path).code)?;
+    let unchanged = meta.is_file()
+        && shown.modified_ms.is_some()
+        && meta.len() == shown.size
+        && modified_ms(&meta) == shown.modified_ms;
+    if unchanged {
+        Ok(())
+    } else {
+        Err(FsErrorCode::DuplicateChanged)
+    }
+}
+
+/// `true` when `copy` must not be removed against `keep` because it may be the same file
+/// (review 042 #1) – fail closed: without an identity on either side nothing is removed.
+pub(crate) fn may_be_same_file(keep: Option<&FileStamp>, copy: Option<&FileStamp>) -> bool {
+    match (keep, copy) {
+        (Some(k), Some(c)) => possibly_same_file(k, c),
+        _ => true,
+    }
+}
+
+/// Why a copy stays: left with a code, or the run was cancelled.
+enum Stop {
+    Skip(FsErrorCode),
+    Cancelled,
+}
+
+fn io_code(e: &io::Error, path: &Path) -> FsErrorCode {
+    match e.kind() {
+        // "not a regular file", "both names open the same file": not the copy that was shown
+        io::ErrorKind::InvalidInput | io::ErrorKind::Other => FsErrorCode::DuplicateChanged,
+        _ => FsError::from_io(e, path).code,
+    }
+}
+
+/// The fingerprint of `path`, read now (never from the cache).
+fn fresh_fp(path: &Path, control: &Control) -> Result<Fp, Stop> {
+    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        fingerprint::fingerprint(path, Some(control.cancel_flag()))
+    }));
+    if control.cancelled() {
+        return Err(Stop::Cancelled);
+    }
+    match read {
+        Ok(Ok(Outcome::Fp(fp))) => Ok(fp),
+        // no fingerprint (flat title, broken, unreadable): its look cannot be vouched for
+        _ => Err(Stop::Skip(FsErrorCode::DuplicateChanged)),
+    }
+}
+
+/// E7 again, with the `ComicInfo.xml` as it is in the books now.
+fn vetoed(keep: &Path, copy: &Path, control: &Control) -> Result<(), Stop> {
+    let cancel = Some(control.cancel_flag());
+    let a = comic_info::outcome(keep, cancel);
+    let b = comic_info::outcome(copy, cancel);
+    if control.cancelled() {
+        return Err(Stop::Cancelled);
+    }
+    match (a, b) {
+        (Some(a), Some(b)) if !veto(Some(&a), Some(&b)) => Ok(()),
+        (Some(_), Some(_)) => Err(Stop::Skip(FsErrorCode::DuplicateChanged)),
+        // could not be read: nothing is removed on a guess
+        _ => Err(Stop::Skip(FsErrorCode::Io)),
+    }
+}
+
+struct Run<'a> {
+    control: &'a Control,
+    sink: &'a (dyn Fn(DedupeEvent) + Sync),
+    reporter: Reporter,
+    done: usize,
+    total: usize,
+    bytes_freed: u64,
+    removed: Vec<String>,
+    skipped: Vec<Skipped>,
+}
+
+impl Run<'_> {
+    fn progress(&mut self, force: bool) {
+        if force || self.reporter.due() {
+            (self.sink)(DedupeEvent::Progress {
+                done: self.done,
+                total: self.total,
+                bytes_freed: self.bytes_freed,
+                paused: self.control.paused(),
+            });
+        }
+    }
+
+    fn skip(&mut self, copy: &RemoveCopy, code: FsErrorCode) {
+        self.skipped.push(Skipped {
+            book_id: copy.copy.book_id.clone(),
+            code,
+        });
+        self.done += 1;
+        self.progress(false);
+    }
+
+    /// Blocks while paused (and says so); `false` = cancelled.
+    fn wait(&mut self) -> bool {
+        if self.control.paused() {
+            self.progress(true);
+            let go_on = self.control.wait_while_paused();
+            self.progress(true);
+            return go_on;
+        }
+        !self.control.cancelled()
+    }
+}
+
+/// Checks 1, 3 and 4 for one copy; `Ok` is its path and its stamp as checked.
+#[allow(clippy::too_many_arguments)]
+fn check_copy(
+    copy: &RemoveCopy,
+    keep: &Path,
+    keep_stamp: Option<&FileStamp>,
+    keep_fp: &mut Option<Fp>,
+    threshold: u32,
+    resolve: &(dyn Fn(&str) -> Option<PathBuf> + Sync),
+    control: &Control,
+) -> Result<(PathBuf, FileStamp), Stop> {
+    // 1. a listed book, and not the one to keep
+    let path = resolve(&copy.copy.book_id).ok_or(Stop::Skip(FsErrorCode::UnknownBook))?;
+    if path == keep {
+        return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
+    }
+    // 3. as shown, and another file than the one to keep
+    as_shown(&path, &copy.copy).map_err(Stop::Skip)?;
+    let stamp = file_stamp(&path);
+    if may_be_same_file(keep_stamp, stamp.as_ref()) {
+        return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
+    }
+    let stamp = stamp.ok_or(Stop::Skip(FsErrorCode::DuplicateChanged))?;
+    // 4. the relation, anew
+    match copy.relation {
+        Relation::Identical => match hash::same_content(keep, &path, control.cancel_flag()) {
+            Ok(true) => {}
+            Ok(false) => return Err(Stop::Skip(FsErrorCode::DuplicateChanged)),
+            Err(_) if control.cancelled() => return Err(Stop::Cancelled),
+            Err(e) => return Err(Stop::Skip(io_code(&e, &path))),
+        },
+        Relation::Similar => {
+            let kept = match keep_fp {
+                Some(fp) => fp.clone(),
+                None => keep_fp.insert(fresh_fp(keep, control)?).clone(),
+            };
+            let fp = fresh_fp(&path, control)?;
+            if !fingerprint::distance(&kept, &fp).is_some_and(|d| d <= threshold) {
+                return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
+            }
+            vetoed(keep, &path, control)?;
+        }
+        Relation::Name => {
+            let key = |p: &Path| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .and_then(name_key::name_key)
+            };
+            match (key(keep), key(&path)) {
+                (Some(a), Some(b)) if a == b => {}
+                _ => return Err(Stop::Skip(FsErrorCode::DuplicateChanged)),
+            }
+            vetoed(keep, &path, control)?;
+        }
+    }
+    Ok((path, stamp))
+}
+
+/// Runs the job (blocking); every event goes to `sink`. `resolve` turns a book id into the
+/// path of a listed book (asked right before every use); `trash` moves a file to the trash or
+/// fails and leaves it. The request passed [`validate`].
+pub fn run(
+    groups: &[DedupeGroup],
+    threshold: u8,
+    resolve: &(dyn Fn(&str) -> Option<PathBuf> + Sync),
+    trash: &(dyn Fn(&Path) -> Result<(), FsError> + Sync),
+    control: &Control,
+    sink: &(dyn Fn(DedupeEvent) + Sync),
+) {
+    // never on a request nobody checked (the caller did already – this is the second lock)
+    if let Err(error) = validate(groups) {
+        return sink(DedupeEvent::Failed { error });
+    }
+    // the fingerprints of `similar` decode pages: behind the covers on screen (007 E3)
+    crate::cover::image::set_low_priority(true);
+    let threshold = u32::from(threshold.min(MAX_THRESHOLD));
+    let mut run = Run {
+        control,
+        sink,
+        reporter: Reporter::new(REPORT_EVERY),
+        done: 0,
+        total: groups.iter().map(|g| g.remove.len()).sum(),
+        bytes_freed: 0,
+        removed: Vec::new(),
+        skipped: Vec::new(),
+    };
+    run.progress(true);
+    let cancelled = 'groups: {
+        for g in groups {
+            if !run.wait() {
+                break 'groups true;
+            }
+            // 1. + 2. the book to keep: listed, there, a file, as shown
+            let keep = match resolve(&g.keep.book_id) {
+                Some(path) => as_shown(&path, &g.keep)
+                    .map(|()| path)
+                    .map_err(|_| FsErrorCode::DuplicateChanged),
+                None => Err(FsErrorCode::UnknownBook),
+            };
+            let keep = match keep {
+                Ok(path) => path,
+                Err(code) => {
+                    for r in &g.remove {
+                        run.skip(r, code);
+                    }
+                    continue;
+                }
+            };
+            let keep_stamp = file_stamp(&keep);
+            let mut keep_fp: Option<Fp> = None;
+            // set once the book to keep is not what was shown any more: the rest of its group stays
+            let mut keep_lost = false;
+            for r in &g.remove {
+                if !run.wait() {
+                    break 'groups true;
+                }
+                if keep_lost {
+                    run.skip(r, FsErrorCode::DuplicateChanged);
+                    continue;
+                }
+                let (path, stamp) = match check_copy(
+                    r,
+                    &keep,
+                    keep_stamp.as_ref(),
+                    &mut keep_fp,
+                    threshold,
+                    resolve,
+                    control,
+                ) {
+                    Ok(checked) => checked,
+                    Err(Stop::Cancelled) => break 'groups true,
+                    Err(Stop::Skip(code)) => {
+                        run.skip(r, code);
+                        continue;
+                    }
+                };
+                // 5. the book to keep again, after the comparison: still listed, the same file
+                // as before, as shown
+                let keep_ok = resolve(&g.keep.book_id).as_deref() == Some(keep.as_path())
+                    && as_shown(&keep, &g.keep).is_ok()
+                    && keep_stamp.is_some()
+                    && file_stamp(&keep) == keep_stamp;
+                if !keep_ok {
+                    keep_lost = true;
+                    run.skip(r, FsErrorCode::DuplicateChanged);
+                    continue;
+                }
+                // … and the copy: the file that was compared, still listed
+                let copy_ok = resolve(&r.copy.book_id).as_deref() == Some(path.as_path())
+                    && file_stamp(&path) == Some(stamp);
+                if !copy_ok {
+                    run.skip(r, FsErrorCode::DuplicateChanged);
+                    continue;
+                }
+                if control.cancelled() {
+                    break 'groups true;
+                }
+                // a trash that panics has not removed anything we know of
+                let trashed =
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| trash(&path)))
+                        .unwrap_or_else(|_| {
+                            Err(FsError::new(
+                                FsErrorCode::TrashFailed,
+                                "the trash failed",
+                                None,
+                            ))
+                        });
+                match trashed {
+                    Ok(()) => {
+                        run.removed.push(r.copy.book_id.clone());
+                        run.bytes_freed += r.copy.size;
+                        run.done += 1;
+                        run.progress(false);
+                    }
+                    // whatever the trash says: the copy is still there, that is what counts
+                    Err(_) => run.skip(r, FsErrorCode::TrashFailed),
+                }
+            }
+        }
+        false
+    };
+    crate::cover::image::set_low_priority(false);
+    run.progress(true);
+    sink(DedupeEvent::Done {
+        removed: run.removed,
+        skipped: run.skipped,
+        cancelled: cancelled || control.cancelled(),
+    });
+}
+
+#[cfg(test)]
+mod tests;

@@ -21,13 +21,13 @@
 //! - [`book_registry`] which books the scans listed – the only ones covers are served for
 //! - [`opener`]        a listed book as a file; with `desktop`: open it with the default app (design 004 E5)
 //! - [`platform`]      OS functions with one signature each: file identity (design 010 E5); with `desktop`:
-//!   `desktop::reveal` (design 004 E5)
+//!   `desktop::reveal` (design 004 E5), `trash::move_to_trash` (design 010 E9)
 //! - [`duplicates`]    duplicates of a category: identical, similar, same name (design 010)
 //! - [`pdf`]           PDF books: pages, sizes, fast way for scans, rendering with hayro (design 006)
 //! - [`reader`]        open books, pages in reading order, page cache, scheme `ccpage` (design 005)
 //! - [`reading_state`] last page per book in `reading-state.json` (design 005 E5)
 //! - [`jobs`]          slim job engine (one run per kind, cancel, pause, throttled events); missing covers (design 007),
-//!   finding duplicates (design 010)
+//!   finding duplicates and moving copies to the trash (design 010)
 //! - [`app_menu`]      native menu bar of macOS from the frontend's menu model (design 008)
 //! - [`keymap_file`]   the user's shortcut overrides `keymap.json` (design 008 E2)
 //! - [`about`]         data for the About dialog (version, platform)

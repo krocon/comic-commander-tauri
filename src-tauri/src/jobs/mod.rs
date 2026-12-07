@@ -1,8 +1,10 @@
 //! Long work in the background (design 007 E1): a slim job engine – at most **one run per
 //! kind** ([`JobHub`]), a [`Control`] for cancel and pause (time without pauses), a
 //! [`Reporter`] that lets at most ten progress events per second through. Kinds so far:
-//! [`thumbs`] (missing covers) and [`duplicates`] (finding duplicates, design 010).
+//! [`thumbs`] (missing covers), [`duplicates`] (finding duplicates, design 010) and [`dedupe`]
+//! (moving copies to the trash, design 010 E9).
 
+pub mod dedupe;
 pub mod duplicates;
 pub mod thumbs;
 

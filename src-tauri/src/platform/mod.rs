@@ -1,6 +1,6 @@
 //! Platform code behind functions with one signature per OS (CLAUDE.md §4).
 //!
-//! `desktop` exists only in the desktop app (feature `desktop`). The rest is for both
+//! `desktop` and `trash` exist only in the desktop app (feature `desktop`). The rest is for both
 //! hosts: which **file** a path leads to (design 010 E5 – hard links, a link to a book and its
 //! target, a share mounted twice are one file, not copies of each other).
 //!
@@ -11,6 +11,8 @@
 
 #[cfg(feature = "desktop")]
 pub mod desktop;
+#[cfg(feature = "desktop")]
+pub mod trash;
 
 use std::fs;
 use std::io;
