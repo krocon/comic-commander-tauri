@@ -47,6 +47,14 @@ flate2 = "1"
 # design 011 E1: ComicInfo.xml – pull parser without DTD/external entities, already in the tree via `plist`
 quick-xml = { version = "0.42", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
+# design 010: duplicates – identical files by SHA-256 (as the old app and files-and-folders)
+sha2 = "0.10"
+# design 010 E6: the name key compares NFC (file names come in NFC and NFD, CLAUDE.md §4)
+unicode-normalization = "0.1"
+# design 010 E5: volume serial number + file index (hard links are one file) – std has
+# neither; the crate is in the tree already through Tauri
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
 tempfile = "3"

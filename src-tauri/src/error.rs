@@ -47,6 +47,11 @@ pub enum FsErrorCode {
     InvalidMenu,
     /// The folder is not inside the library roots of the server (design 016 E9).
     OutsideLibrary,
+    /// A duplicate (or the book to keep) is not what the search showed any more – it is left
+    /// alone (design 010 E9).
+    DuplicateChanged,
+    /// The trash of the OS refused the file – it stays where it is (design 010 E9).
+    TrashFailed,
 }
 
 /// The one error type every command returns.

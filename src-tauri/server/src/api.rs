@@ -35,7 +35,8 @@ pub fn status_of(code: FsErrorCode) -> StatusCode {
         | C::InvalidMenu
         | C::OutsideLibrary => StatusCode::BAD_REQUEST,
         C::PermissionDenied => StatusCode::FORBIDDEN,
-        C::JobRunning => StatusCode::CONFLICT,
+        // both only come from the job that removes copies – which the server does not offer
+        C::JobRunning | C::DuplicateChanged => StatusCode::CONFLICT,
         C::ArchiveError
         | C::ArchiveTooLarge
         | C::ArchiveEncrypted
@@ -44,7 +45,9 @@ pub fn status_of(code: FsErrorCode) -> StatusCode {
         | C::NoImage => StatusCode::UNPROCESSABLE_ENTITY,
         C::Busy => StatusCode::SERVICE_UNAVAILABLE,
         C::Timeout => StatusCode::GATEWAY_TIMEOUT,
-        C::NoHomeDirectory | C::Io | C::ProgramNotFound => StatusCode::INTERNAL_SERVER_ERROR,
+        C::NoHomeDirectory | C::Io | C::ProgramNotFound | C::TrashFailed => {
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
     }
 }
 
@@ -894,6 +897,14 @@ mod tests {
         );
         assert_eq!(
             status_of(FsErrorCode::Io),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(
+            status_of(FsErrorCode::DuplicateChanged),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            status_of(FsErrorCode::TrashFailed),
             StatusCode::INTERNAL_SERVER_ERROR
         );
     }

@@ -8,7 +8,6 @@ use crate::categories::ThumbsDim;
 use crate::cover::{CoverService, CoverState};
 use crate::error::{FsError, FsErrorCode};
 use crate::model::BookEntry;
-use crate::{scan, scan_cache};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -107,21 +106,7 @@ impl State {
 
 /// The books of a category: the scan cache, else a fresh walk (cancellable, review 007 #4).
 fn books_of(cache_dir: &Path, t: &Target, control: &Control) -> Result<Vec<BookEntry>, FsError> {
-    if let Some(c) = scan_cache::read(cache_dir, &t.base_dir, &t.extensions) {
-        return Ok(c.books);
-    }
-    let mut books = Vec::new();
-    scan::walk(
-        Path::new(&t.base_dir),
-        &scan::WalkOptions::new(&t.extensions),
-        control.cancel_flag(),
-        &mut |e, _| {
-            if let scan::WalkEvent::Book(b) = e {
-                books.push(b);
-            }
-        },
-    )?;
-    Ok(books)
+    super::books_of(cache_dir, &t.base_dir, &t.extensions, control)
 }
 
 /// Runs the job (blocking); every event goes to `sink`.

@@ -25,6 +25,8 @@ export type FsErrorCode =
   | 'job_running'
   | 'invalid_menu'
   | 'outside_library'
+  | 'duplicate_changed'
+  | 'trash_failed'
   /** Frontend only: no backend answers (`pnpm start` without one, or the connection is gone). */
   | 'backend_unavailable'
   /** Frontend only: something that is no `FsError` was thrown. */
@@ -59,6 +61,8 @@ const KNOWN: readonly FsErrorCode[] = [
   'job_running',
   'invalid_menu',
   'outside_library',
+  'duplicate_changed',
+  'trash_failed',
   'backend_unavailable',
   'unknown',
 ];
@@ -130,6 +134,10 @@ export function describeFsError(error: FsError): string {
       return 'The menu could not be built.';
     case 'outside_library':
       return 'The folder must be inside the library of the server.';
+    case 'duplicate_changed':
+      return 'The book changed since the search – it was left alone. Search again.';
+    case 'trash_failed':
+      return 'The book could not be moved to the trash – it was left where it is.';
     case 'backend_unavailable':
       return 'The backend does not answer.';
     case 'unknown':

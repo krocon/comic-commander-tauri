@@ -20,11 +20,14 @@
 //! - [`cover`]         cover choice, decoder, sidecars, disk cache, LIFO pool, scheme `cccover` (design 003)
 //! - [`book_registry`] which books the scans listed – the only ones covers are served for
 //! - [`opener`]        a listed book as a file; with `desktop`: open it with the default app (design 004 E5)
-//! - `platform`        (`desktop`) OS functions with one signature each: `desktop::reveal` (design 004 E5)
+//! - [`platform`]      OS functions with one signature each: file identity (design 010 E5); with `desktop`:
+//!   `desktop::reveal` (design 004 E5)
+//! - [`duplicates`]    duplicates of a category: identical, similar, same name (design 010)
 //! - [`pdf`]           PDF books: pages, sizes, fast way for scans, rendering with hayro (design 006)
 //! - [`reader`]        open books, pages in reading order, page cache, scheme `ccpage` (design 005)
 //! - [`reading_state`] last page per book in `reading-state.json` (design 005 E5)
-//! - [`jobs`]          slim job engine (one run per kind, cancel, pause, throttled events); missing covers (design 007)
+//! - [`jobs`]          slim job engine (one run per kind, cancel, pause, throttled events); missing covers (design 007),
+//!   finding duplicates (design 010)
 //! - [`app_menu`]      native menu bar of macOS from the frontend's menu model (design 008)
 //! - [`keymap_file`]   the user's shortcut overrides `keymap.json` (design 008 E2)
 //! - [`about`]         data for the About dialog (version, platform)
@@ -41,6 +44,7 @@ pub mod comic_info;
 pub mod commands;
 pub mod config_file;
 pub mod cover;
+pub mod duplicates;
 pub mod error;
 pub mod folders;
 pub mod fs_atomic;
@@ -51,7 +55,6 @@ pub mod model;
 pub mod opener;
 pub mod paths;
 pub mod pdf;
-#[cfg(feature = "desktop")]
 pub mod platform;
 pub mod reader;
 pub mod reading_state;

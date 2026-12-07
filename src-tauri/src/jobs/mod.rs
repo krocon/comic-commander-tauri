@@ -1,8 +1,9 @@
 //! Long work in the background (design 007 E1): a slim job engine – at most **one run per
 //! kind** ([`JobHub`]), a [`Control`] for cancel and pause (time without pauses), a
 //! [`Reporter`] that lets at most ten progress events per second through. Kinds so far:
-//! [`thumbs`] (missing covers); duplicates (010) and clearing caches can join.
+//! [`thumbs`] (missing covers) and [`duplicates`] (finding duplicates, design 010).
 
+pub mod duplicates;
 pub mod thumbs;
 
 use crate::error::{FsError, FsErrorCode};
@@ -211,6 +212,31 @@ impl<E: Clone> Broadcast<E> {
         };
         drop(listeners);
     }
+}
+
+/// The books of a category for a job: the scan cache, else a fresh walk (cancellable,
+/// review 007 #4). Shared by the jobs that work on "all books of a category" (007 E4, 010 E4).
+pub(crate) fn books_of(
+    cache_dir: &std::path::Path,
+    base_dir: &str,
+    extensions: &[String],
+    control: &Control,
+) -> Result<Vec<crate::model::BookEntry>, FsError> {
+    if let Some(c) = crate::scan_cache::read(cache_dir, base_dir, extensions) {
+        return Ok(c.books);
+    }
+    let mut books = Vec::new();
+    crate::scan::walk(
+        std::path::Path::new(base_dir),
+        &crate::scan::WalkOptions::new(extensions),
+        control.cancel_flag(),
+        &mut |e, _| {
+            if let crate::scan::WalkEvent::Book(b) = e {
+                books.push(b);
+            }
+        },
+    )?;
+    Ok(books)
 }
 
 /// Kind → (id, control) of the running jobs.

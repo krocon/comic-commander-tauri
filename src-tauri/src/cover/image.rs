@@ -123,6 +123,13 @@ impl Drop for Permit {
     }
 }
 
+/// Runs `f` while holding one of the app-wide decode permits ([`MAX_DECODES`]) – for callers
+/// that decode with [`decode`] themselves (the fingerprints of the duplicate search, design 010).
+pub fn with_permit<T>(f: impl FnOnce() -> T) -> T {
+    let _permit = Permit::take();
+    f()
+}
+
 /// The thumbnail of an image: fit inside `width` × `height` without enlarging (like `sharp`
 /// with `fit: inside, withoutEnlargement` in the old app), as JPEG.
 pub fn thumbnail_jpeg(
