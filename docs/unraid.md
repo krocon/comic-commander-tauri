@@ -1,130 +1,133 @@
-# Comic Commander auf Unraid
+# Comic Commander on Unraid
 
-> Comic Commander als Docker-Container auf Unraid: die Sammlung liegt auf einem Share, gelesen wird im Browser.
-> Stand: Prompt 016 (07.12.2026). Alles zum Server selbst (Einstellungen, Sicherheit, Reverse Proxy):
-> [`server.md`](server.md). Auf einem echten Unraid-Server ist das noch **nicht abgenommen** – Checkliste unten.
+**English** · [Deutsch](unraid-de.md)
 
-## Was du brauchst
+> Comic Commander as a Docker container on Unraid: the collection lives on a share, you read in the browser.
+> Everything about the server itself (settings, security, reverse proxy): [`server.md`](server.md).
+> This has **not been accepted** on a real Unraid server yet – the checklist is at the end.
 
-- Unraid mit eingeschaltetem Docker-Dienst (das Image ist für amd64 und arm64 gebaut),
-- einen Share mit den Comics, z. B. `/mnt/user/Media/comics`,
-- das Image `ghcr.io/krocon/comic-commander` (entsteht mit dem ersten veröffentlichten Release; zum Testen vorher:
-  Abschnitt „Vor dem ersten Release testen“).
+## What you need
 
-## Installieren (ohne Community Apps)
+- Unraid with the Docker service switched on (the image is built for amd64 and arm64),
+- a share with the comics, e.g. `/mnt/user/Media/comics`,
+- the image `ghcr.io/krocon/comic-commander` (it is published with the next release; to test before that see
+  “Testing before the first release”).
 
-Unraid merkt sich jeden Container als XML-Vorlage auf dem Stick und bietet eigene Vorlagen unter
-„Add Container“ an. Die Vorlage für Comic Commander liegt im Repo:
+## Installing (without Community Apps)
+
+Unraid remembers every container as an XML template on the flash drive and offers your own templates under
+“Add Container”. The template for Comic Commander is in the repository:
 [`distribution/manifests/unraid/comic-commander.xml`](../distribution/manifests/unraid/comic-commander.xml).
 
-1. Im Unraid-Terminal (oder per SSH) die Vorlage auf den Stick legen:
+1. In the Unraid terminal (or over SSH) put the template on the flash drive:
 
    ```bash
    wget -O /boot/config/plugins/dockerMan/templates-user/my-comic-commander.xml \
      https://raw.githubusercontent.com/krocon/comic-commander-tauri/main/distribution/manifests/unraid/comic-commander.xml
    ```
 
-2. Docker-Tab → **Add Container** → oben im Auswahlfeld **Template** unter den eigenen Vorlagen
-   („User templates“) `comic-commander` wählen.
-3. Felder ausfüllen (Tabelle unten) – Pflicht ist nur **Comics**: der Share mit der Sammlung.
-4. **Apply**. Unraid lädt das Image und startet den Container.
-5. Im Docker-Tab auf das Icon klicken → **WebUI**. Der erste Start bietet `/comics` als Kategorie an.
+2. Docker tab → **Add Container** → in the **Template** field at the top choose `comic-commander` among your own
+   templates (“User templates”).
+3. Fill in the fields (table below) – only **Comics** is required: the share with the collection.
+4. **Apply**. Unraid pulls the image and starts the container.
+5. In the Docker tab click the icon → **WebUI**. The first start offers `/comics` as a category.
 
-Den Ablageort der Vorlagen (`templates-user`) nennen die Community-Anleitungen; liegt er bei dir woanders, zeigt
-`ls /boot/config/plugins/dockerMan/` den richtigen Ordner. Ohne Vorlage geht es auch: „Add Container“, Repository
-`ghcr.io/krocon/comic-commander:latest`, und die Einträge der Tabelle von Hand anlegen.
+The place of the templates (`templates-user`) is the one the community guides name; if yours is elsewhere,
+`ls /boot/config/plugins/dockerMan/` shows the right folder. It also works without the template: “Add Container”,
+repository `ghcr.io/krocon/comic-commander:latest`, and the entries of the table added by hand.
 
-### Felder der Vorlage
+### Fields of the template
 
-| Feld | Im Container | Vorgabe | Bedeutung |
+| Field | In the container | Default | Meaning |
 |---|---|---|---|
-| WebUI (Port) | `8080` | `8080` | Port der Oberfläche; bei Konflikt nur den Host-Port ändern |
-| Comics (Pfad) | `/comics` | – | der Share mit den Comics, **Read Only** genügt; nur Comic-Ordner mappen – was dort liegt, kann jeder im Netz herunterladen |
-| Appdata (Pfad) | `/config` | `/mnt/user/appdata/comic-commander` | Kategorien, Lesestand und der Cache (`cache/`, bis etwa 3 GB) |
-| Password | `CC_PASSWORD` | leer | optional; dann fragt der Browser danach (Benutzername beliebig) |
-| Allowed host names (advanced) | `CC_ALLOWED_HOSTS` | leer | nur für Reverse Proxy oder Namen mit Punkt, z. B. `comics.example.com,tower.fritz.box` |
-| PUID / PGID (advanced) | | `99` / `100` | Benutzer `nobody`, Gruppe `users` – wie bei Unraid üblich |
-| UMASK (advanced) | | `022` | Rechte neuer Dateien in appdata |
+| WebUI (port) | `8080` | `8080` | port of the interface; on a conflict change only the host port |
+| Comics (path) | `/comics` | – | the share with the comics, **Read Only** is enough; map only comic folders – what lies there can be downloaded by everybody in the network |
+| Appdata (path) | `/config` | `/mnt/user/appdata/comic-commander` | categories, reading positions, settings and the cache (`cache/`, up to about 3 GB) |
+| Password | `CC_PASSWORD` | empty | optional; then the browser asks for it (any user name) |
+| Allowed host names (advanced) | `CC_ALLOWED_HOSTS` | empty | only for a reverse proxy or names with a dot, e.g. `comics.example.com,tower.fritz.box` |
+| PUID / PGID (advanced) | | `99` / `100` | user `nobody`, group `users` – as usual on Unraid |
+| UMASK (advanced) | | `022` | permissions of new files in appdata |
 
-Unraids Docker-FAQ gilt auch hier: Was eine App in einen nicht gemappten Ordner schreibt, landet in `docker.img`.
-Comic Commander schreibt nur nach `/config` – deshalb liegt auch der Cache dort.
+Unraid's Docker FAQ applies here too: whatever an app writes into a folder that is not mapped ends up in
+`docker.img`. Comic Commander writes only to `/config` – that is why the cache lives there as well.
 
-## Mehrere Shares, mehrere Kategorien
+## Several shares, several categories
 
-- Weitere Shares unterhalb von `/comics` einhängen: „Add another Path“, Container Path `/comics/manga`, Host Path
-  z. B. `/mnt/user/Media/manga`, Access Mode „Read Only“. Kategorien dürfen nur unter `/comics` liegen.
-- In der Oberfläche: Menü **Category → Manage categories… → Add → Choose…** zeigt die Ordner des Containers. Je
-  Kategorie ein Ordner, eigene Dateitypen (z. B. nur `.pdf` für Zeitschriften), Titel und Icon.
-- Die alte `config.json` des früheren Comic-Commander-Servers lässt sich importieren („Import old config…“). Ihre
-  Pfade (`/comics0`, `/comics1` …) müssen im neuen Container existieren: entweder dieselben Container-Pfade mappen
-  und `CC_LIBRARY_ROOTS=/comics0:/comics1` setzen, oder die Ordner nach dem Import im Dialog neu wählen.
+- Mount further shares below `/comics`: “Add another Path”, container path `/comics/manga`, host path e.g.
+  `/mnt/user/Media/manga`, access mode “Read Only”. Categories may only lie below `/comics`.
+- In the interface: menu **Category → Manage categories… → Add → Choose…** shows the folders of the container. One
+  folder per category, with its own file types (e.g. only `.pdf` for magazines), title and icon.
+- The old `config.json` of the former Comic Commander server can be imported (“Import old config…”). Its paths
+  (`/comics0`, `/comics1` …) must exist in the new container: either map the same container paths and set
+  `CC_LIBRARY_ROOTS=/comics0:/comics1`, or choose the folders again in the dialog after the import.
 
-## Erreichbarkeit
+## Reaching it
 
-- Im Heimnetz: `http://<IP>:8080` oder `http://tower:8080` – beides geht ohne weitere Einstellung, ebenso
-  `tower.local`. Ein Name mit Punkt wie `tower.fritz.box` muss in **Allowed host names** stehen, sonst antwortet der
-  Server mit `403` und nennt den fehlenden Namen (auch im Container-Log).
-- Von außen nur über einen Reverse Proxy mit HTTPS (Nginx Proxy Manager, SWAG): Schritte in
-  [`server.md`](server.md#zugang-und-sicherheit). Dann **Password** setzen.
+- In the home network: `http://<IP>:8080` or `http://tower:8080` – both work without any setting, so does
+  `tower.local`. A name with a dot like `tower.fritz.box` must be listed in **Allowed host names**, otherwise the
+  server answers with `403` and names the missing name (also in the container log).
+- From outside only through a reverse proxy with HTTPS (Nginx Proxy Manager, SWAG): the steps are in
+  [`server.md`](server.md#access-and-security). Then set a **Password**.
 
-## Update und Sicherung
+## Updates and backup
 
-- **Update**: Docker-Tab → „Check for Updates“ → „apply update“. Kategorien, Lesestand und Cache bleiben in appdata.
-  Offene Browser-Seiten zeigen nach dem Update „The server was started again“ – neu laden.
-- **Sicherung**: `appdata/comic-commander/` enthält alles; `cache/` ist entbehrlich (wird neu erzeugt) und kann im
-  Backup ausgenommen werden.
-- **Neues `docker.img`**: Container über „Add Container“ → Template „comic-commander“ (unter „User templates“) neu
-  anlegen – die Vorlage auf dem Stick kennt alle Felder noch.
+- **Update**: Docker tab → “Check for Updates” → “apply update”. Categories, reading positions and the cache stay in
+  appdata. Pages that are open in a browser show “The server was started again” after the update – reload them.
+- **Backup**: `appdata/comic-commander/` holds everything; `cache/` is dispensable (it is made again) and can be left
+  out of the backup.
+- **A new `docker.img`**: create the container again with “Add Container” → template “comic-commander” (under
+  “User templates”) – the template on the flash drive still knows every field.
 
-## Wenn etwas nicht geht
+## When something does not work
 
-| Bild | Ursache und Abhilfe |
+| What you see | Cause and remedy |
 |---|---|
-| WebUI zeigt `Comic Commander does not answer to the host name …` | Name mit Punkt oder Proxy-Domain: in „Allowed host names“ eintragen |
-| Container stoppt sofort, Log: `the config folder /config cannot be written` | appdata gehört einem anderen Benutzer: PUID/PGID prüfen oder Ordner mit `chown -R 99:100` anpassen |
-| Erststart bietet keinen Ordner an, Log: `/comics is not there – is the folder mapped?` | Pfad „Comics“ fehlt |
-| Kategorie: „The folder must be inside the library of the server.“ | Ordner liegt nicht unter `/comics` – Share darunter mappen |
-| Cover erscheinen langsam | erster Durchlauf: Cover werden erzeugt und dann aus `cache/` geliefert; „Generate thumbnails…“ erzeugt alle im Voraus |
-| Umlaute in Ordnernamen | Ordner immer über „Choose…“ wählen, nicht tippen (macOS schreibt Namen in anderer Unicode-Form auf den Share) |
+| The WebUI shows `Comic Commander does not answer to the host name …` | a name with a dot or the domain of a proxy: add it to “Allowed host names” |
+| The container stops at once, log: `the config folder /config cannot be written` | appdata belongs to another user: check PUID/PGID or adjust the folder with `chown -R 99:100` |
+| The first start offers no folder, log: `/comics is not there – is the folder mapped?` | the path “Comics” is missing |
+| Category: “The folder must be inside the library of the server.” | the folder is not below `/comics` – map the share below it |
+| Covers appear slowly | the first pass: covers are made and then served from `cache/`; “Generate thumbnails…” makes all of them in advance |
+| Umlauts in folder names | always choose folders with “Choose…” instead of typing (macOS writes names to the share in another Unicode form) |
 
-Log des Containers: Docker-Tab → Icon → **Logs**. Dort steht beim Start, was der Server benutzt (Ordner, Passwort
-an/aus, erlaubte Namen); Zugriffe und Dateinamen werden nicht protokolliert.
+The log of the container: Docker tab → icon → **Logs**. At the start it says what the server uses (folders,
+password on/off, allowed names); requests and file names are not logged.
 
-## Vor dem ersten Release testen
+## Testing before the first release
 
-Das Image wird veröffentlicht, wenn ein GitHub-Release veröffentlicht wird (`docs/release.md`). Vorher:
+The image is published when a GitHub release is published ([`release.md`](release.md), German). Before that:
 
-- **Über GitHub**: Actions → **Docker** → „Run workflow“ mit „push“ → Tag `edge`. In der Vorlage als Repository
-  `ghcr.io/krocon/comic-commander:edge` eintragen. (Das Paket nach dem ersten Push einmal auf „public“ stellen.)
-- **Vom Mac**: Image für amd64 bauen, als Datei übertragen und auf Unraid laden:
+- **Through GitHub**: Actions → **Docker** → “Run workflow” with “push” → tag `edge`. In the template enter
+  `ghcr.io/krocon/comic-commander:edge` as the repository. (Make the package “public” once after the first push.)
+- **From a Mac**: build the image for amd64, transfer it as a file and load it on Unraid:
 
   ```bash
   docker buildx build --platform linux/amd64 -t comic-commander:test --load .
-  docker save comic-commander:test | gzip > comic-commander-test.tar.gz     # auf einen Share kopieren
-  # auf Unraid:
-  docker load < /mnt/user/…/comic-commander-test.tar.gz                     # Repository: comic-commander:test
+  docker save comic-commander:test | gzip > comic-commander-test.tar.gz     # copy it to a share
+  # on Unraid:
+  docker load < /mnt/user/…/comic-commander-test.tar.gz                     # repository: comic-commander:test
   ```
 
-## Abnahme auf Unraid (offen – Marc)
+## Acceptance on Unraid (open)
 
-- [ ] Vorlage erscheint unter „Add Container“ → Template; alle Felder sind da, „Comics“ ist Pflicht.
-- [ ] Container startet, Status „healthy“, der WebUI-Knopf öffnet die Oberfläche.
-- [ ] Erststart bietet `/comics` an; Cover erscheinen; CBZ, CBR, PDF lassen sich lesen.
-- [ ] `appdata/comic-commander/` enthält `categories.json` und `cache/`, Besitzer `nobody:users`; im Share der
-      Comics ist nichts Neues entstanden.
-- [ ] Zweites Gerät (Tablet) liest gleichzeitig; der Lesestand vom PC ist dort sichtbar.
-- [ ] „Generate thumbnails…“ über die ganze Sammlung: Dauer notieren, Seite neu laden – der Job ist wieder da.
-- [ ] Update des Containers: Kategorien und Lesestand bleiben; die offene Seite meldet den Neustart.
-- [ ] Erstscan der echten Sammlung über `/mnt/user/…` (FUSE): Dauer notieren (`docs/architecture.md`, Messungen).
-- [ ] Tastenkürzel in dem Browser, den du benutzt (`server.md`, Abschnitt Tastatur).
+- [ ] The template appears under “Add Container” → Template; all fields are there, “Comics” is required.
+- [ ] The container starts, status “healthy”, the WebUI button opens the interface.
+- [ ] The first start offers `/comics`; covers appear; CBZ, CBR and PDF can be read.
+- [ ] `appdata/comic-commander/` holds `categories.json` and `cache/`, owner `nobody:users`; nothing new appeared in
+      the share with the comics.
+- [ ] A second device (tablet) reads at the same time; the reading position from the PC is visible there.
+- [ ] “Generate thumbnails…” over the whole collection: note the time, reload the page – the job is there again.
+- [ ] Update of the container: categories and reading positions stay; the open page reports the restart.
+- [ ] First scan of the real collection over `/mnt/user/…` (FUSE): note the time (`docs/architecture.md`,
+      “Messungen”).
+- [ ] Keyboard shortcuts in the browser you use (`server.md`, section on the keyboard).
 
-## Community Apps (später)
+## Community Apps (later)
 
-Für den Eintrag im Unraid-App-Store verlangt Unraid ein öffentliches Vorlagen-Repository mit OSI-Lizenz,
-`ca_profile.xml` im Wurzelverzeichnis und einer XML je App unter `templates/`
-([Starter](https://github.com/unraid/unraid-community-apps-starter),
-[Einreichen](https://ca.unraid.net/submit/help)). Vorbereitet ist beides unter `distribution/manifests/unraid/`:
-`comic-commander.xml` und der Entwurf `ca_profile.xml`. Schritte: Repo aus dem Starter anlegen (z. B.
-`krocon/unraid-templates`), beide Dateien hineinkopieren, in der Vorlage `TemplateURL` auf die neue Adresse setzen,
-auf `ca.unraid.net/submit` „Validate“ und „Scan“ ausführen und einreichen. Ein zweites Repo ist nur dafür nötig –
-der Betrieb kommt ohne aus.
+For an entry in Unraid's app store, Unraid asks for a public template repository with an OSI licence, a
+`ca_profile.xml` in its root and one XML per app under `templates/`
+([starter](https://github.com/unraid/unraid-community-apps-starter),
+[submitting](https://ca.unraid.net/submit/help)). Both are prepared under `distribution/manifests/unraid/`:
+`comic-commander.xml` and the draft `ca_profile.xml`. Steps: create a repository from the starter (e.g.
+`krocon/unraid-templates`), copy both files into it, set `TemplateURL` in the template to the new address, run
+“Validate” and “Scan” on `ca.unraid.net/submit` and submit. A second repository is needed only for that – running
+the container works without it.

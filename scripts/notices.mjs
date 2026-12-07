@@ -22,6 +22,8 @@ const LICENCE_FILE = /^(licen[cs]e|copying|notice|unlicense|copyright)([-._].*)?
 /** Licence texts that live deeper in a package than its root. */
 const EXTRA_FILES = {
   'unrar-ng-sys': ['vendor/unrar/license.txt'],
+  // the 14 standard fonts hayro embeds (from PDFium/Foxit, BSD) and its CMYK profile (CC0)
+  'hayro-interpret': ['assets/LICENSE_FOXIT', 'assets/CGATS_LICENSE.txt'],
 };
 
 /** Bundled assets that are no package (relative to scripts/notices/). */

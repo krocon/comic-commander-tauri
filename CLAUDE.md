@@ -229,8 +229,9 @@ src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib
                               logo-5farbig.svg mittig, 560 px hoch)
 docs/                         architecture.md (Entscheidungen, DTOs, Commands, Messungen, Abhängigkeiten),
                               legacy-analysis.md (Vorlage comiccommander), feature-parity.md (Abgleich mit der
-                              Vorlage, 013), licenses.md (012), server.md (Betrieb des Servers), unraid.md (Unraid
-                              Schritt für Schritt + Abnahme), release.md
+                              Vorlage, 013), release.md; für Nutzer englisch + deutsch (`-de.md`): licenses.md
+                              (012), server.md (Betrieb des Servers), unraid.md (Unraid Schritt für Schritt +
+                              Abnahme) – ebenso README.md / README-de.md im Wurzelordner
 Dockerfile, .dockerignore     Image des Servers (016): Stufen web (Node) → server (Rust) → debian:trixie-slim
 docker/                       entrypoint.sh (root → chown /config → setpriv auf PUID:PGID), docker-compose.yml
                               (Beispiel), smoke-test.sh (Prüfung eines gebauten Images)
@@ -358,6 +359,11 @@ prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbei
 - **Pushen ist erlaubt** (Marc, 22.10.2026). Kein Force-Push, kein `git reset --hard`, keine Releases ohne
   ausdrückliche Anweisung. Fremde Änderungen nie verwerfen.
 - README, `docs/architecture.md`, `prompts/README.md` (Status) bei relevanten Änderungen mitpflegen.
+- **Dokumente für Nutzer gibt es zweimal** (Marc, 07.12.2026): Englisch unter dem eigentlichen Namen, Deutsch daneben
+  als `-de.md` – `README.md` / `README-de.md`, `docs/server.md`, `docs/unraid.md`, `docs/licenses.md` jeweils mit
+  `…-de.md`. Beide Fassungen tragen oben die Sprachumschaltung und werden **immer zusammen** geändert; Links führen
+  zur Fassung derselben Sprache. Interne Dokumente (`CLAUDE.md`, `docs/architecture.md`, `docs/release.md`,
+  `docs/feature-parity.md`, `docs/legacy-analysis.md`, `prompts/`) bleiben deutsch. Die Produktseite ist englisch.
 
 ## 8. Lizenzen & Referenzen
 

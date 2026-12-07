@@ -28,6 +28,13 @@ kopieren (z. B. per FTP mit FnF: `Ctrl+K` / `⌘K`). Danach ist die Seite unter
   gedacht ist und keine Raubkopien unterstützt; die Cover in den Screenshots gehören den Verlagen. Impressum und
   Datenschutz: Link im Fuß auf `https://krocon.de`.
 - **Datenschutz:** keine Cookies, kein JavaScript, keine fremden Server – nur die Zugriffsprotokolle des Webservers.
+- **Links ins Repo:** die README und die Anleitungen (`docs/server.md`, `docs/unraid.md`) sind seit 07.12.2026
+  englisch, die deutschen Fassungen heißen `…-de.md`; der Abschnitt zum Selberbauen ist `#development`.
 - **Texte ändern:** direkt in `index.html`. Was die Seite verspricht, muss der Stand halten (Formate, Plattformen,
-  Sprachen – Deutsch erst mit Prompt 009, Signierung erst mit 012) – gleiche Aussagen wie in der README.
+  Sprachen, Signierung) – gleiche Aussagen wie in der README der App.
+- **Stand 07.12.2026:** Duplikate, Einstellungen, Deutsch, Farbschemata, Server für NAS/Unraid und „Öffnen mit“
+  stehen auf der Seite, sind aber erst im Quelltext (`main`), nicht in den Paketen 1.0.1 – die Seite sagt das an
+  drei Stellen (Hinweis unter den Karten, Tabelle „Platforms“, FAQ „Which languages?“ und „Can it run on my
+  NAS?“). **Nach dem nächsten Release** diese Hinweise streichen und in der Tabelle das Image
+  `ghcr.io/krocon/comic-commander` nennen.
 - Lokal ansehen: `site/index.html` im Browser öffnen.

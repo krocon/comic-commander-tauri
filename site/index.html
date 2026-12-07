@@ -332,7 +332,7 @@
           <a class="btn btn-primary" href="https://github.com/krocon/comic-commander-tauri/releases">Releases on GitHub</a>
           <a class="btn btn-secondary" href="https://github.com/krocon/comic-commander-tauri">Source on GitHub</a>
         </div>
-        <p class="note">Free and open source (MIT). Download packages for macOS, Windows and Linux on <a href="https://github.com/krocon/comic-commander-tauri/releases">GitHub</a> or <a href="https://github.com/krocon/comic-commander-tauri#entwickeln">build from source</a>.</p>
+        <p class="note">Free and open source (MIT). Download packages for macOS, Windows and Linux on <a href="https://github.com/krocon/comic-commander-tauri/releases">GitHub</a> or <a href="https://github.com/krocon/comic-commander-tauri#development">build from source</a>.</p>
         <figure class="hero-shot">
           <img src="img/grid.png" width="1217" height="744" fetchpriority="high"
                alt="Comic Commander showing the category Comics as a borderless wall of covers grouped by series – 2001 Nights, Africa Dreams, Amazonia, Angor and more, each series with the number of volumes in a blue badge">
@@ -423,7 +423,13 @@
             <li><b>Keyboard first</b>Every function is an action with a shortcut, in the menu and in the command palette. Your own keys in <code>keymap.json</code>.</li>
             <li><b>Natural order</b><i>Volume 2</i> comes before <i>Volume 10</i>; umlauts are found in either Unicode form.</li>
             <li><b>Coming from comiccommander?</b>Import your old <code>config.json</code> with a preview; existing thumbnails are used.</li>
+            <li><b>Find duplicates</b>The same file twice, the same book as CBR and CBZ, <i>Band 01</i> next to <i>Band 1</i>: compare the copies by their covers and move the spare ones to the trash – every file is checked again right before.</li>
+            <li><b>Settings, your way</b>Cover size, titles under the covers, reader defaults, cache limits – every change works at once. Five colour schemes, two of them made for comics: Paper and Ink.</li>
+            <li><b>English and German</b>Switch the language while the app runs – texts, menus, numbers and dates follow.</li>
+            <li><b>On your NAS</b>The same app as a small server in a Docker container, also on Unraid: the collection stays on the NAS, you read in the browser of any device.</li>
+            <li><b>Open with Comic Commander</b>Double-click a CBZ, CBR, CB7 or CBT in your file manager and it opens right in the reader.</li>
           </ul>
+          <p class="note">Duplicates, settings, German, the colour schemes, the server for a NAS and “Open with” are in the source code now and reach the download packages with the next release after 1.0.1.</p>
         </div>
       </section>
 
@@ -443,6 +449,7 @@
                 <div><dt>Bigger, smaller covers</dt><dd><kbd>Ctrl/⌘ +</kbd> <kbd>Ctrl/⌘ −</kbd></dd></div>
                 <div><dt>One level up</dt><dd><kbd>Backspace</kbd></dd></div>
                 <div><dt>Command palette</dt><dd><kbd>Ctrl/⌘ ⇧ P</kbd></dd></div>
+                <div><dt>Settings</dt><dd><kbd>Ctrl/⌘ ,</kbd></dd></div>
               </dl>
             </div>
             <div>
@@ -473,9 +480,11 @@
                 <tr><td>macOS</td><td>12 Monterey or later, Apple Silicon and Intel</td><td>.dmg</td></tr>
                 <tr><td>Windows</td><td>10 or 11, x64</td><td>Installer or .msi</td></tr>
                 <tr><td>Linux</td><td>WebKitGTK 4.1 – Ubuntu 22.04, Debian 12, Fedora 36 or later</td><td>.deb, .rpm, AppImage</td></tr>
+                <tr><td>NAS, Unraid</td><td>Docker on amd64 or arm64; read in any current browser</td><td>Container image – built from the source for now, a ready image comes with the next release</td></tr>
               </tbody>
             </table>
           </div>
+          <p>On a NAS Comic Commander runs without a window: the server reads the collection from a read-only folder, keeps its settings and covers in one folder of its own and can be protected with a password. How to set it up is in the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">server guide</a> and the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/unraid.md">Unraid guide</a> – both also <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/unraid-de.md">in German</a>.</p>
         </div>
       </section>
 
@@ -488,11 +497,11 @@
           </details>
           <details>
             <summary>Where can I download it?</summary>
-            <p>Download ready-to-run packages for macOS, Windows and Linux under <a href="https://github.com/krocon/comic-commander-tauri/releases">Releases on GitHub</a>. You can also build the app from source with Node.js, pnpm and Rust – the steps are in the <a href="https://github.com/krocon/comic-commander-tauri#entwickeln">README</a>.</p>
+            <p>Download ready-to-run packages for macOS, Windows and Linux under <a href="https://github.com/krocon/comic-commander-tauri/releases">Releases on GitHub</a>. You can also build the app from source with Node.js, pnpm and Rust – the steps are in the <a href="https://github.com/krocon/comic-commander-tauri#development">README</a>.</p>
           </details>
           <details>
             <summary>Does it change my comic files?</summary>
-            <p>No. Comic Commander only reads your books. Covers, scan results and unpacked pages are kept in the app's own cache folder, reading positions in its settings folder.</p>
+            <p>No. Comic Commander only reads your books. Covers, scan results and unpacked pages are kept in the app's own cache folder, reading positions in its settings folder. Two things happen only when you ask for them: moving duplicate copies to the trash, and – a setting that is off by default – saving new covers next to their books.</p>
           </details>
           <details>
             <summary>Which formats can it read?</summary>
@@ -512,7 +521,15 @@
           </details>
           <details>
             <summary>Which languages?</summary>
-            <p>English for now. German, switchable while the app runs, comes with the settings.</p>
+            <p>English and German, switchable while the app runs. German is in the source code now and reaches the download packages with the next release after 1.0.1 – until then the packages speak English.</p>
+          </details>
+          <details>
+            <summary>Can it run on my NAS?</summary>
+            <p>Yes – as a server in a Docker container, for example on Unraid. The collection is mounted read-only, you browse and read in the browser of a PC, tablet or phone. The server never deletes or changes a book; duplicates are only shown there, removing them is left to the desktop app. A ready-made image follows with the next release; until then you build it from the source (one command, see the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">server guide</a>).</p>
+          </details>
+          <details>
+            <summary>How does it find duplicates?</summary>
+            <p>In three steps: identical files by their checksum, the same book in another file or format by comparing its first pages, and books with the same name such as <i>Band 01.cbr</i> and <i>Band 1.cbz</i>. You see each group side by side with covers, format, size and pages; rules suggest which copy stays, you decide. Spare copies go to the trash of your system, never straight to deletion, and a file that changed since the search is left alone.</p>
           </details>
         </div>
       </section>
