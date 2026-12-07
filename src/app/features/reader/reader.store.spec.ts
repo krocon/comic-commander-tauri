@@ -193,6 +193,22 @@ describe('ReaderStore', () => {
     expect(s.service.session()).toBeNull();
   });
 
+  it('follows a browser that leaves full screen by itself (design 016 E7)', async () => {
+    const s = setup();
+    const store = await opened(s);
+    await store.toggleFullscreen();
+    expect(store.fullscreen()).toBe(true);
+    // Esc in a browser ends full screen before the page sees the key
+    s.api.fullscreenChanged(false);
+    expect(store.fullscreen()).toBe(false);
+    // the next Esc closes the reader – it does not switch full screen on again
+    await store.escape();
+    expect(s.service.session()).toBeNull();
+    expect(s.api.calls.filter((c) => c.startsWith('fullscreen'))).toEqual(['fullscreen true']);
+    TestBed.resetTestingModule();
+    expect(s.api.calls).toContain('unlisten fullscreen');
+  });
+
   it('closes its book when destroyed', async () => {
     const s = setup();
     s.api.books.set(s.list[0].id, pagesBook(4, 'tok1'));

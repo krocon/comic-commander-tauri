@@ -64,3 +64,21 @@ export interface LegacyImport {
   categories: Category[];
   notes: ImportNote[];
 }
+
+/** A folder of the server's folder picker (design 016 E8) – mirror of Rust `folders.rs`. */
+export interface FolderEntry {
+  /** For display. */
+  name: string;
+  /** Opaque: handed back as it is. */
+  path: string;
+}
+
+export interface FolderListing {
+  /** The folder listed; `''` = the list of library roots. */
+  path: string;
+  /** One level up; `null` = this is the top. */
+  parent: string | null;
+  /** Natural order, hidden folders left out, at most 2 000. */
+  folders: FolderEntry[];
+  truncated: boolean;
+}

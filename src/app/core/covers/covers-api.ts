@@ -1,9 +1,6 @@
 import { Injectable } from '@angular/core';
-import { convertFileSrc } from '@tauri-apps/api/core';
+import { imageUrl } from '../backend/image-url';
 import { BookEntry } from '../scan/scan.models';
-
-/** The scheme of the cover thumbnails (Rust `cover::SCHEME`, design 003 E1). */
-export const COVER_SCHEME = 'cccover';
 
 /**
  * Path part of a cover URL: `<category id>.<book id>.<dimIndex>` – ids from the backend, no
@@ -24,9 +21,9 @@ export abstract class CoversApi {
 }
 
 @Injectable()
-export class TauriCoversApi extends CoversApi {
+export class BackendCoversApi extends CoversApi {
   coverUrl(categoryId: string, book: BookEntry, dimIndex: number): string {
-    // the right form per OS: cccover://localhost/… or http://cccover.localhost/… (Windows)
-    return convertFileSrc(coverPath(categoryId, book, dimIndex), COVER_SCHEME) + coverVersion(book);
+    // desktop: the scheme `cccover` (design 003 E1); browser: the route `cover/…` (design 016)
+    return imageUrl('cover', coverPath(categoryId, book, dimIndex)) + coverVersion(book);
   }
 }

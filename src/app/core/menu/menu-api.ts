@@ -21,8 +21,11 @@ export interface MenuSpec {
   menus: { label: string; items: MenuItemSpec[] }[];
 }
 
-/** Facade of the menu commands; the only place that listens to backend events. */
-@Injectable({ providedIn: 'root', useClass: forwardRef(() => TauriMenuApi) })
+/**
+ * Facade of the menu commands of the desktop app; the only place that listens to backend events.
+ * In a browser there is no native menu and nothing to quit (design 016 E7) – nobody calls these.
+ */
+@Injectable({ providedIn: 'root', useClass: forwardRef(() => BackendMenuApi) })
 export abstract class MenuApi {
   abstract setAppMenu(spec: MenuSpec): Promise<void>;
   /** A click in the native menu. */
@@ -31,7 +34,7 @@ export abstract class MenuApi {
 }
 
 @Injectable({ providedIn: 'root' })
-export class TauriMenuApi extends MenuApi {
+export class BackendMenuApi extends MenuApi {
   setAppMenu(spec: MenuSpec): Promise<void> {
     return call<void>('set_app_menu', { spec });
   }
@@ -52,13 +55,13 @@ export interface KeymapOverrides {
 }
 
 /** Facade of `load_keymap_overrides` (design 008 E2). */
-@Injectable({ providedIn: 'root', useClass: forwardRef(() => TauriKeymapApi) })
+@Injectable({ providedIn: 'root', useClass: forwardRef(() => BackendKeymapApi) })
 export abstract class KeymapApi {
   abstract loadOverrides(): Promise<KeymapOverrides>;
 }
 
 @Injectable({ providedIn: 'root' })
-export class TauriKeymapApi extends KeymapApi {
+export class BackendKeymapApi extends KeymapApi {
   loadOverrides(): Promise<KeymapOverrides> {
     return call<KeymapOverrides>('load_keymap_overrides');
   }

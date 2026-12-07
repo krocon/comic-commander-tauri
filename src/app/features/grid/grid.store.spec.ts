@@ -169,6 +169,34 @@ describe('GridStore', () => {
     });
   });
 
+  it('lets the browser save a book – by ids, never by path (design 016 E7)', async () => {
+    const { grid, emit, booksApi } = await setup();
+    emit();
+    const b = book('Hägar 1.cbz');
+    const clicked: { href: string | null; download: boolean; inPage: boolean }[] = [];
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      clicked.push({
+        href: this.getAttribute('href'),
+        download: this.hasAttribute('download'),
+        inPage: this.isConnected,
+      });
+    };
+    try {
+      // the desktop app has no download address: nothing happens
+      grid.download(b);
+      expect(clicked).toEqual([]);
+      booksApi.web = true;
+      grid.download(b);
+      expect(clicked).toEqual([{ href: `download/c1.${b.id}`, download: true, inPage: true }]);
+      expect(clicked[0].href).not.toContain('Hägar');
+      // the link is gone again
+      expect(document.querySelector('a[download]')).toBeNull();
+    } finally {
+      HTMLAnchorElement.prototype.click = click;
+    }
+  });
+
   it('saves a change at once when the category is switched (review 004 #5)', async () => {
     const { grid, emit, data, categories } = await setup();
     emit();

@@ -1,10 +1,15 @@
 import { formatChord } from '../../core/actions/shortcut';
 import { Os } from '../../core/actions/platform';
+import { Host } from '../../core/backend/host';
 import { MAX_CATEGORY_ACTIONS } from '../../core/actions/action-catalog';
 import { MenuItemSpec, MenuSpec } from '../../core/menu/menu-api';
 import { MENUS_TEXTS } from './menus-texts';
 
-/** One model for the native (macOS) and the HTML menu bar (design 008 E8). Pure. */
+/**
+ * One model for the native (macOS) and the HTML menu bar (design 008 E8). Pure. In a browser
+ * (design 016 E7) the bar is HTML on every OS, the file actions of the desktop give way to
+ * "Download" and there is nothing to quit.
+ */
 export type MenuNode =
   | { kind: 'action'; id: string; label?: string }
   | { kind: 'separator' }
@@ -18,19 +23,26 @@ export interface TopMenuNode {
 const a = (id: string, label?: string): MenuNode => ({ kind: 'action', id, label });
 const sep: MenuNode = { kind: 'separator' };
 
-export function buildMenuModel(os: Os, categories: { id: string; title: string }[]): TopMenuNode[] {
+export function buildMenuModel(
+  os: Os,
+  categories: { id: string; title: string }[],
+  host: Host = 'desktop',
+): TopMenuNode[] {
   const t = MENUS_TEXTS;
-  // macOS: About, Settings, Quit live in the app menu Rust adds
+  const web = host === 'web';
+  // macOS desktop: About, Settings, Quit live in the app menu Rust adds
+  const appMenu = os === 'mac' && !web;
   const file: MenuNode[] = [
     a('grid.read'),
-    a('book.openExternal'),
-    a('book.reveal'),
-    a('book.copyPath'),
+    ...(web
+      ? [a('book.download')]
+      : [a('book.openExternal'), a('book.reveal'), a('book.copyPath')]),
     a('book.filterSeries'),
     sep,
     a('app.generateThumbs'),
     a('app.importConfig'),
-    ...(os === 'mac' ? [] : [sep, a('app.settings'), sep, a('app.quit')]),
+    ...(appMenu ? [] : [sep, a('app.settings')]),
+    ...(appMenu || web ? [] : [sep, a('app.quit')]),
   ];
   const view: MenuNode[] = [
     a('app.palette'),
@@ -104,7 +116,7 @@ export function buildMenuModel(os: Os, categories: { id: string; title: string }
     { label: t.category, items: category },
     { label: t.read, items: read },
   ];
-  if (os !== 'mac') menus.push({ label: t.help, items: [a('app.about')] });
+  if (!appMenu) menus.push({ label: t.help, items: [a('app.about')] });
   return menus;
 }
 

@@ -107,6 +107,8 @@ pub struct CoverService {
     pool: Pool,
     /// Last failure per cache key in this session (not retried; for prompt 007).
     failures: Mutex<HashMap<String, FsErrorCode>>,
+    /// Books and sidecars behind links are read only where this allows it (review 016 #1).
+    guard: crate::folders::LinkGuard,
 }
 
 /// Makes the thumbnail of `book` (the slow part, runs in the pool).
@@ -186,7 +188,9 @@ impl CoverService {
     /// Cover of `book` in size `dim`: there, missing or failed before (blocking, no decoding).
     pub fn state(&self, book: &Path, dim: &ThumbsDim) -> Result<CoverState, FsError> {
         let key = cache_key_of(book, dim)?;
-        if self.cache.contains(&key) || sidecar::exists(book, &dim.name_extension) {
+        if self.cache.contains(&key)
+            || sidecar::exists_if(book, &dim.name_extension, &|p| self.guard.allows(p))
+        {
             return Ok(CoverState::Present);
         }
         Ok(
@@ -229,11 +233,26 @@ impl CoverService {
     }
 
     pub fn new(cache_dir: &Path, threads: usize) -> Arc<Self> {
+        Self::with_guard(cache_dir, threads, Default::default())
+    }
+
+    /// The covers of a server: nothing is read through a link out of the library.
+    pub fn with_guard(
+        cache_dir: &Path,
+        threads: usize,
+        guard: crate::folders::LinkGuard,
+    ) -> Arc<Self> {
         Arc::new(Self {
             cache: CoverCache::new(cache_dir, cache::DEFAULT_LIMIT),
             pool: Pool::new(threads, MAX_QUEUE),
             failures: Mutex::new(HashMap::new()),
+            guard,
         })
+    }
+
+    /// The book itself may be read (a link out of the library may not).
+    pub fn allows(&self, book: &Path) -> bool {
+        self.guard.allows(book)
     }
 
     pub fn trim_cache(&self) -> (usize, u64) {
@@ -269,7 +288,9 @@ impl CoverService {
         if let Some(data) = self.cache.get(&key) {
             return respond(Reply::image(data, "image/jpeg"));
         }
-        if let Some((data, mime)) = sidecar::find(&book, &dim.name_extension) {
+        if let Some((data, mime)) =
+            sidecar::find_if(&book, &dim.name_extension, &|p| self.guard.allows(p))
+        {
             return respond(Reply::image(data, mime));
         }
         if let Some(code) = self

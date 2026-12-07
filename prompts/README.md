@@ -36,6 +36,7 @@ in beliebiger Reihenfolge, 008 → 009, dann 010–013.
 | 013 | [013-feature-paritaet.md](013-feature-paritaet.md) | Matrix gegen comiccommander mit Testbelegen, Lücken → neue Prompts | 002–010 | S–M | offen |
 | 014 | [014-zoom-modi.md](done/014-zoom-modi.md) | Leser: Zoom-Modi (Fit width/height/page, Full size), Zoom-Regler, Drehen links/rechts, dezente Toolbar mit sanftem Aus-/Einblenden | 005, 006, 008 | M | ✅ 23.10.2026 |
 | 015 | [015-regalansicht.md](done/015-regalansicht.md) | Darstellung „Regal“ wie die iBooks-Fotos (`img*.png`): Holzrückwand, Seitenwände, Böden mit Schatten, Bildfragmente; umschaltbar zum Raster | 004, 008, 011 | M–L | ✅ 24.10.2026 |
+| 016 | [016-unraid-docker.design.md](done/016-unraid-docker.design.md) | Unraid/Docker: Server-Modus (HTTP statt Tauri-IPC, Oberfläche im Browser), Container-Image, Unraid-Vorlage – Auftrag steht im Design-Dokument | 002–008, 011, 014, 015 | L | ✅ 07.12.2026 (Abnahme auf Unraid offen: `docs/unraid.md`) |
 
 ## Folge-Ideen (noch ohne Prompt)
 
@@ -47,3 +48,7 @@ in beliebiger Reihenfolge, 008 → 009, dann 010–013.
 - Regal: Hefte ohne Buchrücken wie die Zeitschriften in `view.png` (015 E5), Regal-Standard global in den
   Einstellungen (015 E1 → 009).
 - Lesefortschritt synchronisieren (z. B. über eine Datei im Kategorie-Ordner) – nur nach Entscheidung zu legacy §10.2.
+- Server (016, aus dem Review): Zeitlimit für hängende Downloads und Ereignisströme, Anteil je Client an den
+  Grenzen, Sperre nach falschen Passwörtern, Warteschlange der Ströme nach Bytes; außerdem Benutzerkonten, OPDS,
+  Eintrag in Unraids Community Apps (vorbereitet in `distribution/manifests/unraid/`).
+- Dialog „Generate thumbnails“: Fokus geht nach dem Ende des Laufs verloren, `Esc` schließt dann nicht (auch Desktop).

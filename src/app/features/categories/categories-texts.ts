@@ -17,6 +17,8 @@ export const CATEGORIES_TEXTS = {
   titlePlaceholder: 'Folder name if empty',
   folder: 'Folder',
   folderPlaceholder: '/path/to/comics or ~/Comics',
+  /** In a browser: a folder of the server, inside its library (design 016 E9). */
+  folderPlaceholderWeb: 'A folder on the server, e.g. /comics',
   choose: 'Choose…',
   extensions: 'File types',
   icon: 'Icon',

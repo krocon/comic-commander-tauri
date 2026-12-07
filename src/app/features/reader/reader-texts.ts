@@ -37,6 +37,7 @@ export const READER_TEXTS = {
   retry: 'Try again',
   bookFailed: 'This book cannot be read.',
   openExternal: 'Open with default app',
+  download: 'Download',
   readerLabel: (name: string) => `Reader: ${name}`,
   firstOfList: 'This is the first book of the list.',
   lastOfList: 'This is the last book of the list.',

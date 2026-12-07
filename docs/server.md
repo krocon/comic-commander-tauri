@@ -1,0 +1,176 @@
+# Server-Modus – Comic Commander ohne Fenster
+
+> Für ein NAS oder einen Heimserver (Docker, Unraid): Comic Commander läuft als Dienst, die Oberfläche öffnet man im
+> Browser. Stand: Prompt 016 (07.12.2026). Design: `prompts/done/016-unraid-docker.design.md`.
+> Unraid Schritt für Schritt: [`unraid.md`](unraid.md).
+
+## Überblick
+
+Derselbe Rust-Kern wie in der Desktop-App, dasselbe Angular-Frontend – nur der Weg dazwischen ist HTTP statt
+Tauri-IPC. Ein Container, ein Prozess, kein WebKit.
+
+```
+Browser (PC, Tablet)                               Container ghcr.io/krocon/comic-commander
+┌───────────────────────────┐   HTTP :8080        ┌──────────────────────────────────────────────┐
+│ Angular-Frontend          │ ──────────────────▶ │ comic-commander-server (Rust, axum)          │
+│  POST api/<command>       │  JSON, Ereignisse   │  guard   Host · Herkunft · Passwort          │
+│  <img src="cover/…">      │  als Antwort-Strom  │  api     Commands → AppCore (cc_lib)         │
+│  <img src="page/…">       │ ◀────────────────── │  images  Cover, Seiten, Download             │
+└───────────────────────────┘                     │  web     das gebaute Frontend                │
+                                                  └──────┬───────────────────────┬───────────────┘
+                                             /config (rw)│                       │/comics (ro)
+                                   categories.json, reading-state.json,     die Sammlung –
+                                   cache/ (Cover, Seiten, Scans)            nie beschrieben
+```
+
+## Schnellstart
+
+```bash
+docker run -d --name comic-commander -p 8080:8080 \
+  -e PUID=1000 -e PGID=1000 \
+  -v /pfad/zu/comics:/comics:ro \
+  -v /pfad/zu/appdata:/config \
+  ghcr.io/krocon/comic-commander:latest
+```
+
+Dann `http://<server>:8080` öffnen: Der erste Start bietet `/comics` als Kategorie an. Mit Compose:
+[`docker/docker-compose.yml`](../docker/docker-compose.yml).
+
+Selbst bauen und prüfen (im Repo):
+
+```bash
+docker build -t comic-commander:dev .
+docker/smoke-test.sh comic-commander:dev      # Start, Scan, Cover, Zugangsschutz, Neustart, Stopp
+```
+
+## Ordner
+
+| Im Container | Inhalt | Zugriff |
+|---|---|---|
+| `/comics` | die Sammlung; weitere Shares **darunter** mappen (`/comics/manga`) | nur lesend genügt – es wird nie hineingeschrieben |
+| `/config` | `categories.json`, `reading-state.json`, optional `keymap.json` | schreibend; **mappen**, sonst ist alles mit dem Container weg |
+| `/config/cache` | Cover (≤ 2 GiB), entpackte Seiten (≤ 1 GiB), Scan-Ergebnisse | darf jederzeit gelöscht werden; auslagern mit eigenem Pfad + `CC_CACHE_DIR` |
+
+Der Container startet als root nur, um `/config` dem Benutzer `PUID:PGID` zu übergeben (Docker legt gemappte Ordner
+als root an), und gibt die Rechte dann endgültig ab (`setpriv`, keine neuen Privilegien). Mit `--user` gestartet
+läuft der Server direkt als dieser Benutzer – dann muss `/config` ihm schon gehören. Zwei Hinweise:
+
+- Gehört der Ordner hinter `CC_CONFIG_DIR` bzw. `CC_CACHE_DIR` jemand anderem, übergibt ihn der Start **mit allem
+  darin** an `PUID:PGID` (`chown -R`). Dort also nur einen eigenen Ordner mappen, nie einen mit anderen Daten.
+- `PUID=0` ist möglich, dann läuft der Server aber als root und gibt nichts ab (das Log warnt). Besser den
+  Besitzer der Comics eintragen.
+
+## Einstellungen (Umgebungsvariablen)
+
+| Variable | Standard im Image | Bedeutung |
+|---|---|---|
+| `PUID` / `PGID` | `99` / `100` | Benutzer und Gruppe des Servers (Unraid: `nobody:users`; Desktop-Linux meist `1000`/`1000`) |
+| `UMASK` | `022` | Rechte neuer Dateien in `/config` |
+| `CC_PASSWORD` | – | gesetzt → der Browser fragt nach einem Passwort (HTTP Basic, Benutzername beliebig) |
+| `CC_ALLOWED_HOSTS` | – | weitere Hostnamen, unter denen der Server antwortet (Komma-getrennt), z. B. die Domain des Reverse Proxy oder `tower.fritz.box`; `*` schaltet die Prüfung ab |
+| `CC_LIBRARY_ROOTS` | `/comics` | Ordner, in denen Kategorien liegen dürfen (mehrere wie `PATH` mit `:` getrennt) |
+| `CC_CONFIG_DIR` | `/config` | Konfiguration (Pflicht) |
+| `CC_CACHE_DIR` | `/config/cache` | Cache |
+| `CC_PORT` / `CC_BIND` | `8080` / `0.0.0.0` | Port und Adresse im Container (den Host-Port legt das Port-Mapping fest) |
+| `CC_MAX_OPEN_BOOKS` | `8` | Bücher, die der Leser gleichzeitig offen hält (1–64); ein offenes PDF liegt ganz im Speicher |
+| `CC_WEB_DIR` | `/app/web` | das gebaute Frontend |
+
+Falsche Werte beenden den Start mit einer Meldung im Log (`docker logs comic-commander`).
+
+## Zugang und Sicherheit
+
+Der Server ist für das **eigene Netz** gedacht: ohne `CC_PASSWORD` darf jeder, der ihn erreicht, lesen, Kategorien
+ändern und Jobs starten – und jede Datei unter `/comics` herunterladen, die eine der Endungen einer Kategorie
+hat (auch `.zip`, `.pdf`, `.rar`, wenn man sie einträgt). **Nur Ordner mit Comics mappen**, keine Shares, in denen
+auch Backups oder private PDFs liegen. Immer aktiv sind:
+
+- **Hostnamen-Prüfung** (gegen DNS-Rebinding): Der Server antwortet nur auf IP-Adressen, `localhost`, Namen ohne
+  Punkt (`tower`), `*.local`, `*.lan`, `*.home`, `*.home.arpa`, `*.internal` und die Namen aus `CC_ALLOWED_HOSTS`.
+  Sonst: `403` mit dem Hinweis, welcher Name fehlt – dieselbe Zeile steht im Log.
+- **Herkunfts-Prüfung**: Commands nimmt der Server nur von den eigenen Seiten an (eigener Header und JSON, dazu
+  `Origin` und `Sec-Fetch-Site`). Cover, Seiten und Downloads kann eine fremde Webseite nicht lesen oder einbetten:
+  jede Antwort trägt `Cross-Origin-Resource-Policy: same-origin`, über HTTPS und `localhost` weist der Server solche
+  Anfragen zusätzlich selbst ab (`Sec-Fetch-Site` schicken Browser über einfaches HTTP nicht mit).
+- **Bibliothekswurzeln**: Kategorien nur unter `/comics`. Auch ein Link in der Sammlung führt nicht hinaus: Ordner-Links
+  folgt der Scan nie, und ein Link auf eine Datei außerhalb wird weder gelistet noch ausgeliefert.
+- Strikte Content-Security-Policy, kein CORS, Grenzen für Anfragen (2 MiB), Ereignisströme (32) und Downloads (16).
+- Bücher sind feindliche Eingaben – dieselben Grenzen wie in der Desktop-App (Einträge, Größen, Pixel, Zeit).
+
+**Passwort**: `CC_PASSWORD` schützt alles außer `GET /api/health`. HTTP Basic überträgt das Passwort bei jeder
+Anfrage – außerhalb des eigenen Netzes nur hinter HTTPS. Ein falsches Passwort wird eine Sekunde verzögert
+beantwortet, das **bremst Durchprobieren aber kaum** (viele Versuche gleichzeitig, keine Sperre): ein langes,
+zufälliges Passwort wählen, und von außen zusätzlich die Access List bzw. Sperren des Reverse Proxy nutzen.
+
+**Kein Schutz gegen Überlastung**: Die Grenzen (512 Verbindungen, 32 Ereignisströme, 16 Downloads) gelten für alle
+zusammen. Wer den Server erreicht, kann sie mit hängenden Verbindungen belegen, bis er sie wieder schließt – ein
+Grund mehr, ihn nur im eigenen Netz oder hinter einem Proxy zu betreiben.
+
+**HTTPS und Zugriff von außen**: Der Server spricht kein TLS. Davor gehört ein Reverse Proxy, z. B. Nginx Proxy
+Manager auf Unraid:
+
+1. Proxy Host anlegen: Domain `comics.example.com`, Scheme `http`, Forward Host = IP des Servers, Port `8080`.
+2. Reiter SSL: Zertifikat anfordern, „Force SSL“ und „HTTP/2 Support“ einschalten.
+3. Am Container `CC_ALLOWED_HOSTS=comics.example.com` setzen – und `CC_PASSWORD` oder eine Access List des Proxy.
+
+Der Proxy muss den `Host`-Header durchreichen (bei NPM Standard). Antworten werden nicht gepuffert
+(`X-Accel-Buffering: no`), Ereignisströme laufen ohne weitere Einstellung. Betrieb unter einem Unterpfad
+(`https://example.com/comics/`) wird nicht unterstützt.
+
+## Im Browser anders als in der Desktop-App
+
+| Desktop | Browser |
+|---|---|
+| Ordner wählen im Dialog des Systems | Liste der Ordner des Servers im Kategorien-Dialog („Choose…“), nur unter `/comics` |
+| alte `config.json` importieren: Dateidialog des Systems | Datei im Browser wählen; ihre Pfade müssen im Container stimmen |
+| „Mit Standard-App öffnen“, „Im Finder zeigen“, „Pfad kopieren“ | **Download** (Buchmenü, Menü „File“, Befehlspalette) |
+| natives Menü auf macOS | Menüleiste im Fenster auf jedem System (`F10`) |
+| Vollbild des Fensters | Vollbild des Browsers (`F11`, `⌘ + Ctrl + F`, Knopf im Leser); `Esc` beendet es |
+| „Beenden“ | entfällt |
+| Ansichtszustand je Kategorie | im Browser gespeichert – je Gerät eigen |
+| Lesestand | auf dem Server – auf allen Geräten gleich |
+
+**Tastatur**: Die Kürzel der App gelten auch im Browser. Geprüft im Chromium der Claude-App (macOS): `⌘ + R`
+(neu scannen statt neu laden), `⌘ + F` (Filter), `⌘ + Plus/Minus` (Cover-Größe), `⌘ + Shift + B`, `⌘ + Shift + P`,
+Pfeile, `Enter`, `Esc`, Buchstaben im Leser. Was ein Browser für sich behält, kommt nie bei der Seite an – sicher
+`Ctrl/⌘ + W`, `T`, `N`, `Q`; je nach Browser auch `Ctrl/⌘ + 1…9` und `F11`. In Chrome, Firefox und Safari noch
+nicht durchprobiert. Eigene Kürzel: `keymap.json` in `/config` (wie in der Desktop-App, gilt für alle Geräte).
+
+## Mehrere Geräte
+
+- Mehrere Browser können gleichzeitig lesen; ein Scan läuft je Ordner nur einmal, weitere Öffner hängen sich an.
+- Ein **Thumbnail-Job** läuft auf dem Server weiter, wenn der Tab zu ist; jedes Gerät, das die Seite öffnet, zeigt
+  ihn an und kann pausieren oder abbrechen.
+- Wird der Server neu gestartet (Update des Containers), kennt er die offenen Bücher der alten Seiten nicht mehr:
+  offene Seiten zeigen „The server was started again“ mit einem Knopf zum Neuladen.
+
+## Ohne Docker
+
+```bash
+pnpm install && pnpm build                       # Frontend → dist/comic-commander-tauri/browser
+pnpm server:build                                # src-tauri/target/release/comic-commander-server
+CC_CONFIG_DIR="$HOME/.config/comic-commander-server" \
+CC_WEB_DIR="$PWD/dist/comic-commander-tauri/browser" \
+CC_LIBRARY_ROOTS="$HOME/Comics" \
+  src-tauri/target/release/comic-commander-server   # http://127.0.0.1:8080
+```
+
+Ohne `CC_BIND` hört der Server nur auf `127.0.0.1`. Eine andere Adresse verlangt `CC_LIBRARY_ROOTS` – sonst wäre
+jedes Archiv und PDF des Rechners für das ganze Netz nur eine Kategorie entfernt. `--help` nennt alle Variablen,
+`--healthcheck` fragt den laufenden Server (Exit-Code 0 = gesund).
+
+## Schnittstelle (für Neugierige)
+
+`POST /api/<command>` mit den Argumenten als JSON und dem Header `X-CC-Request: 1` – dieselben Namen wie die
+Tauri-Commands (`docs/architecture.md`). Commands mit Ereignissen (`open_category`, `open_book`,
+`start_generate_thumbs`, `attach_job`) antworten als `text/event-stream`: `result`, dann `message` je Ereignis,
+am Ende `end`. Bilder: `GET /cover/<Kategorie>.<Buch>.<Größe>`, `GET /page/<Token>.<Seite>.<Breite>`,
+`GET /download/<Kategorie>.<Buch>`. `GET /api/health` → `{ status, version, instance }`. Die Schnittstelle gehört
+zur Oberfläche und kann sich mit jeder Version ändern.
+
+## Grenzen
+
+- Keine Benutzerkonten: ein Lesestand für alle, ein Passwort für alle.
+- Oberfläche für Maus und Tastatur; auf dem Tablet geht, was Raster und Leser heute können (Tippen, Wischen).
+- HTTP/1.1: je Browser sechs Verbindungen zum Server – ein laufender Scan und ein Job belegen je eine. Mehr bringt
+  HTTP/2 über den Reverse Proxy.
+- Kein OPDS, keine Offline-Nutzung.

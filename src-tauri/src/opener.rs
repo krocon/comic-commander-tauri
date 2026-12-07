@@ -1,7 +1,8 @@
-//! Books outside the app (design 004 E5): "open with the default app". The frontend names a
-//! book only by category id + book id; the path comes from the [`BookRegistry`] – a book the
-//! scan did not list cannot be opened. The check is pure and tested; opening goes through the
-//! `open` crate (argument array, no shell).
+//! Books outside the app (design 004 E5): "open with the default app" – and, on the server, the
+//! download (design 016 E7). The frontend names a book only by category id + book id; the path
+//! comes from the [`BookRegistry`] – a book the scan did not list cannot be opened. The check is
+//! pure and tested; opening goes through the `open` crate (argument array, no shell) and exists
+//! only in the desktop app (feature `desktop`).
 //!
 //! Übernommen aus files-and-folders-tauri `opener.rs` (Design 003 E2), gekürzt: Bücher haben die
 //! Endungen ihrer Kategorie, der Test auf ausführbare Dateien entfällt.
@@ -75,6 +76,7 @@ fn is_program(_path: &Path, _meta: &std::fs::Metadata) -> bool {
 }
 
 /// Opens with the system's default application, detached from this process.
+#[cfg(feature = "desktop")]
 pub fn open_with_default_app(path: &Path) -> Result<(), FsError> {
     open::that_detached(path).map_err(|e| FsError::from_io(&e, path))
 }

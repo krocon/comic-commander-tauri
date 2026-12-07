@@ -1,3 +1,5 @@
+// The desktop app only (design 016 E2): the server crate builds this library without Tauri.
 fn main() {
-    tauri_build::build()
+    #[cfg(feature = "desktop")]
+    tauri_build::build();
 }

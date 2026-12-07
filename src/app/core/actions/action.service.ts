@@ -1,4 +1,5 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { HOST } from '../backend/host';
 import { KeymapApi } from '../menu/menu-api';
 import { actionDef, ActionDef } from './action-catalog';
 import { buildKeymap, Keymap } from './keymap';
@@ -22,11 +23,13 @@ export interface ActionHandler {
 @Injectable({ providedIn: 'root' })
 export class ActionService {
   readonly os = inject(OS);
+  /** Desktop window or browser (design 016): menus and some actions differ. */
+  readonly host = inject(HOST);
   private readonly keymapApi = inject(KeymapApi);
   private readonly stacks = new Map<string, ActionHandler[]>();
   /** Bumped on every (un)registration – menus and palette recompute. */
   private readonly version = signal(0);
-  readonly keymap = signal<Keymap>(buildKeymap(this.os));
+  readonly keymap = signal<Keymap>(buildKeymap(this.os, {}, this.host));
   /** Which actions the app allows now (e.g. no grid actions while reading); reads signals. */
   private readonly gate = signal<(def: ActionDef) => boolean>(() => true);
 
@@ -39,7 +42,7 @@ export class ActionService {
   async loadOverrides(): Promise<void> {
     try {
       const o = await this.keymapApi.loadOverrides();
-      const k = buildKeymap(this.os, o.bindings);
+      const k = buildKeymap(this.os, o.bindings, this.host);
       k.notes.forEach((n) => console.warn(n));
       this.keymap.set(k);
     } catch {

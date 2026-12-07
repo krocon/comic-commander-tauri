@@ -22,6 +22,7 @@ import { SORT_MODES, SortMode } from './book-order';
 import { CategoryMenu } from './category-menu';
 import { CategoryStore } from './category.store';
 import { ActionService } from '../../core/actions/action.service';
+import { BackendStatus } from '../../core/backend/backend-status';
 import { ThumbsJobStore } from '../jobs/thumbs-job.store';
 import { JOBS_TEXTS } from '../jobs/jobs-texts';
 import { CATEGORY_TEXTS } from './category-texts';
@@ -50,6 +51,8 @@ export class CategoryView {
   private readonly actions = inject(ActionService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly job = inject(ThumbsJobStore);
+  /** In a browser: tells when the server was started again (design 016 E11). */
+  protected readonly backend = inject(BackendStatus);
   protected readonly jt = JOBS_TEXTS;
   protected readonly t = CATEGORY_TEXTS;
   protected readonly g = GRID_TEXTS;

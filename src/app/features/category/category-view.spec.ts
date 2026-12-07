@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { CategoriesApi } from '../../core/categories/categories-api';
 import { ScanApi } from '../../core/scan/scan-api';
 import { FakeCategoriesApi } from '../../../testing/fake-categories-api';
@@ -19,6 +20,9 @@ import { FakeJobsApi } from '../../../testing/fake-jobs-api';
 import { FakeReaderApi } from '../../../testing/fake-reader-api';
 import { wireKeyboard } from '../../../testing/keyboard';
 import { AppActions } from '../menus/app-actions';
+import { ActionService } from '../../core/actions/action.service';
+import { BackendStatus } from '../../core/backend/backend-status';
+import { HOST } from '../../core/backend/host';
 
 const flush = () => new Promise((r) => setTimeout(r));
 
@@ -240,5 +244,58 @@ describe('CategoryView', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true }));
     await update();
     expect(scan.opened.length).toBe(1);
+  });
+
+  describe('in a browser (design 016)', () => {
+    it('tells when the server was started again and offers to load the page again', async () => {
+      const { el, update } = await render(twoCategories, [{ provide: HOST, useValue: 'web' }]);
+      expect(el.textContent).not.toContain('started again');
+      const backend = TestBed.inject(BackendStatus);
+      const reload = vi.spyOn(backend, 'reload').mockImplementation(() => undefined);
+      backend.restarted.set(true);
+      await update();
+      const note = [...el.querySelectorAll('.note')].find((n) =>
+        n.textContent?.includes('The server was started again'),
+      )!;
+      expect(note.getAttribute('role')).toBe('status');
+      note.querySelector('button')!.click();
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers the download of a book instead of the programs of the desktop', async () => {
+      const { scan, update } = await render(twoCategories, [{ provide: HOST, useValue: 'web' }]);
+      scan.last.emit({
+        kind: 'cached',
+        books: books('Hägar 1.cbz'),
+        scannedAt: 1,
+        stats: stats(),
+        complete: true,
+      });
+      await update();
+      const actions = TestBed.inject(ActionService);
+      expect(actions.available('book.download')).toBe(true);
+      for (const desktop of ['book.openExternal', 'book.reveal', 'book.copyPath', 'app.quit']) {
+        expect(actions.available(desktop), desktop).toBe(false);
+      }
+    });
+
+    it('the desktop app offers its programs and no download', async () => {
+      const { scan, update } = await render(twoCategories, [
+        { provide: HOST, useValue: 'desktop' },
+      ]);
+      scan.last.emit({
+        kind: 'cached',
+        books: books('Hägar 1.cbz'),
+        scannedAt: 1,
+        stats: stats(),
+        complete: true,
+      });
+      await update();
+      const actions = TestBed.inject(ActionService);
+      expect(actions.available('book.download')).toBe(false);
+      for (const desktop of ['book.openExternal', 'book.reveal', 'book.copyPath', 'app.quit']) {
+        expect(actions.available(desktop), desktop).toBe(true);
+      }
+    });
   });
 });

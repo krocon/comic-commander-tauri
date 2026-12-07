@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { AboutApi } from '../../core/about/about-api';
 import { ActionService } from '../../core/actions/action.service';
 import { OS } from '../../core/actions/platform';
+import { HOST } from '../../core/backend/host';
 import { CategoriesApi } from '../../core/categories/categories-api';
 import { FakeCategoriesApi } from '../../../testing/fake-categories-api';
 import { category, config } from '../../../testing/fixtures';
@@ -11,7 +12,10 @@ import { AboutDialog } from './about-dialog';
 import { CommandPalette, matches } from './command-palette';
 import { MenuBar } from './menu-bar';
 import { MenuService } from './menu.service';
+import { AppActions } from './app-actions';
 import { MenuApi, MenuSpec } from '../../core/menu/menu-api';
+import { ReaderApi } from '../../core/reader/reader-api';
+import { FakeReaderApi } from '../../../testing/fake-reader-api';
 
 const flush = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
@@ -19,7 +23,9 @@ async function setup() {
   TestBed.configureTestingModule({
     providers: [
       { provide: OS, useValue: 'other' },
+      { provide: HOST, useValue: 'desktop' },
       { provide: CategoriesApi, useClass: FakeCategoriesApi },
+      { provide: ReaderApi, useClass: FakeReaderApi },
       {
         provide: AboutApi,
         useValue: {
@@ -204,6 +210,41 @@ describe('MenuService (native menu)', () => {
     TestBed.inject(DialogService).show('about');
     api.fire('app.palette');
     expect(ran).toEqual(['app.rescan']);
+  });
+});
+
+describe('menus in a browser (design 016 E7)', () => {
+  it('draws the HTML menu bar on a Mac too and never builds a native menu', async () => {
+    TestBed.overrideProvider(OS, { useValue: 'mac' });
+    TestBed.overrideProvider(HOST, { useValue: 'web' });
+    TestBed.overrideProvider(MenuApi, { useValue: new FakeMenuApi() });
+    const { actions } = await setup();
+    const api = TestBed.inject(MenuApi) as FakeMenuApi;
+    const menus = TestBed.inject(MenuService);
+    expect(menus.htmlBar).toBe(true);
+    menus.start();
+    TestBed.tick();
+    await flush(200);
+    expect(api.specs).toEqual([]);
+    expect(menus.menus().map((m) => m.label)).toEqual(['File', 'View', 'Category', 'Read', 'Help']);
+    // nothing to quit: the action is not offered – not by a key, the palette or a menu
+    TestBed.inject(AppActions).register();
+    expect(actions.available('app.quit')).toBe(false);
+    expect(actions.available('app.about')).toBe(true);
+    expect(JSON.stringify(menus.menus())).not.toContain('app.quit');
+    // the key of the menu bar exists on a Mac here
+    expect(actions.chords('app.focusMenu')).toEqual(['F10']);
+  });
+
+  it('the desktop app keeps its menus: native on macOS, HTML elsewhere, with Quit', async () => {
+    const { actions } = await setup();
+    expect(TestBed.inject(MenuService).htmlBar).toBe(true);
+    TestBed.inject(AppActions).register();
+    expect(actions.available('app.quit')).toBe(true);
+    TestBed.resetTestingModule();
+    TestBed.overrideProvider(OS, { useValue: 'mac' });
+    await setup();
+    expect(TestBed.inject(MenuService).htmlBar).toBe(false);
   });
 });
 

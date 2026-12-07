@@ -1,0 +1,1069 @@
+//! The app without a host (design 016 E3): what Comic Commander does with its folders –
+//! categories, scans, the registry of listed books, covers, the reader, reading positions and
+//! jobs.
+//!
+//! Two thin hosts sit on top: the Tauri commands of the desktop app ([`crate::commands`]) and
+//! the HTTP server for a NAS (crate `comic-commander-server`). They only translate – a
+//! `Channel` or an event stream into a sink, an `AppHandle` or the environment into [`Dirs`] –
+//! so both behave alike and this module is tested without either.
+//!
+//! Everything here blocks (files, locks): hosts call it off their async runtime.
+
+use crate::book_registry::BookRegistry;
+use crate::categories::{self, CategoriesConfig, CategoriesLoaded, Category};
+use crate::cover::{self, CoverService, Reply};
+use crate::error::{FsError, FsErrorCode};
+use crate::folders::{self, FolderListing};
+use crate::jobs::thumbs::{self, JobEvent};
+use crate::jobs::{Broadcast, JobHub};
+use crate::keymap_file::{self, KeymapOverrides};
+use crate::legacy_import::{self, LegacyImport};
+use crate::reader::model::OpenedBook;
+use crate::reader::{self, ReaderService, page_cache};
+use crate::reading_state::{ReadingPosition, ReadingState};
+use crate::scan_hub::{self, ScanEvent, ScanHub, Target};
+use crate::{opener, paths, scan_cache};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+/// Where the app keeps its files – never inside the comic folders (legacy §10.2).
+#[derive(Debug, Clone)]
+pub struct Dirs {
+    /// `categories.json`, `reading-state.json`, `keymap.json`.
+    pub config: PathBuf,
+    /// Scans, covers, unpacked pages.
+    pub cache: PathBuf,
+}
+
+/// What differs between the hosts.
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// The folders the categories must lie in (design 016 E9). `None` = anywhere: the desktop
+    /// app, where the person at the keyboard owns the files.
+    pub library_roots: Option<Vec<PathBuf>>,
+    /// Books the reader keeps open at once.
+    pub max_open_books: usize,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            library_roots: None,
+            max_open_books: reader::MAX_SESSIONS,
+        }
+    }
+}
+
+/// The listeners of the running thumbnail job, with its id.
+type ThumbsBus = (String, Arc<Broadcast<JobEvent>>);
+
+pub struct AppCore {
+    dirs: Dirs,
+    options: Options,
+    /// The categories as last loaded/saved.
+    categories: Mutex<Option<CategoriesConfig>>,
+    /// One `save_categories` at a time: file and memory stay alike (review 002 #5).
+    save_lock: Mutex<()>,
+    hub: ScanHub,
+    /// Books the scans listed – the only ones covers, pages and downloads are served for
+    /// (design 003 E1).
+    registry: Arc<BookRegistry>,
+    /// Created on first use (starts the cover pool).
+    covers: OnceLock<Arc<CoverService>>,
+    /// Open books of the reader (design 005), created on first use.
+    reader: OnceLock<Arc<ReaderService>>,
+    /// Reading positions, loaded on first use (design 005 E5); one writer at a time.
+    reading: Mutex<Option<ReadingState>>,
+    /// Background jobs (design 007).
+    jobs: JobHub,
+    /// Set while a thumbnail job runs: late listeners join it (design 016 E11).
+    thumbs_bus: Mutex<Option<ThumbsBus>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn unknown_book() -> FsError {
+    FsError::new(
+        FsErrorCode::UnknownBook,
+        "the book is not in the scanned list",
+        None,
+    )
+}
+
+fn default_threads() -> usize {
+    cover::pool::default_threads(std::thread::available_parallelism().map_or(2, |n| n.get()))
+}
+
+impl AppCore {
+    pub fn new(dirs: Dirs, options: Options) -> Arc<Self> {
+        let guard = folders::LinkGuard::new(options.library_roots.as_deref());
+        Arc::new(Self {
+            dirs,
+            options,
+            categories: Mutex::new(None),
+            save_lock: Mutex::new(()),
+            hub: ScanHub::guarded(guard.clone()),
+            registry: Arc::new(BookRegistry::with_guard(guard)),
+            covers: OnceLock::new(),
+            reader: OnceLock::new(),
+            reading: Mutex::new(None),
+            jobs: JobHub::default(),
+            thumbs_bus: Mutex::new(None),
+        })
+    }
+
+    pub fn dirs(&self) -> &Dirs {
+        &self.dirs
+    }
+
+    /// The folders the categories must lie in; `None` = anywhere.
+    pub fn library_roots(&self) -> Option<&[PathBuf]> {
+        self.options.library_roots.as_deref()
+    }
+
+    // --- categories ------------------------------------------------------------------------
+
+    /// The categories in memory, loaded from the file on first use.
+    fn current_categories(&self) -> CategoriesConfig {
+        let mut guard = lock(&self.categories);
+        if let Some(c) = guard.as_ref() {
+            return c.clone();
+        }
+        let loaded = categories::load(&self.dirs.config).config;
+        *guard = Some(loaded.clone());
+        loaded
+    }
+
+    fn find_category(&self, id: &str) -> Result<Category, FsError> {
+        self.current_categories()
+            .categories
+            .into_iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| FsError::new(FsErrorCode::UnknownCategory, "unknown category", None))
+    }
+
+    fn check_library(&self, base_dir: &str) -> Result<(), FsError> {
+        folders::check_inside(self.library_roots(), Path::new(base_dir))
+    }
+
+    pub fn load_categories(&self) -> CategoriesLoaded {
+        let loaded = categories::load(&self.dirs.config);
+        *lock(&self.categories) = Some(loaded.config.clone());
+        loaded
+    }
+
+    /// Cleans strictly, writes `categories.json`, removes caches no category needs any more.
+    /// With library roots a new or moved category must lie inside them; categories that were
+    /// there before are not checked again here (they are refused when they are opened), so one
+    /// stale entry does not block every save.
+    pub fn save_categories(&self, config: &CategoriesConfig) -> Result<CategoriesConfig, FsError> {
+        let _saving = lock(&self.save_lock);
+        let before = self.current_categories();
+        let clean = categories::sanitize_for_save(config)?;
+        for c in &clean.categories {
+            let unchanged = before
+                .categories
+                .iter()
+                .any(|b| b.id == c.id && b.base_dir == c.base_dir);
+            if !unchanged {
+                self.check_library(&c.base_dir)?;
+            }
+        }
+        let saved = categories::save(&self.dirs.config, &clean)?;
+        *lock(&self.categories) = Some(saved.clone());
+        // books of removed categories – or of a category whose folder or types changed – can no
+        // longer be asked for (design 003 E1, review 003 #6)
+        for old in before.categories {
+            let same = saved.categories.iter().any(|c| {
+                c.id == old.id
+                    && c.base_dir == old.base_dir
+                    && c.book_extensions == old.book_extensions
+            });
+            if !same {
+                self.registry.forget(&old.id);
+            }
+        }
+        // caches of running scans stay – their walk is about to write them (review 002 #6)
+        let mut keep: HashSet<String> = self.hub.running_keys();
+        keep.extend(
+            saved
+                .categories
+                .iter()
+                .map(|c| scan_cache::cache_key(&c.base_dir, &c.book_extensions)),
+        );
+        scan_cache::cleanup(&self.dirs.cache, &keep);
+        Ok(saved)
+    }
+
+    /// The folder offered on the first start: the first library root that is there, without
+    /// roots `~/Comics` if it exists.
+    pub fn default_comics_dir(&self) -> Result<Option<String>, FsError> {
+        let dir = match self.library_roots() {
+            Some(roots) => roots.iter().find(|r| r.is_dir()).cloned(),
+            None => Some(paths::home_dir()?.join("Comics")).filter(|p| p.is_dir()),
+        };
+        Ok(dir.map(|d| d.to_string_lossy().into_owned()))
+    }
+
+    /// The folders of `path` for the folder picker of the server (design 016 E8).
+    pub fn list_folders(&self, path: Option<&str>) -> Result<FolderListing, FsError> {
+        folders::list(self.library_roots(), path)
+    }
+
+    /// Preview of an old `config.json` picked in a native dialog (nothing is saved, design 002 E7).
+    pub fn import_legacy_file(&self, path: &Path) -> Result<LegacyImport, FsError> {
+        legacy_import::import_file(path, &self.current_categories().categories)
+    }
+
+    /// Preview of an old `config.json` whose text the browser read (design 016 E7). `name` is
+    /// only shown. Folders outside the library are not probed – they count as missing.
+    pub fn import_legacy_text(&self, text: &str, name: &str) -> Result<LegacyImport, FsError> {
+        if text.len() as u64 > legacy_import::MAX_BYTES {
+            return Err(FsError::new(
+                FsErrorCode::InvalidLegacyConfig,
+                "too big",
+                None,
+            ));
+        }
+        let name: String = name.chars().filter(|c| !c.is_control()).take(200).collect();
+        let roots = self.library_roots();
+        legacy_import::parse(
+            text,
+            if name.is_empty() {
+                "config.json"
+            } else {
+                &name
+            },
+            &self.current_categories().categories,
+            &|dir| {
+                let dir = Path::new(dir);
+                folders::check_inside(roots, dir).is_ok() && dir.is_dir()
+            },
+        )
+    }
+
+    pub fn load_keymap_overrides(&self) -> KeymapOverrides {
+        keymap_file::load(&self.dirs.config)
+    }
+
+    // --- scans -----------------------------------------------------------------------------
+
+    /// Sends the cached books (if any) and scans the category; everything else comes as events.
+    pub fn open_category(&self, id: &str, sink: scan_hub::Sink) -> Result<(), FsError> {
+        let category = self.find_category(id)?;
+        self.check_library(&category.base_dir)?;
+        let registry = self.registry.clone();
+        let category_id = id.to_owned();
+        // the registry learns the books first; a listener that is gone just drops the events
+        let sink: scan_hub::Sink = Arc::new(move |e: ScanEvent| {
+            registry.apply(&category_id, &e);
+            sink(e);
+        });
+        let target = Target {
+            base_dir: category.base_dir,
+            extensions: category.book_extensions,
+        };
+        self.hub.open(&self.dirs.cache, id, target, sink);
+        Ok(())
+    }
+
+    pub fn cancel_scan(&self, id: &str) {
+        self.hub.cancel(id);
+    }
+
+    // --- books -----------------------------------------------------------------------------
+
+    /// The path of a listed book that still is a regular file (design 004 E5) – the only way
+    /// from ids to a file.
+    pub fn resolve_book(&self, category_id: &str, book_id: &str) -> Result<PathBuf, FsError> {
+        opener::resolve_book(&self.registry, category_id, book_id)
+    }
+
+    pub fn covers(&self) -> Arc<CoverService> {
+        self.covers
+            .get_or_init(|| {
+                CoverService::with_guard(
+                    &self.dirs.cache,
+                    default_threads(),
+                    folders::LinkGuard::new(self.library_roots()),
+                )
+            })
+            .clone()
+    }
+
+    pub fn reader(&self) -> Arc<ReaderService> {
+        self.reader
+            .get_or_init(|| {
+                ReaderService::with_sessions(
+                    &self.dirs.cache,
+                    page_cache::DEFAULT_LIMIT,
+                    self.options.max_open_books,
+                )
+            })
+            .clone()
+    }
+
+    /// Trims the cover cache and the pages unpacked in earlier sessions (once per start).
+    pub fn trim_caches(&self) {
+        self.covers().trim_cache();
+        self.reader().trim_cache();
+    }
+
+    /// Answers a cover request (`/<category>.<book>.<dim>`, design 003): through `respond` – at
+    /// once or when the cover pool is done. Only books of the registry, only sizes of the category.
+    pub fn serve_cover(&self, url_path: &str, respond: Box<dyn FnOnce(Reply) + Send>) {
+        let Some(req) = cover::parse_path(url_path) else {
+            return respond(Reply::status(404));
+        };
+        let Some(book) = self.registry.path(&req.category_id, &req.book_id) else {
+            return respond(Reply::status(404));
+        };
+        let dim = self
+            .current_categories()
+            .categories
+            .into_iter()
+            .find(|c| c.id == req.category_id)
+            .and_then(|c| c.thumbs_dims.into_iter().nth(req.dim_index));
+        let Some(dim) = dim else {
+            return respond(Reply::status(404));
+        };
+        self.covers().serve(book, &dim, respond);
+    }
+
+    // --- reader ----------------------------------------------------------------------------
+
+    /// Opens a listed book in the reader (design 005): pages, token, the remembered page; sizes
+    /// and the end of the background pass arrive as events.
+    pub fn open_book(
+        &self,
+        category_id: &str,
+        book_id: &str,
+        sink: reader::Sink,
+    ) -> Result<OpenedBook, FsError> {
+        let path = self.resolve_book(category_id, book_id)?;
+        let mut opened = self.reader().open(&path, sink)?;
+        let pages = opened.pages.len();
+        let remembered = self.with_reading(|s| s.books.get(book_id).copied());
+        opened.last_page = remembered.map(|p| p.page).filter(|p| *p < pages);
+        opened.rotation = remembered.map_or(0, |p| p.rotation);
+        Ok(opened)
+    }
+
+    /// Closes an open book: its pass stops, its page URLs answer 404.
+    pub fn close_book(&self, token: &str) {
+        self.reader().close(token);
+    }
+
+    /// Answers a page request (`/<token>.<page>.<width>`, design 005 E7).
+    pub fn serve_page(&self, url_path: &str) -> Reply {
+        match reader::url::parse_path(url_path) {
+            Some(req) => self.reader().serve(&req),
+            None => Reply::status(404),
+        }
+    }
+
+    fn with_reading<T>(&self, f: impl FnOnce(&mut ReadingState) -> T) -> T {
+        let mut guard = lock(&self.reading);
+        f(guard.get_or_insert_with(|| ReadingState::load(&self.dirs.config)))
+    }
+
+    /// Remembers the page and the rotation of a listed book (design 005 E5, 014 E5).
+    pub fn save_reading_position(
+        &self,
+        category_id: &str,
+        book_id: &str,
+        page: usize,
+        pages: usize,
+        rotation: u16,
+    ) -> Result<(), FsError> {
+        // only books the scan listed (no keys from the WebView)
+        if self.registry.path(category_id, book_id).is_none() {
+            return Err(unknown_book());
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64);
+        self.with_reading(|reading| {
+            if reading.set(book_id, page, pages, rotation, now) {
+                reading.save(&self.dirs.config)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// All remembered positions (for the progress bars of the grid).
+    pub fn load_reading_state(&self) -> HashMap<String, ReadingPosition> {
+        self.with_reading(|s| s.books.clone())
+    }
+
+    // --- jobs ------------------------------------------------------------------------------
+
+    /// Makes the missing covers of the given categories (empty = all) in the background
+    /// (design 007); progress goes to `sink` and to everyone who joins with [`Self::attach_job`].
+    /// The id names the run for pause/cancel.
+    pub fn start_generate_thumbs(
+        self: &Arc<Self>,
+        category_ids: &[String],
+        sink: thumbs::Sink,
+    ) -> Result<String, FsError> {
+        let all = self.current_categories().categories;
+        let chosen: Vec<Category> = if category_ids.is_empty() {
+            all
+        } else {
+            category_ids
+                .iter()
+                .map(|id| {
+                    all.iter().find(|c| c.id == *id).cloned().ok_or_else(|| {
+                        FsError::new(FsErrorCode::UnknownCategory, "unknown category", None)
+                    })
+                })
+                .collect::<Result<_, _>>()?
+        };
+        // a category outside the library is never read; asking for nothing else is an error
+        let asked = chosen.len();
+        let chosen: Vec<Category> = chosen
+            .into_iter()
+            .filter(|c| self.check_library(&c.base_dir).is_ok())
+            .collect();
+        if chosen.is_empty() && asked > 0 {
+            return Err(FsError::new(
+                FsErrorCode::OutsideLibrary,
+                "the categories are not inside the library",
+                None,
+            ));
+        }
+        let targets: Vec<thumbs::Target> = chosen
+            .into_iter()
+            .map(|c| thumbs::Target {
+                category_id: c.id,
+                title: c.title,
+                base_dir: c.base_dir,
+                extensions: c.book_extensions,
+                dims: c.thumbs_dims,
+            })
+            .collect();
+        let running = self.jobs.start(thumbs::KIND)?;
+        let id = running.id.clone();
+        let bus = Broadcast::new();
+        bus.subscribe(sink);
+        *lock(&self.thumbs_bus) = Some((id.clone(), bus.clone()));
+        let me = self.clone();
+        let service = self.covers();
+        let threads = default_threads();
+        std::thread::spawn(move || {
+            let control = running.control.clone();
+            let send = |e| bus.send(e);
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                thumbs::run(&targets, &me.dirs.cache, &service, &control, threads, &send)
+            }));
+            if outcome.is_err() {
+                // the UI must leave its running state (review 007 #1)
+                send(JobEvent::Failed {
+                    error: FsError::new(FsErrorCode::Io, "the job failed", None),
+                });
+            }
+            // nobody joins a run that is over; then the kind is free; then the listeners go
+            *lock(&me.thumbs_bus) = None;
+            drop(running);
+            bus.close();
+        });
+        Ok(id)
+    }
+
+    /// Joins the running job of `kind`: its id and – through `sink` – the last state and all
+    /// later events. `None` when nothing runs (design 016 E11).
+    pub fn attach_job(&self, kind: &str, sink: thumbs::Sink) -> Option<String> {
+        self.attach_job_while(kind, sink, None)
+    }
+
+    /// [`Self::attach_job`] for a listener that can go before the job does (a browser tab):
+    /// once `alive` says no, the job lets it go (review 016 #2).
+    pub fn attach_job_while(
+        &self,
+        kind: &str,
+        sink: thumbs::Sink,
+        alive: Option<crate::jobs::Alive>,
+    ) -> Option<String> {
+        if kind != thumbs::KIND {
+            return None;
+        }
+        let (id, bus) = lock(&self.thumbs_bus).clone()?;
+        bus.subscribe_while(sink, alive).then_some(id)
+    }
+
+    /// Pauses / resumes a job (unknown id: it is over).
+    pub fn pause_job(&self, job_id: &str, paused: bool) {
+        if let Some(c) = self.jobs.control(job_id) {
+            c.set_paused(paused);
+        }
+    }
+
+    pub fn cancel_job(&self, job_id: &str) {
+        if let Some(c) = self.jobs.control(job_id) {
+            c.cancel();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::book::tests::build;
+    use crate::model::BookEntry;
+    use crate::reader::model::ReaderEvent;
+    use std::time::{Duration, Instant};
+
+    struct Fixture {
+        _tmp: tempfile::TempDir,
+        base: PathBuf,
+        lib: PathBuf,
+        core: Arc<AppCore>,
+    }
+
+    /// A core with its folders in a temp folder; `roots` = the library is `<tmp>/lib`.
+    fn fixture(roots: bool) -> Fixture {
+        let tmp = tempfile::tempdir().unwrap();
+        // macOS: /var is a link – the real place, as a server gets it from its mounts
+        let base = std::fs::canonicalize(tmp.path()).unwrap();
+        let lib = base.join("lib");
+        std::fs::create_dir(&lib).unwrap();
+        let core = AppCore::new(
+            Dirs {
+                config: base.join("config"),
+                cache: base.join("cache"),
+            },
+            Options {
+                library_roots: roots.then(|| vec![lib.clone()]),
+                max_open_books: 4,
+            },
+        );
+        Fixture {
+            _tmp: tmp,
+            base,
+            lib,
+            core,
+        }
+    }
+
+    fn category(base_dir: &Path) -> Category {
+        Category {
+            id: String::new(),
+            title: "Comics".into(),
+            base_dir: base_dir.to_string_lossy().into_owned(),
+            book_extensions: vec![".cbz".into()],
+            icon: String::new(),
+            thumbs_dims: Vec::new(),
+            dim_index: 0,
+            initial_filter: String::new(),
+        }
+    }
+
+    fn config(categories: Vec<Category>) -> CategoriesConfig {
+        CategoriesConfig {
+            version: 1,
+            active_id: None,
+            categories,
+        }
+    }
+
+    fn wait(what: &str, mut done: impl FnMut() -> bool) {
+        let until = Instant::now() + Duration::from_secs(30);
+        while !done() {
+            assert!(Instant::now() < until, "timed out: {what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Scans the category and returns its books (waits until the scan thread is gone).
+    fn scan(f: &Fixture, id: &str) -> Vec<BookEntry> {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let l = log.clone();
+        f.core
+            .open_category(id, Arc::new(move |e| lock(&l).push(e)))
+            .unwrap();
+        wait("scan", || f.core.hub.is_idle());
+        let mut books = Vec::new();
+        for e in lock(&log).iter() {
+            match e {
+                ScanEvent::Cached { books: b, .. }
+                | ScanEvent::CachedMore { books: b, .. }
+                | ScanEvent::Batch { books: b } => books.extend(b.iter().cloned()),
+                ScanEvent::Diff { added, .. } => books.extend(added.iter().cloned()),
+                _ => {}
+            }
+        }
+        assert!(
+            lock(&log)
+                .iter()
+                .any(|e| matches!(e, ScanEvent::Done { .. })),
+            "{:?}",
+            lock(&log)
+        );
+        books
+    }
+
+    fn cover(core: &AppCore, path: &str) -> Reply {
+        let (tx, rx) = std::sync::mpsc::channel();
+        core.serve_cover(
+            path,
+            Box::new(move |r| {
+                let _ = tx.send(r);
+            }),
+        );
+        rx.recv_timeout(Duration::from_secs(30)).unwrap()
+    }
+
+    fn reader_sink() -> reader::Sink {
+        Arc::new(|_: ReaderEvent| {})
+    }
+
+    #[test]
+    fn only_listed_books_are_served_and_read() {
+        let f = fixture(false);
+        let book = f.lib.join("Hägar 🦸 01.cbz");
+        build::cbz(
+            &book,
+            &[
+                ("1.jpg", build::jpeg(40, 60, 1)),
+                ("2.jpg", build::jpeg(40, 60, 2)),
+            ],
+        );
+        let saved = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap();
+        let cat = saved.categories[0].id.clone();
+        assert_eq!(saved.active_id.as_deref(), Some(cat.as_str()));
+        // before the scan nothing is known
+        let id = crate::scan::book_id(&book.to_string_lossy());
+        assert_eq!(cover(&f.core, &format!("/{cat}.{id}.0")).status, 404);
+        assert_eq!(
+            f.core.open_book(&cat, &id, reader_sink()).unwrap_err().code,
+            FsErrorCode::UnknownBook
+        );
+        let books = scan(&f, &cat);
+        assert_eq!(books.len(), 1);
+        assert_eq!(books[0].id, id);
+        // cover: the sizes of the category, nothing else
+        let reply = cover(&f.core, &format!("/{cat}.{id}.0"));
+        assert_eq!((reply.status, reply.mime), (200, "image/jpeg"));
+        assert_eq!(cover(&f.core, &format!("/{cat}.{id}.9")).status, 404);
+        assert_eq!(
+            cover(&f.core, &format!("/c000000000000.{id}.0")).status,
+            404
+        );
+        assert_eq!(cover(&f.core, "/../../etc/passwd").status, 404);
+        // reader: a token, pages, closing
+        let opened = f.core.open_book(&cat, &id, reader_sink()).unwrap();
+        assert_eq!(opened.pages.len(), 2);
+        assert_eq!(opened.last_page, None);
+        let page = format!("/{}.1.0", opened.token);
+        assert_eq!(f.core.serve_page(&page).status, 200);
+        assert_eq!(f.core.serve_page("/nonsense").status, 404);
+        f.core.close_book(&opened.token);
+        assert_eq!(f.core.serve_page(&page).status, 404);
+        assert_eq!(f.core.resolve_book(&cat, &id).unwrap(), book);
+        // nothing was written into the comic folder
+        let names: Vec<_> = std::fs::read_dir(&f.lib)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names.len(), 1, "{names:?}");
+        assert_eq!(
+            f.core
+                .open_category("c000000000000", Arc::new(|_| {}))
+                .unwrap_err()
+                .code,
+            FsErrorCode::UnknownCategory
+        );
+    }
+
+    /// Review 016 #1: with library roots a link that is named like a book must not lead out of
+    /// them – not in the list, and not when it is turned around after the scan.
+    #[cfg(unix)]
+    #[test]
+    fn a_book_link_out_of_the_library_is_neither_listed_nor_served() {
+        use std::os::unix::fs::symlink;
+        let f = fixture(true);
+        let outside = f.base.join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        let secret = outside.join("secret.cbz");
+        build::cbz(&secret, &[("1.jpg", build::jpeg(40, 60, 1))]);
+        build::cbz(
+            &f.lib.join("real.cbz"),
+            &[("1.jpg", build::jpeg(40, 60, 2))],
+        );
+        symlink(&secret, f.lib.join("leak.cbz")).unwrap();
+        symlink(f.lib.join("real.cbz"), f.lib.join("inside.cbz")).unwrap();
+        let saved = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap();
+        let cat = saved.categories[0].id.clone();
+        let mut names: Vec<String> = scan(&f, &cat).into_iter().map(|b| b.name).collect();
+        names.sort();
+        assert_eq!(names, ["inside.cbz", "real.cbz"]);
+        let leak = crate::scan::book_id(&f.lib.join("leak.cbz").to_string_lossy());
+        assert_eq!(
+            f.core.resolve_book(&cat, &leak).unwrap_err().code,
+            FsErrorCode::UnknownBook
+        );
+        // a listed link is pointed somewhere else: refused when it is used
+        let inside = f.lib.join("inside.cbz");
+        let id = crate::scan::book_id(&inside.to_string_lossy());
+        assert_eq!(f.core.resolve_book(&cat, &id).unwrap(), inside);
+        std::fs::remove_file(&inside).unwrap();
+        symlink(&secret, &inside).unwrap();
+        assert_eq!(
+            f.core.resolve_book(&cat, &id).unwrap_err().code,
+            FsErrorCode::UnknownBook
+        );
+        assert_eq!(cover(&f.core, &format!("/{cat}.{id}.0")).status, 404);
+        assert_eq!(
+            f.core.open_book(&cat, &id, reader_sink()).unwrap_err().code,
+            FsErrorCode::UnknownBook
+        );
+    }
+
+    /// Without library roots (the desktop app) links to books are followed as before.
+    #[cfg(unix)]
+    #[test]
+    fn without_roots_a_book_link_is_followed() {
+        use std::os::unix::fs::symlink;
+        let f = fixture(false);
+        let outside = f.base.join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        build::cbz(
+            &outside.join("far.cbz"),
+            &[("1.jpg", build::jpeg(40, 60, 1))],
+        );
+        symlink(outside.join("far.cbz"), f.lib.join("link.cbz")).unwrap();
+        let saved = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap();
+        let cat = saved.categories[0].id.clone();
+        let books = scan(&f, &cat);
+        assert_eq!(books.len(), 1);
+        assert!(f.core.resolve_book(&cat, &books[0].id).is_ok());
+    }
+
+    #[test]
+    fn reading_positions_are_kept_for_listed_books_only() {
+        let f = fixture(false);
+        let book = f.lib.join("a.cbz");
+        build::cbz(
+            &book,
+            &[
+                ("1.jpg", build::jpeg(10, 10, 1)),
+                ("2.jpg", build::jpeg(10, 10, 2)),
+                ("3.jpg", build::jpeg(10, 10, 3)),
+            ],
+        );
+        let cat = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap()
+            .categories[0]
+            .id
+            .clone();
+        let id = scan(&f, &cat)[0].id.clone();
+        assert_eq!(
+            f.core
+                .save_reading_position(&cat, "0123456789abcdef", 1, 3, 0)
+                .unwrap_err()
+                .code,
+            FsErrorCode::UnknownBook
+        );
+        f.core.save_reading_position(&cat, &id, 2, 3, 90).unwrap();
+        let state = f.core.load_reading_state();
+        assert_eq!(state.len(), 1);
+        assert_eq!(
+            (state[&id].page, state[&id].pages, state[&id].rotation),
+            (2, 3, 90)
+        );
+        assert!(f.core.dirs().config.join("reading-state.json").is_file());
+        // the reader starts where the book was left
+        let opened = f.core.open_book(&cat, &id, reader_sink()).unwrap();
+        assert_eq!((opened.last_page, opened.rotation), (Some(2), 90));
+        // a fresh core (the next start) reads the file
+        let again = AppCore::new(f.core.dirs().clone(), Options::default());
+        assert_eq!(again.load_reading_state()[&id].page, 2);
+    }
+
+    #[test]
+    fn saving_forgets_the_books_of_a_moved_category_and_its_cache() {
+        let f = fixture(false);
+        build::cbz(&f.lib.join("a.cbz"), &[("1.jpg", build::jpeg(10, 10, 1))]);
+        let other = f.base.join("other");
+        std::fs::create_dir(&other).unwrap();
+        let saved = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap();
+        let cat = saved.categories[0].id.clone();
+        let id = scan(&f, &cat)[0].id.clone();
+        let cache_file = scan_cache::cache_file(
+            &f.core.dirs().cache,
+            &scan_cache::cache_key(
+                &saved.categories[0].base_dir,
+                &saved.categories[0].book_extensions,
+            ),
+        );
+        assert!(cache_file.is_file());
+        // only the title changes: the books stay known
+        let mut renamed = saved.clone();
+        renamed.categories[0].title = "Renamed".into();
+        f.core.save_categories(&renamed).unwrap();
+        assert!(f.core.resolve_book(&cat, &id).is_ok());
+        assert!(cache_file.is_file());
+        // the folder changes: the old books cannot be asked for any more
+        let mut moved = renamed.clone();
+        moved.categories[0].base_dir = other.to_string_lossy().into_owned();
+        let saved = f.core.save_categories(&moved).unwrap();
+        assert_eq!(saved.categories[0].id, cat);
+        assert_eq!(
+            f.core.resolve_book(&cat, &id).unwrap_err().code,
+            FsErrorCode::UnknownBook
+        );
+        assert_eq!(cover(&f.core, &format!("/{cat}.{id}.0")).status, 404);
+        assert!(!cache_file.exists(), "the cache of the old folder is gone");
+        // invalid input is refused and changes nothing
+        let mut bad = saved.clone();
+        bad.categories[0].base_dir = "relative".into();
+        assert_eq!(
+            f.core.save_categories(&bad).unwrap_err().code,
+            FsErrorCode::InvalidCategories
+        );
+        assert_eq!(f.core.load_categories().config, saved);
+    }
+
+    /// Design 016 E9: with library roots a category lies inside them.
+    #[test]
+    fn categories_must_lie_in_the_library() {
+        let f = fixture(true);
+        let outside = f.base.join("private");
+        std::fs::create_dir(&outside).unwrap();
+        build::cbz(
+            &outside.join("secret.cbz"),
+            &[("1.jpg", build::jpeg(10, 10, 1))],
+        );
+        std::fs::create_dir(f.lib.join("manga")).unwrap();
+        assert_eq!(
+            f.core.default_comics_dir().unwrap().as_deref(),
+            Some(f.lib.to_string_lossy().as_ref())
+        );
+        // saving: inside yes, outside no – also not through `..`
+        let err = f
+            .core
+            .save_categories(&config(vec![category(&outside)]))
+            .unwrap_err();
+        assert_eq!(err.code, FsErrorCode::OutsideLibrary);
+        let sneaky = f.lib.join("manga").join("..").join("..").join("private");
+        assert_eq!(
+            f.core
+                .save_categories(&config(vec![category(&sneaky)]))
+                .unwrap_err()
+                .code,
+            FsErrorCode::OutsideLibrary
+        );
+        assert!(f.core.load_categories().config.categories.is_empty());
+        let saved = f
+            .core
+            .save_categories(&config(vec![
+                category(&f.lib),
+                category(&f.lib.join("manga")),
+            ]))
+            .unwrap();
+        assert_eq!(saved.categories.len(), 2);
+        // a file written by hand (or from the time before the roots) with a category outside:
+        // it is refused when it is used …
+        let mut stale = saved.clone();
+        stale.categories.push(Category {
+            id: "c0123456789ab".into(),
+            ..category(&outside)
+        });
+        categories::save(&f.core.dirs().config, &stale).unwrap();
+        let loaded = f.core.load_categories().config;
+        assert_eq!(loaded.categories.len(), 3);
+        assert_eq!(
+            f.core
+                .open_category("c0123456789ab", Arc::new(|_| {}))
+                .unwrap_err()
+                .code,
+            FsErrorCode::OutsideLibrary
+        );
+        assert_eq!(
+            f.core
+                .start_generate_thumbs(&["c0123456789ab".into()], Arc::new(|_| {}))
+                .unwrap_err()
+                .code,
+            FsErrorCode::OutsideLibrary
+        );
+        // … but does not block saving something else (another active category)
+        let mut switched = loaded.clone();
+        switched.active_id = Some(loaded.categories[1].id.clone());
+        assert_eq!(
+            f.core.save_categories(&switched).unwrap().active_id,
+            switched.active_id
+        );
+        // moving a category out is refused
+        let mut moved = switched.clone();
+        moved.categories[0].base_dir = outside.to_string_lossy().into_owned();
+        assert_eq!(
+            f.core.save_categories(&moved).unwrap_err().code,
+            FsErrorCode::OutsideLibrary
+        );
+        // the folder picker stays inside too
+        assert_eq!(f.core.list_folders(None).unwrap().folders[0].name, "manga");
+        assert_eq!(
+            f.core
+                .list_folders(Some(&outside.to_string_lossy()))
+                .unwrap_err()
+                .code,
+            FsErrorCode::OutsideLibrary
+        );
+        wait("scans", || f.core.hub.is_idle());
+    }
+
+    #[test]
+    fn imports_an_old_config_from_text() {
+        use crate::legacy_import::NoteCode;
+        let f = fixture(true);
+        let fixture_text = include_str!("../testdata/legacy-config.json");
+        // the old config has `<root>/comics` and `<root>/ct Make` (a path with `/`, as the old
+        // server wrote it); as JSON the root needs its backslashes doubled on Windows
+        let in_root = |root: &Path| {
+            let root = root.to_string_lossy().replace('\\', "\\\\");
+            fixture_text.replace("@ROOT@", &root)
+        };
+        let missing = |p: &LegacyImport| -> Vec<Option<usize>> {
+            p.notes
+                .iter()
+                .filter(|n| n.code == NoteCode::MissingDir)
+                .map(|n| n.index)
+                .collect()
+        };
+        // the old folders are in the library: "comics" is there, "ct Make" is not
+        std::fs::create_dir(f.lib.join("comics")).unwrap();
+        let text = in_root(&f.lib);
+        let preview = f.core.import_legacy_text(&text, "my\nconfig.json").unwrap();
+        assert_eq!(preview.categories.len(), 2);
+        assert_eq!(
+            preview.file, "myconfig.json",
+            "control characters are dropped"
+        );
+        assert_eq!(
+            f.core.import_legacy_text(&text, "").unwrap().file,
+            "config.json"
+        );
+        // which folders are there is asked with the paths of the old config – on Windows the
+        // `/` in them does not fit the `\\?\` form of this test's temp folder
+        if cfg!(unix) {
+            assert_eq!(missing(&preview), [Some(1)]);
+            // folders outside the library are not probed: both count as missing, though they exist
+            std::fs::create_dir(f.base.join("comics")).unwrap();
+            std::fs::create_dir(f.base.join("ct Make")).unwrap();
+            let preview = f.core.import_legacy_text(&in_root(&f.base), "x").unwrap();
+            assert_eq!(missing(&preview), [Some(0), Some(1)]);
+        }
+        // nothing was saved
+        assert!(f.core.load_categories().config.categories.is_empty());
+        let big = " ".repeat(legacy_import::MAX_BYTES as usize + 1);
+        assert_eq!(
+            f.core.import_legacy_text(&big, "x").unwrap_err().code,
+            FsErrorCode::InvalidLegacyConfig
+        );
+        assert_eq!(
+            f.core.import_legacy_text("no json", "x").unwrap_err().code,
+            FsErrorCode::InvalidLegacyConfig
+        );
+    }
+
+    /// Design 016 E11: a second listener joins the running job, both see its end, then the job
+    /// lets them go.
+    #[test]
+    fn a_running_thumbnail_job_can_be_joined() {
+        let f = fixture(false);
+        // real books with a page that takes a moment to scale: the job is still at work when it
+        // is paused right after its start
+        let page = build::jpeg(600, 900, 1);
+        for i in 0..40 {
+            build::cbz(
+                &f.lib.join(format!("Band {i:02}.cbz")),
+                &[("1.jpg", page.clone())],
+            );
+        }
+        f.core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap();
+        let recorder = || {
+            let log = Arc::new(Mutex::new(Vec::<JobEvent>::new()));
+            let l = log.clone();
+            let sink: thumbs::Sink = Arc::new(move |e| lock(&l).push(e));
+            (sink, log)
+        };
+        let done = |log: &Arc<Mutex<Vec<JobEvent>>>| {
+            lock(log).iter().any(|e| matches!(e, JobEvent::Done { .. }))
+        };
+        assert_eq!(f.core.attach_job(thumbs::KIND, recorder().0), None);
+        let (first, first_log) = recorder();
+        let id = f.core.start_generate_thumbs(&[], first.clone()).unwrap();
+        f.core.pause_job(&id, true);
+        // a second start is refused, a second listener is welcome
+        assert_eq!(
+            f.core
+                .start_generate_thumbs(&[], recorder().0)
+                .unwrap_err()
+                .code,
+            FsErrorCode::JobRunning
+        );
+        let (second, second_log) = recorder();
+        assert_eq!(
+            f.core.attach_job(thumbs::KIND, second.clone()),
+            Some(id.clone())
+        );
+        assert_eq!(f.core.attach_job("other", recorder().0), None);
+        assert!(!done(&first_log), "the job waits while it is paused");
+        // review 016 #2: listeners whose client is gone do not pile up while the job is paused
+        let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let tabs: Vec<thumbs::Sink> = (0..50)
+            .map(|_| {
+                let (sink, _) = recorder();
+                let g = gone.clone();
+                let alive: crate::jobs::Alive =
+                    Arc::new(move || !g.load(std::sync::atomic::Ordering::SeqCst));
+                assert!(
+                    f.core
+                        .attach_job_while(thumbs::KIND, sink.clone(), Some(alive))
+                        .is_some()
+                );
+                sink
+            })
+            .collect();
+        assert!(tabs.iter().all(|t| Arc::strong_count(t) == 2));
+        gone.store(true, std::sync::atomic::Ordering::SeqCst);
+        // the next tab that joins lets them go – no event is needed for that
+        let (late, _) = recorder();
+        assert!(f.core.attach_job(thumbs::KIND, late).is_some());
+        assert!(tabs.iter().all(|t| Arc::strong_count(t) == 1));
+        assert!(!done(&first_log));
+        f.core.pause_job(&id, false);
+        wait("done for both", || done(&first_log) && done(&second_log));
+        assert!(!lock(&second_log).is_empty() && lock(&second_log).len() <= lock(&first_log).len());
+        // the run is over: nobody joins, the listeners are free (an event stream ends there)
+        wait("listeners let go", || {
+            Arc::strong_count(&first) == 1 && Arc::strong_count(&second) == 1
+        });
+        assert_eq!(f.core.attach_job(thumbs::KIND, recorder().0), None);
+        // and the kind is free again
+        let (third, third_log) = recorder();
+        let again = f.core.start_generate_thumbs(&[], third).unwrap();
+        assert_ne!(again, id);
+        f.core.cancel_job(&again);
+        wait("second run", || done(&third_log));
+    }
+}

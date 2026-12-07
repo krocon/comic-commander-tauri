@@ -28,6 +28,27 @@ describe('menu model', () => {
     expect(ids('other').sort()).toEqual(['app.about', 'app.quit', 'app.settings']);
   });
 
+  it('in a browser: an HTML bar on every OS, „Download“ for the desktop file actions, no quit (design 016 E7)', () => {
+    for (const os of ['mac', 'other'] as const) {
+      const model = buildMenuModel(os, [], 'web');
+      expect(model.map((m) => m.label)).toEqual(['File', 'View', 'Category', 'Read', 'Help']);
+      const ids = JSON.stringify(model)
+        .match(/"id":"[a-zA-Z.]+"/g)!
+        .map((m) => m.slice(6, -1));
+      expect(ids).toContain('book.download');
+      expect(ids).toContain('app.about');
+      expect(ids).toContain('app.settings');
+      for (const desktop of ['app.quit', 'book.openExternal', 'book.reveal', 'book.copyPath']) {
+        expect(ids, `${os}: ${desktop}`).not.toContain(desktop);
+      }
+    }
+    // the desktop app never offers the download
+    for (const os of ['mac', 'other'] as const) {
+      expect(JSON.stringify(buildMenuModel(os, []))).not.toContain('book.download');
+      expect(JSON.stringify(buildMenuModel(os, [], 'desktop'))).toContain('book.openExternal');
+    }
+  });
+
   it('lists the categories by title', () => {
     const m = buildMenuModel('other', [
       { id: 'c1', title: 'Comics' },

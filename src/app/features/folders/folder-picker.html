@@ -1,0 +1,69 @@
+<section class="picker" [attr.aria-label]="t.label" [attr.aria-busy]="loading()">
+  <div class="where">
+    <button
+      type="button"
+      class="btn icon"
+      [disabled]="!canUp() || loading()"
+      [attr.aria-label]="t.up"
+      [title]="t.up"
+      (click)="up()"
+    >
+      <i class="fa fa-level-up" aria-hidden="true"></i>
+    </button>
+    <span class="path" role="status" aria-live="polite">{{ place() }}</span>
+  </div>
+
+  @if (error()) {
+    <div class="state" role="alert">
+      <span>{{ errorText() }}</span>
+      <button type="button" class="btn" (click)="retry()">{{ t.roots }}</button>
+    </div>
+  } @else {
+    <ul
+      #list
+      class="folders"
+      role="listbox"
+      tabindex="0"
+      [attr.aria-label]="t.listLabel(place())"
+      [attr.aria-activedescendant]="folders().length ? optionId(active()) : null"
+      (keydown)="onListKey($event)"
+    >
+      @for (f of folders(); track f.path; let i = $index) {
+        <!-- the other keys are on the listbox (APG: the list keeps the focus) -->
+        <li
+          role="option"
+          tabindex="-1"
+          [id]="optionId(i)"
+          [attr.aria-selected]="i === active()"
+          [class.active]="i === active()"
+          (click)="select(i)"
+          (dblclick)="enter(i)"
+          (keydown.enter)="onItemEnter($event, i)"
+        >
+          <i class="fa fa-fw fa-folder-o" aria-hidden="true"></i>
+          <span class="name">{{ f.name }}</span>
+        </li>
+      } @empty {
+        <li class="empty" role="presentation">{{ loading() ? t.loading : t.empty }}</li>
+      }
+    </ul>
+    @if (listing()?.truncated) {
+      <p class="hint">{{ t.truncated }}</p>
+    }
+  }
+
+  <div class="actions">
+    <button type="button" class="btn" (click)="closed.emit()">{{ t.close }}</button>
+    <button
+      type="button"
+      class="btn"
+      [disabled]="folders().length === 0 || loading() || error() !== null"
+      (click)="enter(active())"
+    >
+      {{ t.open }}
+    </button>
+    <button type="button" class="btn primary" [disabled]="!canUse()" (click)="use()">
+      {{ t.use }}
+    </button>
+  </div>
+</section>

@@ -19,6 +19,7 @@
 | `manifests/appimagehub/ComicCommander` | AppImageHub: Datei für `data/` in `AppImage/appimage.github.io` |
 | `manifests/flathub/` | Flatpak-Manifest (Entwurf aus dem .deb, nur lokal testen) + AppStream-`metainfo.xml` |
 | `manifests/snap/snapcraft.yaml` | Snap (Entwurf aus dem .deb, ungetestet) |
+| `manifests/unraid/` | Unraid (Prompt 016): `comic-commander.xml` – Vorlage für „Add Container“ (Image `ghcr.io/krocon/comic-commander`), `ca_profile.xml` – Entwurf für ein späteres Vorlagen-Repo (Community Apps); Anleitung `docs/unraid.md` |
 
 Der Browser-Agent liest die Dateien auf GitHub → **`distribution/` muss auf `main` gepusht sein**, bevor der Prompt
 läuft.

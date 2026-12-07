@@ -1,0 +1,18 @@
+# Everything is left out, then what the image is built from is let in (design 016): the build
+# context stays small and nothing private (.git, caches, build output) reaches the builder.
+*
+!package.json
+!pnpm-lock.yaml
+!angular.json
+!tsconfig.json
+!tsconfig.app.json
+!public
+!src
+!src-tauri/Cargo.toml
+!src-tauri/Cargo.lock
+!src-tauri/build.rs
+!src-tauri/src
+!src-tauri/server
+!docker/entrypoint.sh
+!LICENSE
+!THIRD-PARTY-NOTICES.txt

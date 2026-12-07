@@ -62,6 +62,7 @@ export const GRID_TEXTS = {
   bookMenu: (name: string) => `Actions for ${name}`,
   read: 'Read',
   openExternal: 'Open with default app',
+  download: 'Download',
   reveal: revealText(),
   filterSeries: 'Filter series',
   copyPath: 'Copy path',

@@ -125,7 +125,10 @@ export class ReaderStore {
       };
       untracked(() => saveReaderSettings(s, this.settingsStore));
     });
+    // a browser leaves full screen on `Esc` by itself (design 016 E7): follow it
+    const unlisten = this.api.onFullscreenChange((on) => this.fullscreen.set(on));
     inject(DestroyRef).onDestroy(() => {
+      unlisten();
       this.seq++;
       this.saveNow();
       this.closeToken();

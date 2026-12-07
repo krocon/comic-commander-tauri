@@ -114,6 +114,8 @@ pub struct WalkOptions<'a> {
     pub max_books: usize,
     /// Pause after every folder – only for tests of concurrent scans.
     pub dir_delay: Duration,
+    /// Links to files are followed only where this allows it (review 016 #1); `None`: always.
+    pub guard: Option<&'a crate::folders::LinkGuard>,
 }
 
 impl<'a> WalkOptions<'a> {
@@ -122,6 +124,7 @@ impl<'a> WalkOptions<'a> {
             extensions,
             max_books: MAX_BOOKS,
             dir_delay: Duration::ZERO,
+            guard: None,
         }
     }
 }
@@ -196,6 +199,11 @@ pub fn walk(
                 match fs::metadata(&path) {
                     Ok(m) if m.is_dir() => {
                         stats.skipped_dir_links += 1;
+                        continue;
+                    }
+                    // a link out of the library (server): not a book of this library
+                    Ok(_) if opts.guard.is_some_and(|g| !g.allows(&path)) => {
+                        stats.skipped_entries += 1;
                         continue;
                     }
                     Ok(m) => m,

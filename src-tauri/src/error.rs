@@ -45,6 +45,8 @@ pub enum FsErrorCode {
     JobRunning,
     /// The menu sent to `set_app_menu` is not valid (design 008).
     InvalidMenu,
+    /// The folder is not inside the library roots of the server (design 016 E9).
+    OutsideLibrary,
 }
 
 /// The one error type every command returns.

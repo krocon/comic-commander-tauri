@@ -44,14 +44,32 @@ fn mime_of(head: &[u8]) -> Option<&'static str> {
 
 /// A usable sidecar exists (size only – `find` checks the content when it is served).
 pub fn exists(book: &Path, suffix: &str) -> bool {
+    exists_if(book, suffix, &|_| true)
+}
+
+/// [`exists`] for the files `allow` lets through (review 016 #1: a sidecar may be a link).
+pub fn exists_if(book: &Path, suffix: &str, allow: &dyn Fn(&Path) -> bool) -> bool {
     candidates(book, suffix).into_iter().any(|p| {
         std::fs::metadata(&p).is_ok_and(|m| m.is_file() && m.len() >= 8 && m.len() <= MAX_BYTES)
+            && allow(&p)
     })
 }
 
 /// The first usable sidecar: a regular file of at most [`MAX_BYTES`] that is a JPEG or PNG.
 pub fn find(book: &Path, suffix: &str) -> Option<(Vec<u8>, &'static str)> {
+    find_if(book, suffix, &|_| true)
+}
+
+/// [`find`] for the files `allow` lets through.
+pub fn find_if(
+    book: &Path,
+    suffix: &str,
+    allow: &dyn Fn(&Path) -> bool,
+) -> Option<(Vec<u8>, &'static str)> {
     candidates(book, suffix).into_iter().find_map(|p| {
+        if !allow(&p) {
+            return None;
+        }
         let meta = std::fs::metadata(&p).ok()?;
         if !meta.is_file() || meta.len() > MAX_BYTES || meta.len() < 8 {
             return None;
@@ -74,6 +92,29 @@ mod tests {
     use super::*;
     use crate::book::tests::build;
     use std::fs;
+
+    /// Review 016 #1: a sidecar the caller does not allow (a link out of the library) is not
+    /// there – the next candidate is taken.
+    #[test]
+    fn only_allowed_sidecars_are_used() {
+        let d = tempfile::tempdir().unwrap();
+        let book = d.path().join("Band.cbz");
+        fs::write(&book, b"x").unwrap();
+        let first = d.path().join("Band.jpg");
+        let second = d.path().join("Band.cbz.jpg");
+        fs::write(&first, build::jpeg(20, 30, 1)).unwrap();
+        fs::write(&second, build::jpeg(20, 30, 2)).unwrap();
+        let all = find(&book, "").unwrap().0;
+        assert_eq!(all, fs::read(&first).unwrap());
+        let not_first = |p: &Path| p != first;
+        assert_eq!(
+            find_if(&book, "", &not_first).unwrap().0,
+            fs::read(&second).unwrap()
+        );
+        assert!(exists_if(&book, "", &not_first));
+        assert!(find_if(&book, "", &|_| false).is_none());
+        assert!(!exists_if(&book, "", &|_| false));
+    }
 
     #[test]
     fn order_and_suffix_like_the_old_app() {

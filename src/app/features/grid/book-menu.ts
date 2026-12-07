@@ -14,7 +14,7 @@ import { GridItem } from './grouping';
 import { GRID_TEXTS } from './grid-texts';
 import { ActionService } from '../../core/actions/action.service';
 
-export type BookAction = 'read' | 'open' | 'reveal' | 'series' | 'copy' | 'readGroup';
+export type BookAction = 'read' | 'open' | 'reveal' | 'download' | 'series' | 'copy' | 'readGroup';
 
 interface Item {
   action: BookAction;
@@ -29,6 +29,7 @@ const ACTION_OF: Record<BookAction, string> = {
   read: 'grid.read',
   open: 'book.openExternal',
   reveal: 'book.reveal',
+  download: 'book.download',
   series: 'book.filterSeries',
   copy: 'book.copyPath',
   readGroup: '',
@@ -40,6 +41,9 @@ const ACTION_OF: Record<BookAction, string> = {
  * disabled (`canRead`); since prompt 006 every book can be read.
  *
  * A group (design 011): open, read the first unread book, filter the series – no file actions.
+ *
+ * In a browser (design 016 E7) the file actions of the desktop – default app, file manager, copy
+ * path – give way to „Download“.
  */
 @Component({
   selector: 'app-book-menu',
@@ -116,21 +120,30 @@ export class BookMenu {
           : []),
       ];
     }
+    const read = {
+      action: 'read' as const,
+      label: this.t.read,
+      icon: 'book',
+      disabled: !this.canRead(),
+    };
+    const series = {
+      action: 'series' as const,
+      label: this.t.filterSeries,
+      icon: 'filter',
+      disabled: bookInfo(it.book).series === null,
+    };
+    if (this.actions.host === 'web') {
+      return [
+        read,
+        { action: 'download', label: this.t.download, icon: 'download', disabled: false },
+        series,
+      ];
+    }
     return [
-      {
-        action: 'read',
-        label: this.t.read,
-        icon: 'book',
-        disabled: !this.canRead(),
-      },
+      read,
       { action: 'open', label: this.t.openExternal, icon: 'external-link', disabled: false },
       { action: 'reveal', label: this.t.reveal, icon: 'folder-open-o', disabled: false },
-      {
-        action: 'series',
-        label: this.t.filterSeries,
-        icon: 'filter',
-        disabled: bookInfo(it.book).series === null,
-      },
+      series,
       { action: 'copy', label: this.t.copyPath, icon: 'clipboard', disabled: false },
     ];
   });

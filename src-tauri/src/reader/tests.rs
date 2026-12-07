@@ -245,6 +245,28 @@ fn oldest_book_is_closed_beyond_the_limit() {
     assert_eq!(page(&service, &tokens[MAX_SESSIONS], 0, 0).status, 200);
 }
 
+/// Design 016 E11: the book that is being read stays, the one nobody touched goes.
+#[test]
+fn a_book_in_use_is_not_the_one_closed() {
+    let d = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let service = ReaderService::with_sessions(cache.path(), page_cache::DEFAULT_LIMIT, 2);
+    let book = d.path().join("a.cbz");
+    build::cbz(&book, &[("1.jpg", build::jpeg(10, 10, 1))]);
+    let open = || service.open(&book, Events::default().sink()).unwrap().token;
+    let (first, second) = (open(), open());
+    // the first one is read, the second one only lies around
+    assert_eq!(page(&service, &first, 0, 0).status, 200);
+    let third = open();
+    assert_eq!(page(&service, &second, 0, 0).status, 404);
+    assert_eq!(page(&service, &first, 0, 0).status, 200);
+    assert_eq!(page(&service, &third, 0, 0).status, 200);
+    // a limit of 0 still leaves room for one book
+    let one = ReaderService::with_sessions(cache.path(), page_cache::DEFAULT_LIMIT, 0);
+    let only = one.open(&book, Events::default().sink()).unwrap().token;
+    assert_eq!(page(&one, &only, 0, 0).status, 200);
+}
+
 #[test]
 fn gate_refuses_when_too_many_wait() {
     let gate = Arc::new(Gate {

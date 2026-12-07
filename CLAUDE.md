@@ -3,6 +3,8 @@
 > Leitfaden für Claude (und Menschen) zur Arbeit an **Comic Commander**: einem Comic-Browser für macOS, Windows und
 > Linux, der eine Comic-Sammlung (CBZ, CBR, CB7, CBT, PDF) als **Raster aus Cover-Thumbnails** zeigt und die Bücher in
 > einem eingebauten Leser öffnet.
+> Seit Prompt 016 gibt es dazu einen **Server-Modus** für ein NAS (Docker, Unraid): derselbe Kern, die Oberfläche
+> im Browser.
 > Autor: Marc Kronberg · Repo: https://github.com/krocon/comic-commander-tauri · MIT
 >
 > Neuauflage des Comic-Servers **comiccommander** (Angular 22 + NestJS, lokal `~/WebstormProjects/comiccommander`)
@@ -50,6 +52,13 @@
 - **Prompt 012 (Release) zum Teil**: eine Version (`scripts/version.mjs`), Release-Notes, `THIRD-PARTY-NOTICES.txt`
   (`scripts/notices.mjs`, im Paket), Pakete je OS, Workflows `.github/workflows/ci.yml` + `release.yml` (Entwurf per
   Tag `v*`, Signierung vorbereitet), `docs/release.md`. Offen: Dateizuordnung (E1), Updater (E2), `docs/licenses.md`.
+- **Prompt 016 (Server-Modus, Docker, Unraid)** ist fertig: **ein Kern, zwei Hüllen** – `app.rs` (`AppCore`, ohne
+  Tauri) trägt alle Abläufe; darum liegen die Tauri-Commands (Feature `desktop`) und die Crate
+  `src-tauri/server/` (`comic-commander-server`, axum: `POST /api/<command>`, Ereignisse als Antwort-Strom, Bilder
+  über `/cover` und `/page`, Download, Zugangsschutz). Das Frontend wählt den Transport in `core/backend/` (`HOST` =
+  `'desktop' | 'web'`); im Browser: Ordnerliste statt Dialog, Download statt Finder, HTML-Menüleiste, Job wieder
+  anhängen. Container (`Dockerfile`, `docker/`), Unraid-Vorlage, Workflow `docker.yml`. Betrieb: `docs/server.md`,
+  `docs/unraid.md`; Design: `prompts/done/016-unraid-docker.design.md`. Offen: Abnahme auf einem echten Unraid.
 - Als Nächstes: **009** (Einstellungen, i18n). Reihenfolge und Status: `prompts/README.md`.
 - **Fachliche Vorlage/SOLL:** `docs/legacy-analysis.md` („legacy §N“) – Analyse von comiccommander. Abweichungen
   (Desktop statt Server, Cache nicht in die Comic-Ordner, kein Shell-Aufruf, natürliche Sortierung) sind dort in §10
@@ -68,7 +77,9 @@
 | Frontend-Tests | `pnpm test` (Vitest + jsdom über `ng test`), `pnpm test:watch` |
 | Lint / Format | `pnpm lint`, `pnpm format`, `pnpm format:check` |
 | Frontend-Build | `pnpm build` |
-| Rust | `pnpm rust:fmt`, `pnpm rust:lint` (clippy `-D warnings`), `pnpm rust:test`; `pnpm rust:cross` = clippy für Windows/macOS vom Linux-Container aus (nur Typprüfung, `scripts/cross-check.sh`) |
+| Rust | `pnpm rust:fmt`, `pnpm rust:lint` (clippy `-D warnings`), `pnpm rust:test` – alle über den Workspace (App + Server); `pnpm rust:server` = clippy nur für die Server-Crate, also den Kern **ohne** Feature `desktop`; `pnpm rust:cross` = clippy für Windows/macOS vom Linux-Container aus (nur Typprüfung, `scripts/cross-check.sh`) |
+| Server (016) | `pnpm server:build` → `src-tauri/target/release/comic-commander-server`; Start ohne Docker: `docs/server.md` („Ohne Docker“) |
+| Container (016) | `docker build -t comic-commander:dev .`, dann `docker/smoke-test.sh comic-commander:dev` (Start, Scan, Cover, Zugangsschutz, Neustart, Passwort; braucht einen laufenden Docker-Dienst) |
 | Alles prüfen | `pnpm check` |
 | Debug-App ohne Bundle | `pnpm tauri build --debug --no-bundle` → `src-tauri/target/debug/comic-commander-tauri` |
 | Icons neu erzeugen | `pnpm tauri icon src-tauri/icons/source/app-icon.svg -o src-tauri/icons` (danach `android/`, `ios/` löschen) |
@@ -89,17 +100,23 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
   assets/font-awesome-4.5.0/  Font Awesome 4.5.0 (nur woff2), wie files-and-folders
   assets/shelf/               Holz-Fragmente des Regals (WebP 2x, erzeugt; Quellen in README.md, 015)
   app/app.ts, app.config.ts   Root: Kategorie-Ansicht + Dialoge (@switch DialogService.open); Fassaden-Bindung
-  app/core/backend/call.ts    einzige Stelle mit invoke() (+ isTauri-Prüfung, Fehler → FsError)
+  app/core/backend/           Transport (016): host.ts (Token HOST 'desktop' | 'web'), call.ts (call, callStream,
+                              callOnLeave – einzige Stelle mit invoke() und Channel), http.ts (einzige Stelle mit
+                              fetch(): POST api/<command>, Ereignisstrom, Fehler → FsError), sse.ts (Strom zerlegen,
+                              rein), image-url.ts (cccover/ccpage bzw. /cover, /page), backend-status.ts (Server
+                              neu gestartet → Hinweis)
   app/core/errors/            FsError, toFsError, describeFsError (Codes = Rust error.rs)
   app/core/categories/        DTOs (= Rust categories.rs/legacy_import.rs), CategoriesApi
   app/core/scan/              DTOs (= Rust model.rs/scan_hub.rs: BookEntry, ScanStats, ScanEvent), ScanApi (Channel)
   app/core/about/             AppInfo, AboutApi
   app/core/covers/            CoversApi: Cover-URL (Schema cccover, `<cat>.<book>.<dim>?v=<mtime>`)
-  app/core/books/             BooksApi: Buch mit Standard-App öffnen / im Dateimanager zeigen (nur Ids)
+  app/core/books/             BooksApi: Buch mit Standard-App öffnen / im Dateimanager zeigen (nur Ids); im Web
+                              download.ts (Link auf /download)
   app/core/reader/            ReaderApi: open/close (Token, Channel ReaderEvent), pageUrl (Schema ccpage), Lesestand,
                               Vollbild; DTOs = Rust reader/model.rs, reading_state.rs
   app/features/categories/    CategoriesStore (Root: Konfig, aktive Kategorie, Import), category-form.ts (rein: Listen
                               = Rust, Prüfung), Dialog „Manage categories“, ImportDialog, Texte
+  app/features/folders/       FolderPicker (016, nur Web): Ordnerliste des Servers (APG-Listbox), Texte
   app/features/category/      CategoryStore (je Ansicht, ereignisgetrieben, Cache in Teilen), CategoryView (schwebende
                               Toolbar: Menü, Filter, Größe, Sortierung; Status, Hinweise, Erststart), CategoryMenu
                               (Menü-Button nach APG), book-order.ts (Intl.Collator, Sortierarten, NFC-Filterschlüssel)
@@ -109,7 +126,7 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
                               book-info (Serie/Nummer, + .cases.json), grouping (Ansichten, Ebenen), grid-math,
                               view-state (v3: + look), cover-retries; Regal (015): shelf-math (Layout, rein),
                               shelf-backdrop (Holz im Scroll-Viewport), shelf.css (global, von styles.css importiert)
-  app/core/actions/           Aktionen (008): action-catalog (Ids, Kontexte, Texte), keymap.{base,mac,other}.json +
+  app/core/actions/           Aktionen (008): action-catalog (Ids, Kontexte, Texte), keymap.{base,mac,other,web}.json +
                               keymap.ts (Override), shortcut.ts (Akkord/Anzeige je OS), ActionService (Handler,
                               enabled/checked), KeyboardDispatcher (der eine keydown-Listener), platform.ts (OS-Token)
   app/core/menu/              MenuApi (set_app_menu, Ereignis menu-action, quit_app), KeymapApi (load_keymap_overrides)
@@ -127,10 +144,19 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
                               Produktivcode importieren
   test-setup.ts               Vitest-Setup (ResizeObserver für jsdom, fnf G11)
 public/                       favicon.png (= icons/32x32.png), logo.svg (About, = docs/logo-5farbig.svg)
-src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib `cc_lib`
-  src/lib.rs                  Modulübersicht, Builder (Dialog-Plugin, AppState, Schema cccover), Commands
-  src/commands.rs             dünne Command-Schicht (AppState: Kategorien, ScanHub, BookRegistry, CoverService),
-                              serve_cover, Test command_rules
+src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib `cc_lib`; Workspace-Wurzel (016):
+                              `tauri`, Dialog-Plugin, `tauri-build`, `open` sind optional hinter dem Default-Feature
+                              `desktop`
+  src/lib.rs                  Modulübersicht, Builder (Dialog-Plugin, AppCore, Schemata cccover/ccpage), Commands
+  src/app.rs                  AppCore (016): alle Abläufe ohne Tauri – Kategorien, Scan, Registry, Cover, Leser,
+                              Lesestand, Jobs, Bibliothekswurzeln (`outside_library`); von beiden Hüllen benutzt
+  src/folders.rs              list_folders + Wurzelprüfung für den Ordner-Wähler im Browser (016, rein)
+  src/commands.rs             dünne Tauri-Schicht um AppCore (Dialoge, Menü, Vollbild, Beenden bleiben hier),
+                              Test command_rules
+  server/                     Crate `comic-commander-server` (016, ohne Tauri/WebKit): main (Umgebung, Signale,
+                              --healthcheck), config (CC_*-Variablen, rein), server (Routen, Annahmeschleife,
+                              Grenzen), api (Command → AppCore, Fehler → Status), events (Ereignisstrom), images
+                              (/cover, /page, /download), guard (Host, Herkunft, Passwort, CSP), web (Frontend)
   src/categories.rs           categories.json: sanitize (streng beim Speichern, nachsichtig beim Laden), Ids, Icons,
                               Endungen, fnv64
   src/legacy_import.rs        alte config.json → Vorschau mit Hinweisen (feindliche Eingabe, ≤ 1 MiB)
@@ -166,18 +192,37 @@ src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib
   icons/source/app-icon.svg   Quelle des App-Icons (macOS-Raster: Körper 824 px, Radius 185.4, Schatten; Logo
                               logo-5farbig.svg mittig, 560 px hoch)
 docs/                         architecture.md (Entscheidungen, DTOs, Commands, Messungen, Abhängigkeiten),
-                              legacy-analysis.md (Vorlage comiccommander)
+                              legacy-analysis.md (Vorlage comiccommander), server.md (Betrieb des Servers),
+                              unraid.md (Unraid Schritt für Schritt + Abnahme), release.md
+Dockerfile, .dockerignore     Image des Servers (016): Stufen web (Node) → server (Rust) → debian:trixie-slim
+docker/                       entrypoint.sh (root → chown /config → setpriv auf PUID:PGID), docker-compose.yml
+                              (Beispiel), smoke-test.sh (Prüfung eines gebauten Images)
+distribution/manifests/unraid/  Unraid-Vorlage comic-commander.xml + Entwurf ca_profile.xml (016)
 scripts/                      shelf-slices.py (Holz-Fragmente aus der PSD), shelf-compare.py (Abgleich mit Fotos) – 015;
                               version.mjs, release-notes.mjs, notices.mjs (+ notices/, Tests *.test.mjs) – 012
-.github/workflows/            ci.yml (Checks, Rust auf 3 OS), release.yml (Pakete je OS → Release-Entwurf) – 012
+.github/workflows/            ci.yml (Checks, Rust auf 3 OS, Server ohne WebKit), release.yml (Pakete je OS →
+                              Release-Entwurf) – 012; docker.yml (Image amd64 + arm64 → GHCR bei veröffentlichtem
+                              Release oder von Hand als `edge`) – 016
 prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbeitsweise.md), done/
 ```
 
 ## 4. Architekturregeln (verbindlich)
 
 - **Frontend ruft das Backend nur über typisierte Fassaden** (`CategoriesApi`, `ScanApi`, `AboutApi` und künftige
-  `*Api` in `app/core/`); `invoke()` steht nur in `core/backend/call.ts`, `Channel`s entstehen in der Fassade.
-  Komponenten und Stores rufen nie `invoke()`. Tests ersetzen die Fassade (`FakeCategoriesApi`, `FakeScanApi`).
+  `*Api` in `app/core/`). Den **Transport** kennt nur `core/backend/` (016): `invoke()` und `Channel` stehen nur in
+  `call.ts`, `fetch()` nur in `http.ts`; Fassaden rufen `call`/`callStream`/`imageUrl` und unterscheiden Desktop und
+  Browser nur über das Token `HOST`. Komponenten und Stores rufen nie `invoke()` oder `fetch()`. Tests ersetzen die
+  Fassade (`FakeCategoriesApi`, `FakeScanApi`); wer `HOST` braucht, stellt es im Test **ausdrücklich** bereit
+  (jsdom ist kein Tauri → Standard wäre `'web'`).
+- **Ein Kern, zwei Hüllen** (016): Abläufe gehören in `app.rs` (`AppCore`) oder ein reines Modul – nie in
+  `commands.rs` oder `server/src/api.rs`. Ein neuer Command wird in **beiden** Hüllen angeboten (gleicher Name,
+  gleiche Argumente), außer er ist ausdrücklich nur Desktop (Dialoge, Dateimanager, natives Menü) oder nur Web
+  (`list_folders`, `import_legacy_text`, `attach_job`). HTTP-Code (axum, tokio) steht nur in der Server-Crate; der
+  Kern muss ohne Feature `desktop` bauen (`pnpm rust:server`).
+- **Server ist eine Netzfläche** (016): jede Route läuft durch `guard.rs` (Host-Liste, Same-Origin, optional
+  Passwort); Pfade vom Client sind nur Ids/Token oder liegen unter den Bibliothekswurzeln (`CC_LIBRARY_ROOTS`);
+  keine Zugriffe und Dateinamen ins Log; Grenzen für Body, Ströme, Verbindungen. Der Server schreibt nur nach
+  `CC_CONFIG_DIR`/`CC_CACHE_DIR`.
 - **DTO-Vertrag**: Rust `model.rs` ↔ TS `*.models.ts` von Hand synchron; jede Änderung auf beiden Seiten + Test.
   Fehler immer als `FsError { code: snake_case, message, path }`; neue Codes in `error.rs`, `fs-error.ts` und
   `describeFsError()`. Im UI nie Rusts `message` zeigen.
@@ -193,7 +238,8 @@ prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbei
   `tauri::ipc::Channel` mit `Reporter` (≤ 10/s), `Control` für Abbruch/Pause; nie auf dem Async-Runtime-Thread
   blockieren. Hintergrund-Threads, die Bilder dekodieren, setzen `cover::image::set_low_priority(true)`.
 - **Bilder** (Cover, Seiten) kommen über ein eigenes **asynchrones URI-Schema** mit Tokens (ab 003), nie als
-  Base64 über `invoke`, nie über einen HTTP-Server. Parallelität begrenzen (Semaphor, sonst 503).
+  Base64 über `invoke`; in der Desktop-App nie über einen HTTP-Server (im Server-Modus sind `/cover` und `/page`
+  dieselben Antworten über HTTP, 016). Parallelität begrenzen (Semaphor, sonst 503).
 - **Fremde Dateien sind feindlich**: Archive und Bilder aus der Sammlung werden mit Grenzen gelesen (Einträge,
   Größen, Kompressionsrate, Pixel), fail-closed, Decoder in `catch_unwind`. Kein Entpacken ins Dateisystem außer in
   den App-Cache, Namen werden geprüft (Zip-Slip). Vorlage: files-and-folders `archive/`, `duplicates/images.rs`.

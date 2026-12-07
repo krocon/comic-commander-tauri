@@ -81,6 +81,9 @@ pub enum JobEvent {
     },
 }
 
+/// Where the events of a run go (the command layer wraps a `Channel`, the server a stream).
+pub type Sink = std::sync::Arc<dyn Fn(JobEvent) + Send + Sync>;
+
 struct Item {
     category_id: String,
     book: BookEntry,
@@ -152,6 +155,10 @@ pub fn run(
             }
         };
         for book in books {
+            // from an older cache or the walk above: a link out of the library is no book of it
+            if !covers.allows(Path::new(&book.path)) {
+                continue;
+            }
             for dim in &t.dims {
                 if !control.wait_while_paused() {
                     return finish(state, control, sink);

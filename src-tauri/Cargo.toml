@@ -12,14 +12,24 @@ rust-version = "1.93"
 name = "cc_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+default = ["desktop"]
+# The desktop app (design 016 E2): Tauri, the native dialogs, "open with the default app" and the file manager.
+# The server crate (`server/`) uses this library without it – no window, no WebKit.
+desktop = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-build", "dep:open"]
+
+# The windowless server for a NAS (design 016): `cargo build -p comic-commander-server`.
+[workspace]
+members = ["server"]
+
 [build-dependencies]
-tauri-build = { version = "2.7.3", features = [] }
+tauri-build = { version = "2.7.3", features = [], optional = true }
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-tauri = { version = "2.12.4", features = [] }
-tauri-plugin-dialog = "2"
+tauri = { version = "2.12.4", features = [], optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
 # design 003: reading comic books (no external programs) and making cover thumbnails
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 tar = { version = "0.4.46", default-features = false }
@@ -29,7 +39,7 @@ unrar-ng-sys = "=0.7.7"
 sevenz-rust2 = { version = "0.24.1", default-features = false, features = ["bzip2", "ppmd"] }
 lzma-rust2 = { version = "0.23", default-features = false, features = ["std"] }
 crc32fast = "1.5"
-open = "5"
+open = { version = "5", optional = true }
 # design 006 E1: PDF pages and covers, pure Rust (no FFI, no external program)
 hayro = "0.8.0"
 # design 006 (review #1): our own bounded decoding of PDF streams before hayro sees them

@@ -198,7 +198,9 @@
         <p>{{ t.bookFailed }}</p>
         <p class="detail">{{ errorText() }}</p>
         <div class="actions">
-          <button type="button" class="btn" (click)="openExternal()">{{ t.openExternal }}</button>
+          <button type="button" class="btn" (click)="openExternal()">
+            {{ web ? t.download : t.openExternal }}
+          </button>
           <button type="button" class="btn primary" (click)="store.close()">{{ t.back }}</button>
         </div>
       </div>

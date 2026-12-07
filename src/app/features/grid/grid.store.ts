@@ -8,7 +8,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { BooksApi } from '../../core/books/books-api';
+import { startDownload } from '../../core/books/download';
 import { ThumbsDim } from '../../core/categories/categories.models';
 import { describeFsError, toFsError } from '../../core/errors/fs-error';
 import { BookEntry } from '../../core/scan/scan.models';
@@ -76,6 +78,7 @@ export class GridStore {
   private readonly categories = inject(CategoriesStore);
   private readonly scan = inject(CategoryStore);
   private readonly books = inject(BooksApi);
+  private readonly document = inject(DOCUMENT);
   private readonly reader = inject(ReaderService);
   private readonly debounceMs = inject(FILTER_DEBOUNCE_MS);
   private readonly stateStore = inject(VIEW_STATE_STORE);
@@ -451,6 +454,12 @@ export class GridStore {
 
   async reveal(book: BookEntry): Promise<void> {
     await this.run(() => this.books.reveal(this.categoryId(), book.id));
+  }
+
+  /** The browser saves the book (design 016 E7); nothing happens in the desktop app. */
+  download(book: BookEntry): void {
+    const url = this.books.downloadUrl(this.categoryId(), book.id);
+    if (url) startDownload(this.document, url);
   }
 
   async copyPath(book: BookEntry): Promise<void> {

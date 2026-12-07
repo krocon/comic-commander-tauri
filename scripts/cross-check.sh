@@ -71,7 +71,7 @@ for t in "${targets[@]}"; do
   echo "== $t"
   if ! env RUSTC_BOOTSTRAP=1 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" \
     "CC_$v=$fake/cc" "CXX_$v=$fake/cc" "AR_$v=$fake/ar" \
-    cargo clippy --manifest-path "$root/src-tauri/Cargo.toml" --target "$t" \
+    cargo clippy --manifest-path "$root/src-tauri/Cargo.toml" --workspace --target "$t" \
     -Zbuild-std=std,panic_abort --all-targets --locked -- -D warnings; then
     status=1
   fi

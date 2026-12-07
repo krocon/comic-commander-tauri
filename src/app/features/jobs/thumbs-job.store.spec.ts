@@ -98,4 +98,77 @@ describe('ThumbsJobStore', () => {
     await store.setPaused(true);
     expect(store.paused()).toBe(true);
   });
+
+  describe('joining a job that runs on the server (design 016 E11)', () => {
+    it('shows it from the first event on and controls it by its id', async () => {
+      const { store, api } = setup();
+      api.attached = 'thumbs-7';
+      const joining = store.attach();
+      // the last state arrives right behind the answer
+      api.emit({
+        kind: 'progress',
+        progress: progress({ total: 10, processed: 4, elapsedMs: 8000 }),
+      });
+      await joining;
+      expect(api.calls).toEqual(['attach']);
+      expect(store.running()).toBe(true);
+      expect(store.phase()).toBe('running');
+      expect(store.jobId()).toBe('thumbs-7');
+      expect(store.percent()).toBe(40);
+      await store.setPaused(true);
+      await store.cancel();
+      expect(api.calls).toEqual(['attach', 'pause thumbs-7', 'cancel thumbs-7']);
+      api.emit({
+        kind: 'done',
+        progress: progress({ total: 10, processed: 5 }),
+        cancelled: true,
+        errorList: [],
+      });
+      expect(store.phase()).toBe('done');
+      expect(store.cancelled()).toBe(true);
+      expect(store.jobId()).toBeNull();
+    });
+
+    it('a job still counting is shown as counting', async () => {
+      const { store, api } = setup();
+      api.attached = 'thumbs-2';
+      const joining = store.attach();
+      api.emit({ kind: 'counting', found: 3, existing: 9 });
+      await joining;
+      expect(store.phase()).toBe('counting');
+      expect(store.counting()).toEqual({ found: 3, existing: 9 });
+      expect(store.jobId()).toBe('thumbs-2');
+    });
+
+    it('nothing runs, or no server: the store stays idle', async () => {
+      const { store, api } = setup();
+      await store.attach();
+      expect(store.phase()).toBe('idle');
+      expect(store.jobId()).toBeNull();
+      api.failWith = { code: 'backend_unavailable', message: 'x' };
+      await store.attach();
+      expect(store.phase()).toBe('idle');
+      expect(store.error()).toBeNull();
+      // a job of this page is not joined a second time
+      api.failWith = null;
+      await store.start([]);
+      await store.attach();
+      expect(api.calls).toEqual(['attach', 'attach', 'start *']);
+    });
+
+    it('a job that ended before the answer leaves no id behind', async () => {
+      const { store, api } = setup();
+      api.attached = 'thumbs-4';
+      const joining = store.attach();
+      api.emit({
+        kind: 'done',
+        progress: progress({ total: 1, processed: 1 }),
+        cancelled: false,
+        errorList: [],
+      });
+      await joining;
+      expect(store.phase()).toBe('done');
+      expect(store.jobId()).toBeNull();
+    });
+  });
 });
