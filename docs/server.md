@@ -143,6 +143,20 @@ nicht durchprobiert. Eigene Kürzel: `keymap.json` in `/config` (wie in der Desk
 - Wird der Server neu gestartet (Update des Containers), kennt er die offenen Bücher der alten Seiten nicht mehr:
   offene Seiten zeigen „The server was started again“ mit einem Knopf zum Neuladen.
 
+## Was im Browser anders ist als in der Desktop-App
+
+- **Einstellungen** (`Ctrl/⌘ + ,`): Sprache, Farbschema, Raster und Leser gehören zum **Gerät** und bleiben in
+  dessen Browser; Cache-Grenzen, alte Thumbnails neben den Büchern nutzen, Threads und „Thumbnails nach dem Scan“
+  gehören zum **Server** (`settings.json` unter `/config`) und gelten für alle. Export lädt eine Datei herunter,
+  Import liest eine gewählte Datei.
+- **Duplikate** werden gesucht und nebeneinander gezeigt, aber **nie gelöscht**: der Server bietet keinen Befehl
+  dafür an (die Sammlung ist meist nur lesbar eingehängt, einen Papierkorb gibt es im Container nicht). Aufräumen
+  kann die Desktop-App auf einem Rechner, der die Sammlung eingehängt hat.
+- Der Server schreibt nie in die Bibliothek – auch nicht mit der Einstellung „neue Cover neben die Bücher“; sie
+  fehlt im Browser.
+- Statt „Mit Standard-App öffnen“ / „Im Finder zeigen“ gibt es **Download**; „Öffnen mit Comic Commander“ gibt es
+  nur für die Desktop-App.
+
 ## Ohne Docker
 
 ```bash
@@ -162,7 +176,7 @@ jedes Archiv und PDF des Rechners für das ganze Netz nur eine Kategorie entfern
 
 `POST /api/<command>` mit den Argumenten als JSON und dem Header `X-CC-Request: 1` – dieselben Namen wie die
 Tauri-Commands (`docs/architecture.md`). Commands mit Ereignissen (`open_category`, `open_book`,
-`start_generate_thumbs`, `attach_job`) antworten als `text/event-stream`: `result`, dann `message` je Ereignis,
+`start_generate_thumbs`, `start_find_duplicates`, `attach_job`) antworten als `text/event-stream`: `result`, dann `message` je Ereignis,
 am Ende `end`. Bilder: `GET /cover/<Kategorie>.<Buch>.<Größe>`, `GET /page/<Token>.<Seite>.<Breite>`,
 `GET /download/<Kategorie>.<Buch>`. `GET /api/health` → `{ status, version, instance }`. Die Schnittstelle gehört
 zur Oberfläche und kann sich mit jeder Version ändern.

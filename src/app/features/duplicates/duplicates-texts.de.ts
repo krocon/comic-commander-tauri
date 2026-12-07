@@ -16,6 +16,8 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   stageIdentical: 'Identischen Dateien (immer)',
   stageSimilar: 'Denselben Seiten in einer anderen Datei oder einem anderen Format',
   stageName: 'Demselben Namen (Band 01 / Band 1) – ein Vorschlag, den du bestätigst',
+  markSimilar:
+    'Exemplare mit denselben Seiten gleich für den Papierkorb markieren (sonst nur identische Dateien – die anderen bestätigst du je Gruppe)',
   threshold: 'Wie ähnlich die Seiten sein müssen',
   thresholds: { strict: 'Sehr ähnlich', normal: 'Normal', loose: 'Ungefähr' },
   rulesTitle: 'Welches Exemplar bleibt',
@@ -81,10 +83,18 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   state: {
     keep: 'Bleibt',
     remove: 'In den Papierkorb',
-    suggested: 'Gleicher Name – du entscheidest',
+    suggested: 'Ein Exemplar? – du entscheidest',
     same: 'Dieselbe Datei (anderer Name)',
     open: 'Unentschieden',
   },
+  stateWeb: {
+    keep: 'Würde bleiben',
+    remove: 'Überzählig',
+    suggested: 'Ein Exemplar? – sieh es dir an',
+    same: 'Dieselbe Datei (anderer Name)',
+    open: 'Unentschieden',
+  },
+  spare: (n: number, size: number) => `${num(n)} überzählig (${bytes(size)})`,
   reason: (rule: string) => `weil: ${rule}`,
   reasonManual: 'von dir gewählt',
   facts: (format: string, size: number) => `${format} · ${bytes(size)}`,

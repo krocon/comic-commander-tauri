@@ -390,8 +390,39 @@ Eingabe.
 **E11 – Einstellungen:** 009 wird im selben Zug umgesetzt; die Duplikat-Einstellungen (Stufen, Schwelle, Regeln,
 Format-Reihenfolge) liegen deshalb gleich in `settings.json` (Abschnitt `duplicates`), nicht in `localStorage`.
 
+## 9. Umsetzung 07.12.2026 – Abweichungen und Beobachtungen
+
+**Abweichungen vom Entwurf**
+
+| Punkt | Entwurf | Umgesetzt | Grund |
+|---|---|---|---|
+| Vorab markieren (E1/E6) | identische **und** ähnliche Kopien markiert, nur Namensgleiche als Vorschlag | **nur byte-identische** Kopien werden von den Regeln markiert; ähnliche sind ein Vorschlag wie die namensgleichen. Schalter im Such-Dialog „Exemplare mit denselben Seiten gleich markieren“ (`duplicates.markSimilar`, Default aus) | Ende-zu-Ende-Test: Bücher mit strukturarmen, gleich aufgebauten Seiten (Testsammlung: Farbverläufe mit etwas Text) lagen 6 von 64 Bit auseinander und wurden als „gleiche Seiten“ gruppiert – ein anderes Buch wäre ohne einen Blick in die Gruppe im Papierkorb gelandet. Der Löschjob hätte es bestätigt (er prüft dieselben Fingerabdrücke) |
+| Fehlercode `invalid_input` | eigener Code | unsinnige Löschaufträge (nichts zu löschen, eine Id doppelt, > 200 000) → `duplicate_changed`; Schwelle > 16 zählt als 16 | ein Code weniger; die UI kann solche Aufträge nicht erzeugen |
+| Bücher der Suche (E4) | über die Registry | aus dem Scan-Cache (sonst Walk), gefiltert mit dem `LinkGuard`; **gelöscht** wird nur über `BookRegistry::path` | die Registry kennt nur Kategorien, die in dieser Sitzung geöffnet wurden |
+| Löschjob (E9) | Prüfungen 1–5 | zusätzlich: Kopie und behaltenes Buch nach dem Vergleich noch einmal (Stempel + Registry), ComicInfo-Veto frisch aus den Büchern, ein behaltenes Buch ohne Fingerabdruck bürgt für nichts, Bücher ohne mtime nie | TOCTOU enger; Mutationsprobe: sieben von acht entfernten Prüfungen lassen Tests rot werden, die achte ist doppelt abgedeckt |
+| Papierkorb macOS | wie fnf (Finder über `osascript`) | nur `NSFileManager` (Crate `trash`) – kein externes Programm; dafür fehlt im Finder „Zurücklegen“ | Regel „kein Shell-Aufruf“ |
+| Cache (E3) | Schlüssel Pfad + Größe + mtime + Datei-Id | zusätzlich ctime; ein Abschnitt je Kategorie | ein `touch -m` auf die alte Zeit täuscht den Cache nicht |
+| Namensschlüssel (E6) | NFC von Hand | Crate `unicode-normalization` | Dateinamen kommen in NFC und NFD vor |
+| Ansicht (E8) | Kontext `duplicates` im Dispatcher, Aktionen `dup.*` | die Ebene ist ein zusammengesetztes Widget mit eigenen Tasten (APG-Listboxen), der Dispatcher schweigt wie bei einem Dialog; als Aktionen gibt es `app.findDuplicates` und `app.showDuplicates` | der Dispatcher überlässt Listboxen ohnehin ihre Tasten – zwei Wege für dieselben Tasten wären einer zu viel |
+| Regel-Dialog (E1) | eigener Abschnitt | im Such-Dialog, eingeklappt („Which copy stays“) | der Dialog passte sonst nicht in kleine Fenster |
+| Browser (§8) | Gruppen zeigen, nicht löschen | dazu eigene Wörter („Spare copy“, „Would stay“) und keine Markier-Knöpfe | „To the trash“ wäre dort gelogen |
+| Einstellungen (E11) | `localStorage` | `settings.json` (`duplicates.*`, Bereich `app`) | 009 kam im selben Zug |
+
+**Ende-zu-Ende** (Server-Binary + Browser, Testsammlung mit Kopie unter anderem Namen, neu gepacktem CBZ, namensgleichem Buch,
+kaputtem Archiv, Umlauten und Emoji): Suche mit Fortschritt, „3 Gruppen mit 10 Büchern, 2 Bücher konnten nicht gelesen
+werden“, Ergebnis-Ebene mit Covern, Fakten und Zuständen, Deutsch und Englisch, im Browser ohne Lösch-Weg.
+
+**Bekannte Grenzen**
+- Der Fingerabdruck vergleicht die ersten vier Seiten in 32 × 32 Graustufen: Bücher, deren Seiten sich nur in Farbe
+  oder kleinem Text unterscheiden, sehen für ihn gleich aus (s. o.). Deshalb die vorsichtige Vorgabe.
+- Das Ergebnis lebt nur im Ereignis: ein Browser-Tab, der nach dem Ende der Suche neu lädt, sucht noch einmal
+  (schnell, der Cache trägt).
+- Papierkorb unter Windows und Linux und auf Netzlaufwerken: nur typgeprüft bzw. per CI gebaut, nicht abgenommen.
+- Unter Linux schreibt `trash` kein `DeletionDate` in die `.trashinfo` (Feature `jiff` bewusst aus).
+
 ## Fortschritt
 
-- 07.12.2026: freigegeben (Nachtrag §8), Umsetzung begonnen.
+- 07.12.2026: freigegeben (Nachtrag §8); Rust (Suche, Cache, Job `dedupe`, beide Hüllen) und Frontend (Regeln, Store,
+  Dialoge, Ergebnis-Ebene) umgesetzt, zusammengeführt, `pnpm check` grün; E2E im Browser; Review s. §10.
 - 23.10.2026: Bestand geprüft (CC `jobs/`, `book/`, `cover/`, `pdf/`, Scan-Cache; fnf Design 042 samt `duplicates/`,
   `jobs/dedupe.rs`), Design geschrieben. **Wartet auf Freigabe.**

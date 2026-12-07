@@ -93,8 +93,8 @@ als Server. Die Abweichungen folgen den sieben Lücken aus legacy §10 und sind 
 
 | Funktion der Vorlage | Status | Neuauflage | Beleg |
 |---|---|---|---|
-| SHA-256 je Datei → gleiche Dateien | ✅ | Größe → Kopf/Ende → voller SHA-256, Hardlinks als eine Einheit | `duplicates` Tests (Stufe 1) |
-| TODO der Vorlage: „doppelte Files löschen (cbt/cbz -01/-1)“ | ✅ (neu) | dasselbe Buch in anderem Format (pHash der ersten Seiten) oder mit anderem Namen (`-01`/`-1`), Vergleich mit Covern, Papierkorb nach Prüfung je Datei – nur in der Desktop-App | `duplicates` Tests (Stufe 2/3), `jobs::dedupe` Tests, `dup-rules.spec.ts` |
+| SHA-256 je Datei → gleiche Dateien | ✅ | Größe → Kopf/Ende → voller SHA-256, Hardlinks als eine Einheit | `duplicates::tests::the_same_bytes_under_other_names_are_a_group`, `a_hard_link_is_the_same_file_not_a_copy` |
+| TODO der Vorlage: „doppelte Files löschen (cbt/cbz -01/-1)“ | ✅ (neu) | dasselbe Buch in anderem Format (pHash der ersten Seiten) oder mit anderem Namen (`-01`/`-1`), Vergleich mit Covern, Papierkorb nach Prüfung je Datei – nur in der Desktop-App | `duplicates::tests::the_same_pages_in_another_container_are_similar`, `a_pdf_of_the_same_pages_is_similar_to_the_archive`, `volumes_of_a_series_are_no_duplicates`, `equal_names_are_a_suggestion`; `jobs::dedupe::tests::only_named_and_checked_copies_go_to_the_trash`, `a_changed_book_to_keep_stops_its_group`; `dup-rules.spec.ts`, `duplicates.spec.ts` |
 
 ## §9 Oberfläche allgemein
 

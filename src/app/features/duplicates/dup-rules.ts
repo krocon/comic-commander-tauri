@@ -11,8 +11,11 @@ import { BookEntry, BookFormat } from '../../core/scan/scan.models';
  * is kept; more than one after the last rule → the group stays **undecided**, nothing is
  * marked. A whole group is never marked: the kept book is never a copy to delete.
  *
- * A copy is only marked on its own when its bytes or its pages match the kept book. A copy that
- * merely has the same name (design 010 E6) is a suggestion – the user confirms it.
+ * A copy is only marked on its own when its **bytes** match the kept book. A copy that merely has
+ * the same name (design 010 E6) is a suggestion – the user confirms it. So is, unless the user
+ * switched `markSimilar` on, a copy whose pages look the same: the comparison of four pages can
+ * be fooled by books that look alike (found in the E2E test with pages of one plain gradient),
+ * and the copy would go to the trash without anyone having looked at the group.
  */
 export const RULE_KINDS = [
   'noCopyName',
@@ -138,8 +141,14 @@ export interface GroupDecision {
   reason: RuleKind | 'manual' | null;
   /** Copies marked for the trash – never the kept book, never another name of a file. */
   remove: string[];
-  /** Copies the rules would also remove but that only share the name: shown, not marked. */
+  /** Copies the rules would also remove but that are not sure enough: shown, not marked. */
   suggested: string[];
+}
+
+export interface DecideOptions {
+  formatOrder?: readonly BookFormat[];
+  /** Also mark copies that have the same pages (not the same bytes). Default: no. */
+  markSimilar?: boolean;
 }
 
 /**
@@ -150,8 +159,9 @@ export function decide(
   group: DupGroup,
   books: ReadonlyMap<string, BookEntry>,
   rules: readonly DupRule[],
-  formatOrder: readonly BookFormat[] = DEFAULT_FORMAT_ORDER,
+  options: DecideOptions = {},
 ): GroupDecision {
+  const formatOrder = options.formatOrder ?? DEFAULT_FORMAT_ORDER;
   const all: Candidate[] = [];
   for (const member of group.members) {
     const book = books.get(member.bookId);
@@ -174,7 +184,7 @@ export function decide(
     }
   }
   if (candidates.length !== 1) return undecided;
-  return { ...split(all, candidates[0]), reason };
+  return { ...split(all, candidates[0], options.markSimilar === true), reason };
 }
 
 /** The user keeps `bookId`: every other book of the group is a copy to remove (design 010 E8). */
@@ -190,17 +200,23 @@ export function keepManually(
   }
   const keep = all.find((c) => c.member.bookId === bookId);
   if (!keep || all.length < 2) return { keep: null, reason: null, remove: [], suggested: [] };
-  const s = split(all, keep);
+  const s = split(all, keep, true);
   // the user saw the group and said so: also the copies that only share the name
   return { keep: s.keep, reason: 'manual', remove: [...s.remove, ...s.suggested], suggested: [] };
 }
 
-function split(all: readonly Candidate[], keep: Candidate): Omit<GroupDecision, 'reason'> {
+function split(
+  all: readonly Candidate[],
+  keep: Candidate,
+  markSimilar: boolean,
+): Omit<GroupDecision, 'reason'> {
   const remove: string[] = [];
   const suggested: string[] = [];
   for (const c of all) {
     if (c === keep) continue;
-    (relationBetween(c.member, keep.member) === 'name' ? suggested : remove).push(c.member.bookId);
+    const relation = relationBetween(c.member, keep.member);
+    const sure = relation === 'identical' || (relation === 'similar' && markSimilar);
+    (sure ? remove : suggested).push(c.member.bookId);
   }
   return { keep: keep.member.bookId, remove, suggested };
 }

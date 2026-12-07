@@ -72,6 +72,17 @@
         />
         <span>{{ t.stageName }}</span>
       </label>
+      @if (dup.canRemove) {
+        <label class="check">
+          <input
+            type="checkbox"
+            [checked]="settings.values()['duplicates.markSimilar']"
+            [disabled]="!dup.options().similar"
+            (change)="setMarkSimilar($event)"
+          />
+          <span>{{ t.markSimilar }}</span>
+        </label>
+      }
       <label class="line">
         <span>{{ t.threshold }}</span>
         <select class="input" [disabled]="!dup.options().similar" (change)="setThreshold($event)">
@@ -83,8 +94,8 @@
         </select>
       </label>
     </fieldset>
-    <fieldset>
-      <legend>{{ t.rulesTitle }}</legend>
+    <details class="rules-box">
+      <summary>{{ t.rulesTitle }}</summary>
       <p class="hint">{{ t.rulesHint }}</p>
       <ol class="rules">
         @for (r of dup.rules(); track r.kind; let i = $index; let last = $last) {
@@ -130,7 +141,7 @@
           }
         </span>
       </div>
-    </fieldset>
+    </details>
     <div class="footer">
       @if (dup.hasResult() && dup.summary().groups > 0) {
         <button type="button" class="btn" (click)="show()">

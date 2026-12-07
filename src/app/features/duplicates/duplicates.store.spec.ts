@@ -32,13 +32,16 @@ const GROUPS = () => [
   dupGroup(2, [dupMember(x1.id, { exact: 7 }), dupMember(x2.id, { exact: 7 })]),
 ];
 
-function setup(books: BookEntry[] = ALL, canRemove = true) {
+function setup(books: BookEntry[] = ALL, canRemove = true, markSimilar = true) {
   const api = new FakeDuplicatesApi();
   api.canRemove = canRemove;
   TestBed.configureTestingModule({ providers: [{ provide: DuplicatesApi, useValue: api }] });
   const store = TestBed.inject(DuplicatesStore);
   store.setBookSource(() => ({ categoryId: 'c1', books }));
-  return { api, store, settings: TestBed.inject(SettingsStore) };
+  const settings = TestBed.inject(SettingsStore);
+  // most tests look at what happens to marked copies: mark the ones with the same pages too
+  settings.set('duplicates.markSimilar', markSimilar);
+  return { api, store, settings };
 }
 
 async function searched(s = setup()) {
@@ -92,6 +95,31 @@ describe('DuplicatesStore – the search (design 010)', () => {
     expect(store.decisions().get(2)?.keep).toBeNull();
     expect(store.summary()).toEqual({ groups: 2, books: 5, toRemove: 1, bytes: 70, undecided: 1 });
     expect(store.copies().map((c) => c.state)).toEqual(['keep', 'remove', 'same', 'suggested']);
+  });
+
+  it('by default only byte-identical copies are marked – the same pages are a suggestion', async () => {
+    const s = await searched(setup(ALL, true, false));
+    expect(s.store.decisions().get(1)).toEqual({
+      keep: cbz.id,
+      reason: 'format',
+      remove: [],
+      suggested: [cbr.id, named.id],
+    });
+    expect(s.store.summary().toRemove).toBe(0);
+    expect(s.store.dedupeGroups()).toEqual([]);
+    expect(s.store.copies().map((c) => c.state)).toEqual([
+      'keep',
+      'suggested',
+      'same',
+      'suggested',
+    ]);
+    // the user looked at the group and keeps the suggested book: then the others go
+    s.store.keep(cbz.id);
+    expect(s.store.decision()?.remove).toEqual([cbr.id, named.id]);
+    // switching the setting on and applying the rules marks the similar copy, not the name match
+    s.settings.set('duplicates.markSimilar', true);
+    s.store.applyRules();
+    expect(s.store.decision()).toMatchObject({ remove: [cbr.id], suggested: [named.id] });
   });
 
   it('a refused start and a failed run are shown; an older run is dropped', async () => {

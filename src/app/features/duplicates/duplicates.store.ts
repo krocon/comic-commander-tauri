@@ -319,8 +319,11 @@ export class DuplicatesStore {
   applyRules(): void {
     const books = this.books();
     const rules = this.rules();
-    const order = this.formatOrder();
-    this.decided.set(new Map(this.groups().map((g) => [g.id, decide(g, books, rules, order)])));
+    const options = {
+      formatOrder: this.formatOrder(),
+      markSimilar: this.settings.values()['duplicates.markSimilar'],
+    };
+    this.decided.set(new Map(this.groups().map((g) => [g.id, decide(g, books, rules, options)])));
   }
 
   /** „This one stays“: every other book of the shown group is a copy to remove. */

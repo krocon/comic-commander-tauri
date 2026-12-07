@@ -21,6 +21,8 @@ const EN = {
   stageIdentical: 'Identical files (always)',
   stageSimilar: 'The same pages in another file or format',
   stageName: 'The same name (Band 01 / Band 1) – a suggestion you confirm',
+  markSimilar:
+    'Mark copies with the same pages for the trash right away (otherwise only identical files – the others you confirm per group)',
   threshold: 'How alike the pages must be',
   thresholds: { strict: 'Very alike', normal: 'Normal', loose: 'Roughly' },
   rulesTitle: 'Which copy stays',
@@ -87,10 +89,19 @@ const EN = {
   state: {
     keep: 'Stays',
     remove: 'To the trash',
-    suggested: 'Same name – your call',
+    suggested: 'A copy? – your call',
     same: 'Same file (another name)',
     open: 'Undecided',
   } satisfies Record<CopyState, string>,
+  /** In a browser nothing is removed: the same states, said as what they are. */
+  stateWeb: {
+    keep: 'Would stay',
+    remove: 'Spare copy',
+    suggested: 'A copy? – look at it',
+    same: 'Same file (another name)',
+    open: 'Undecided',
+  } satisfies Record<CopyState, string>,
+  spare: (n: number, size: number) => `${num(n)} spare (${bytes(size)})`,
   reason: (rule: string) => `because: ${rule.charAt(0).toLowerCase()}${rule.slice(1)}`,
   reasonManual: 'chosen by you',
   facts: (format: string, size: number) => `${format} · ${bytes(size)}`,

@@ -113,7 +113,7 @@ export class DuplicatesView {
   /** What a copy is, in words: state, reason, relation. */
   protected describe(c: CopyRow): string {
     const d = this.dup.decision();
-    const parts = [this.t.state[c.state]];
+    const parts = [(this.dup.canRemove ? this.t.state : this.t.stateWeb)[c.state]];
     if (c.state === 'keep' && d?.reason) {
       parts.push(
         d.reason === 'manual' ? this.t.reasonManual : this.t.reason(this.t.rule[d.reason]),

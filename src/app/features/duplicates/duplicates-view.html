@@ -5,7 +5,7 @@
     <p class="summary" role="status">
       {{ t.summary(s.groups, s.books) }}
       @if (s.toRemove) {
-        · {{ t.toRemove(s.toRemove, s.bytes) }}
+        · {{ dup.canRemove ? t.toRemove(s.toRemove, s.bytes) : t.spare(s.toRemove, s.bytes) }}
       }
       @if (s.undecided) {
         · {{ t.undecided(s.undecided) }}
@@ -92,7 +92,7 @@
               </span>
               <span class="path">{{ c.book.relPath }}</span>
               <span class="buttons">
-                @if (c.state !== 'same') {
+                @if (dup.canRemove && c.state !== 'same') {
                   @if (c.state !== 'keep') {
                     <button type="button" class="btn" (click)="keep(c, i)">{{ t.keepThis }}</button>
                   }

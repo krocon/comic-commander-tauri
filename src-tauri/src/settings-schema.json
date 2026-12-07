@@ -122,6 +122,11 @@
     "default": 8,
     "scope": "app"
   },
+  "duplicates.markSimilar": {
+    "type": "bool",
+    "default": false,
+    "scope": "app"
+  },
   "duplicates.rules": {
     "type": "json",
     "default": [

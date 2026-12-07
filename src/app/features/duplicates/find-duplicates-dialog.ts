@@ -56,6 +56,11 @@ export class FindDuplicatesDialog {
     this.settings.set(key, (event.target as HTMLInputElement).checked);
   }
 
+  protected setMarkSimilar(event: Event): void {
+    this.settings.set('duplicates.markSimilar', (event.target as HTMLInputElement).checked);
+    if (this.dup.phase() === 'done') this.dup.applyRules();
+  }
+
   protected setThreshold(event: Event): void {
     const step = THRESHOLDS.find((t) => t[0] === (event.target as HTMLSelectElement).value);
     if (step) this.settings.set('duplicates.threshold', step[1]);

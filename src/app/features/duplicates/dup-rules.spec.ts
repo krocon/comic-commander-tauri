@@ -139,8 +139,12 @@ describe('decide – which copy stays (design 010 E1)', () => {
     const pdf = book('b/x.pdf', { format: 'pdf' });
     const { g, books } = group([cbz], [pdf]);
     expect(decide(g, books, [{ kind: 'format', on: false }]).keep).toBeNull();
-    expect(decide(g, books, only('format'), ['pdf', 'cbz', 'cbr', 'cb7', 'cbt']).keep).toBe(pdf.id);
-    expect(decide(g, books, only('format'), DEFAULT_FORMAT_ORDER).keep).toBe(cbz.id);
+    expect(
+      decide(g, books, only('format'), { formatOrder: ['pdf', 'cbz', 'cbr', 'cb7', 'cbt'] }).keep,
+    ).toBe(pdf.id);
+    expect(decide(g, books, only('format'), { formatOrder: DEFAULT_FORMAT_ORDER }).keep).toBe(
+      cbz.id,
+    );
   });
 
   it('another name of the same file is no copy: never kept by a rule, never removed', () => {
@@ -174,12 +178,24 @@ describe('decide – which copy stays (design 010 E1)', () => {
       remove: [same.id],
       suggested: [named.id],
     });
-    // similar pages count like the same bytes
+    // the same pages are a suggestion too – unless the user asked to mark them (E2E 010: books
+    // whose pages look alike were grouped, and nobody had looked at the group)
     const sim = group(
       [keep, { relation: 'similar', exact: undefined, distance: 0 }],
       [named, { relation: 'similar', exact: undefined, distance: 3 }],
     );
-    expect(decide(sim.g, sim.books, DEFAULT_RULES).remove).toEqual([named.id]);
+    expect(decide(sim.g, sim.books, DEFAULT_RULES)).toMatchObject({
+      keep: keep.id,
+      remove: [],
+      suggested: [named.id],
+    });
+    expect(decide(sim.g, sim.books, DEFAULT_RULES, { markSimilar: true })).toMatchObject({
+      keep: keep.id,
+      remove: [named.id],
+      suggested: [],
+    });
+    // marking similar copies never marks one that only shares the name
+    expect(decide(g, books, DEFAULT_RULES, { markSimilar: true }).suggested).toEqual([named.id]);
     // the user saw it and says so: then it goes too
     expect(keepManually(g, books, keep.id)).toEqual({
       keep: keep.id,

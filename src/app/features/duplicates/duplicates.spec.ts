@@ -62,6 +62,8 @@ async function setup(canRemove = true) {
   await TestBed.inject(CategoriesStore).load();
   const store = TestBed.inject(DuplicatesStore);
   store.setBookSource(() => ({ categoryId: 'c1', books: [cbz, cbr, x1, x2] }));
+  // the copies with the same pages are marked in these tests (off by default, see the store spec)
+  TestBed.inject(SettingsStore).set('duplicates.markSimilar', true);
   return { api, store, dialogs: TestBed.inject(DialogService) };
 }
 
@@ -99,6 +101,11 @@ describe('FindDuplicatesDialog', () => {
     expect(checks[0].disabled && checks[0].checked).toBe(true);
     checks[2].click();
     expect(TestBed.inject(SettingsStore).get('duplicates.name')).toBe(false);
+    // marking copies with the same pages is a deliberate choice
+    const mark = checks[3];
+    expect(mark.checked).toBe(true);
+    mark.click();
+    expect(TestBed.inject(SettingsStore).get('duplicates.markSimilar')).toBe(false);
     button('Search')!.click();
     await update();
     expect(api.finds[0].options).toEqual({ similar: true, name: false, threshold: 8 });
@@ -122,6 +129,7 @@ describe('FindDuplicatesDialog', () => {
     api.emitFind(dupDone(GROUPS(), { books: 4, notComparable: 2 }));
     await update();
     expect(el.querySelector('.result')?.textContent).toContain('2 groups with 4 books found.');
+    expect(store.summary().toRemove).toBe(0);
     expect(el.querySelector('.result')?.textContent).toContain('2 books could not be compared');
     button('Show 2 groups')!.click();
     expect(dialogs.open()).toBeNull();
@@ -272,6 +280,16 @@ describe('DuplicatesView', () => {
     const { el, update } = mount(DuplicatesView);
     await update();
     expect(el.querySelector('.help')?.textContent).toContain('the server never deletes a book');
+    // the same states, said as what they are there – and nothing to mark
+    expect([...el.querySelectorAll('.copy .state')].map((s) => s.textContent)).toEqual([
+      'Would stay – because: the preferred format',
+      'Spare copy',
+    ]);
+    expect(el.querySelector('.summary')?.textContent).toContain('1 spare (2 MB)');
+    expect([...el.querySelectorAll('.copy button')].map((b) => b.textContent?.trim())).toEqual([
+      'Read',
+      'Read',
+    ]);
     expect([...el.querySelectorAll('button')].some((b) => /trash/i.test(b.textContent ?? ''))).toBe(
       false,
     );

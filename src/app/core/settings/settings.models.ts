@@ -39,6 +39,11 @@ export interface SettingsValues {
   'duplicates.name': boolean;
   /** … how different two pages may be (0–16 of 64 bits) … */
   'duplicates.threshold': number;
+  /**
+   * Copies with the same pages are marked for the trash by the rules. Off (the default): only
+   * byte-identical copies are – the others are a suggestion the user confirms per group.
+   */
+  'duplicates.markSimilar': boolean;
   /** … and which copy stays: read with `sanitizeRules` / `sanitizeFormatOrder` (`dup-rules.ts`). */
   'duplicates.rules': readonly unknown[];
   'duplicates.formatOrder': readonly unknown[];
