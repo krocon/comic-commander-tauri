@@ -1,5 +1,7 @@
 # Comic Commander
 
+![Comic Commander – your comics as a wall of covers](docs/images/comic-commander.png)
+
 Ein Comic-Browser für **macOS, Windows und Linux**: zeigt eine Comic-Sammlung (CBZ, CBR, CB7, CBT, PDF) als Raster aus
 **Cover-Thumbnails** und öffnet die Bücher in einem eingebauten Leser.
 
