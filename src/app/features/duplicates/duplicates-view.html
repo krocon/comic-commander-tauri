@@ -1,0 +1,113 @@
+<div class="view" role="dialog" aria-modal="true" aria-labelledby="cc-dup-title">
+  <header class="bar">
+    <h2 id="cc-dup-title">{{ title() }}</h2>
+    @let s = dup.summary();
+    <p class="summary" role="status">
+      {{ t.summary(s.groups, s.books) }}
+      @if (s.toRemove) {
+        · {{ t.toRemove(s.toRemove, s.bytes) }}
+      }
+      @if (s.undecided) {
+        · {{ t.undecided(s.undecided) }}
+      }
+    </p>
+    <span class="grow"></span>
+    <button type="button" class="btn" (click)="openRules()">{{ t.rules }}</button>
+    <button type="button" class="btn" (click)="dup.applyRules()">{{ t.applyRules }}</button>
+    @if (dup.canRemove) {
+      <button type="button" class="btn primary" [disabled]="!s.toRemove" (click)="askDelete()">
+        {{ t.delete(s.toRemove) }}
+      </button>
+    }
+    <button type="button" class="btn" (click)="close()">{{ t.close }}</button>
+  </header>
+  <p class="help">{{ dup.canRemove ? t.help : t.webNote }}</p>
+  @if (rows().length === 0) {
+    <p class="empty" role="status">{{ t.empty }}</p>
+  } @else {
+    <div class="body">
+      <ul
+        class="groups"
+        role="listbox"
+        tabindex="0"
+        [attr.aria-label]="t.groupsLabel"
+        [attr.aria-activedescendant]="'cc-dup-g-' + rows()[dup.groupIndex()].id"
+      >
+        @for (g of rows(); track g.id; let i = $index) {
+          <!-- the listbox has the focus and the keys (aria-activedescendant); the options take clicks -->
+          <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+          <li
+            role="option"
+            class="group"
+            [id]="'cc-dup-g-' + g.id"
+            [class.is-current]="i === dup.groupIndex()"
+            [attr.aria-selected]="i === dup.groupIndex()"
+            [attr.aria-label]="g.label"
+            (click)="selectGroup(i)"
+          >
+            <span class="name">{{ g.name }}</span>
+            <span class="meta">
+              {{ t.kind[g.kind] }} · {{ g.copies }}
+              @if (g.state === 'undecided') {
+                · {{ t.groupUndecided }}
+              }
+            </span>
+          </li>
+        }
+      </ul>
+      <section class="group-view" [attr.aria-label]="copiesLabel()">
+        <h3>{{ copiesLabel() }}</h3>
+        <ul
+          class="copies"
+          role="listbox"
+          tabindex="0"
+          aria-orientation="horizontal"
+          [attr.aria-label]="copiesLabel()"
+          [attr.aria-activedescendant]="
+            dup.copies().length ? 'cc-dup-c-' + dup.copies()[dup.copyIndex()].book.id : null
+          "
+        >
+          @for (c of dup.copies(); track c.book.id; let i = $index) {
+            <!-- the listbox has the focus and the keys (aria-activedescendant); the options take clicks -->
+            <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+            <li
+              role="option"
+              [id]="'cc-dup-c-' + c.book.id"
+              [class]="'copy is-' + c.state"
+              [class.is-current]="i === dup.copyIndex()"
+              [attr.aria-selected]="i === dup.copyIndex()"
+              (click)="selectCopy(i)"
+              (dblclick)="keep(c, i)"
+            >
+              <span class="cover">
+                <span class="format">{{ c.book.format.toUpperCase() }}</span>
+                <img [src]="coverUrl(c.book)" alt="" decoding="async" draggable="false" />
+              </span>
+              <span class="state">{{ describe(c) }}</span>
+              <span class="file">{{ c.book.name }}</span>
+              <span class="facts">
+                @for (f of facts(c); track $index) {
+                  <span>{{ f }}</span>
+                }
+              </span>
+              <span class="path">{{ c.book.relPath }}</span>
+              <span class="buttons">
+                @if (c.state !== 'same') {
+                  @if (c.state !== 'keep') {
+                    <button type="button" class="btn" (click)="keep(c, i)">{{ t.keepThis }}</button>
+                  }
+                  @if (dup.decision()?.keep && c.state !== 'keep') {
+                    <button type="button" class="btn" (click)="toggle(c, i)">
+                      {{ c.state === 'remove' ? t.unmark : t.mark }}
+                    </button>
+                  }
+                }
+                <button type="button" class="btn" (click)="read(i)">{{ t.read }}</button>
+              </span>
+            </li>
+          }
+        </ul>
+      </section>
+    </div>
+  }
+</div>

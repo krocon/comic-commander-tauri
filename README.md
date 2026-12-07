@@ -10,9 +10,11 @@ Neuauflage des Comic-Servers *comiccommander* (Angular + NestJS) als Desktop-App
 [files-and-folders-tauri](https://github.com/krocon/files-and-folders-tauri). Das Cover-Raster ist eine
 [GuiExpert Table](https://github.com/guiexperttable/mono) im Cover-Grid-Modus.
 
-> **Stand:** Prompt 016 – Cover-Grid und Regal, Serien, Leser (auch PDF) mit Zoom und Drehen, Thumbnails im Stapel,
+> **Stand:** alle geplanten Prompts sind umgesetzt – Cover-Grid und Regal, Serien, Leser (auch PDF) mit Zoom und
+> Drehen, Thumbnails im Stapel, Duplikate finden und aufräumen, Einstellungen, Deutsch/Englisch, Farbschemata,
 > Menüleiste, Befehlspalette und Tastaturkürzel; dazu ein **Server-Modus für NAS und Unraid** (Docker, Oberfläche im
-> Browser). Fahrplan in [`prompts/README.md`](prompts/README.md).
+> Browser). Übersicht in [`prompts/README.md`](prompts/README.md), Abgleich mit dem alten Comic Commander in
+> [`docs/feature-parity.md`](docs/feature-parity.md).
 
 ## Was funktioniert
 
@@ -69,6 +71,15 @@ Neuauflage des Comic-Servers *comiccommander* (Angular + NestJS) als Desktop-App
 - **Server-Modus** (Docker, Unraid): dieselbe Oberfläche im Browser, die Sammlung liegt auf dem NAS – s. unten
   „Auf dem NAS“.
 - Natürliche Reihenfolge (`Band 2` vor `Band 10`), Umlaute in beiden Unicode-Formen gleich behandelt.
+- **Duplikate** (Ablage → „Find duplicates…“): findet in einer Kategorie identische Dateien, dasselbe Buch in
+  anderem Format oder neu gepackt (Vergleich der ersten Seiten, auch PDF ↔ CBZ) und gleiche Namen
+  (`Band 01.cbr` / `Band 1.cbz`). Die Gruppen stehen nebeneinander mit Cover, Format, Größe, Seiten und Pfad; Regeln
+  schlagen vor, welches Exemplar bleibt (ohne „Kopie“ im Namen, CBZ, größere Seiten, mehr Seiten, kürzerer Pfad –
+  an-/abschaltbar und sortierbar). Überzählige Exemplare gehen nach einer Rückfrage in den **Papierkorb**; jede Datei
+  wird unmittelbar davor noch einmal geprüft, das behaltene Exemplar wird nie angefasst. Im Browser (Server-Modus)
+  werden die Gruppen nur gezeigt – der Server löscht nie ein Buch.
+- **„Öffnen mit Comic Commander“**: die Pakete melden die App für `.cbz`, `.cbr`, `.cb7`, `.cbt` an; ein so
+  geöffnetes Buch erscheint direkt im Leser.
 - **Einstellungen** (`Ctrl/⌘ + ,`): Sprache, Farbschema, Dateiname unter den Covern, Darstellung und Cover-Größe neuer
   Kategorien, Leser (Modus, Zoom, Leserichtung, Vorausladen), Thumbnails (automatisch nach dem Scan, Threads, alte
   Thumbnails neben den Büchern nutzen bzw. – nur auf Wunsch – neue dort ablegen), Cache-Grenzen samt „Cache leeren“,
@@ -92,6 +103,8 @@ Neuauflage des Comic-Servers *comiccommander* (Angular + NestJS) als Desktop-App
 | `Ctrl/⌘ + R` | Kategorie neu scannen |
 | `Ctrl/⌘ + O` · `Ctrl/⌘ + Shift + R` · `Ctrl/⌘ + Shift + C` | Buch mit Standard-App öffnen · im Dateimanager zeigen · Pfad kopieren |
 | `Ctrl/⌘ + Shift + P` | Befehlspalette |
+| `Ctrl/⌘ + ,` | Einstellungen |
+| Duplikate: `↑`/`↓`, `←`/`→`, `Enter`, `Leertaste`, `Entf`, `Esc` | Gruppe, Exemplar, behalten, markieren, Papierkorb …, schließen |
 | `F10` (Windows/Linux) | Menüleiste (`←`/`→`, `↓`, `Enter`, `Esc`) |
 | `Ctrl + Q` / `⌘ + Q` | Beenden |
 | `Ctrl/⌘ + 1 … 9` | Kategorie 1 … 9 wählen |
@@ -177,4 +190,5 @@ Weitere Befehle, Architekturregeln und Projektaufbau: [`CLAUDE.md`](CLAUDE.md),
 MIT © 2026 Marc Kronberg – siehe [`LICENSE`](LICENSE).
 Das Regal ist inspiriert vom Tutorial „Create an iBook Inspired Bookshelf Mock-up“ von
 [Naldz Graphics](https://naldzgraphics.net/how-to-create-an-ibook/) – danke! Lizenzen der mitgelieferten Teile (u. a. UnRAR, Font
-Awesome): [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt), nach Änderungen an Abhängigkeiten `pnpm notices`.
+Awesome): [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt), nach Änderungen an Abhängigkeiten `pnpm notices`;
+lesbare Übersicht samt unRAR-Lizenz in [`docs/licenses.md`](docs/licenses.md).

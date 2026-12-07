@@ -9,6 +9,8 @@ export const ACTION_LABELS_DE: Record<string, string> = {
   'app.manageCategories': 'Kategorien verwalten …',
   'app.importConfig': 'Alte Konfiguration importieren …',
   'app.generateThumbs': 'Thumbnails erzeugen …',
+  'app.findDuplicates': 'Duplikate finden …',
+  'app.showDuplicates': 'Duplikate zeigen',
   'app.settings': 'Einstellungen …',
   'app.about': 'Über Comic Commander',
   'app.quit': 'Beenden',

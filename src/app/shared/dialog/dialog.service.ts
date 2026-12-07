@@ -1,7 +1,8 @@
 import { Injectable, signal } from '@angular/core';
 
 /** The modal dialogs of the app (one at a time). */
-export type DialogKind = 'categories' | 'import' | 'thumbs' | 'palette' | 'about' | 'settings';
+export type DialogKind =
+  'categories' | 'import' | 'thumbs' | 'palette' | 'about' | 'settings' | 'duplicates' | 'dedupe';
 
 /**
  * Which modal dialog is open. Remembers the focused element on `show` and gives the focus back

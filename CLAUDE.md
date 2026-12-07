@@ -49,9 +49,10 @@
   `Mod+Shift+B`), Bücher auf Holzböden wie die iBooks-Fotos (`shelf-math.ts`, `shelf.css`, `ShelfBackdrop` im
   Scroll-Viewport der Table), Holz-Fragmente aus `Bookshelf.psd` (`scripts/shelf-slices.py`), optischer Abgleich
   `scripts/shelf-compare.py`. Design: `prompts/done/015-regalansicht.design.md`.
-- **Prompt 012 (Release) zum Teil**: eine Version (`scripts/version.mjs`), Release-Notes, `THIRD-PARTY-NOTICES.txt`
+- **Prompt 012 (Release)** ist fertig: eine Version (`scripts/version.mjs`), Release-Notes, `THIRD-PARTY-NOTICES.txt`
   (`scripts/notices.mjs`, im Paket), Pakete je OS, Workflows `.github/workflows/ci.yml` + `release.yml` (Entwurf per
-  Tag `v*`, Signierung vorbereitet), `docs/release.md`. Offen: Dateizuordnung (E1), Updater (E2), `docs/licenses.md`.
+  Tag `v*`, Signierung vorbereitet), `docs/release.md`; Dateizuordnung für CBZ/CBR/CB7/CBT („Öffnen mit“ → Leser,
+  E1), `docs/licenses.md`. Auto-Update bewusst später (E2, erst nach Signierung).
 - **Prompt 016 (Server-Modus, Docker, Unraid)** ist fertig: **ein Kern, zwei Hüllen** – `app.rs` (`AppCore`, ohne
   Tauri) trägt alle Abläufe; darum liegen die Tauri-Commands (Feature `desktop`) und die Crate
   `src-tauri/server/` (`comic-commander-server`, axum: `POST /api/<command>`, Ereignisse als Antwort-Strom, Bilder
@@ -59,7 +60,18 @@
   `'desktop' | 'web'`); im Browser: Ordnerliste statt Dialog, Download statt Finder, HTML-Menüleiste, Job wieder
   anhängen. Container (`Dockerfile`, `docker/`), Unraid-Vorlage, Workflow `docker.yml`. Betrieb: `docs/server.md`,
   `docs/unraid.md`; Design: `prompts/done/016-unraid-docker.design.md`. Offen: Abnahme auf einem echten Unraid.
-- Als Nächstes: **009** (Einstellungen, i18n). Reihenfolge und Status: `prompts/README.md`.
+- **Prompt 009 (Einstellungen, Schemata, i18n)** ist fertig: `settings.json` mit einem Schema für Rust und TS
+  (`settings.rs`, `core/settings/`), im Browser bleiben Geräte-Einstellungen im Browser; Dialog mit vertikalen Tabs
+  und Suche; Farbschemata `dark`/`light`/`system`/`paper`/`ink` mit Kontrast-Spec; alle Texte in Katalogen
+  Englisch + Deutsch (`core/i18n/`), umschaltbar zur Laufzeit; Cache leeren, Sidecars lesen/schreiben (schreiben
+  nur auf Wunsch, nie der Server). Design: `prompts/done/009-einstellungen-themes-i18n.design.md`.
+- **Prompt 010 (Duplikate)** ist fertig: Suche als Job in drei Stufen (identisch per SHA-256, ähnlich per pHash der
+  ersten Seiten – auch PDF ↔ CBZ –, gleicher Name), Fingerabdruck-Cache im App-Cache, Ergebnis-Ebene mit Gruppen
+  und Exemplaren, Regeln „welches bleibt“, Löschjob `dedupe` (Papierkorb, Prüfung je Datei, nur Desktop). Design:
+  `prompts/done/010-duplikate.design.md`.
+- **Prompt 013 (Parität)** ist fertig: `docs/feature-parity.md` (keine Lücke gegenüber der Vorlage; Messung mit
+  Marcs echter Sammlung offen).
+- Damit sind **alle Prompts umgesetzt**; Folge-Ideen stehen in `prompts/README.md`.
 - **Fachliche Vorlage/SOLL:** `docs/legacy-analysis.md` („legacy §N“) – Analyse von comiccommander. Abweichungen
   (Desktop statt Server, Cache nicht in die Comic-Ordner, kein Shell-Aufruf, natürliche Sortierung) sind dort in §10
   begründet.
@@ -96,7 +108,8 @@ Container-Sitzung ohne Display: Debug-Build und die Binary unter `Xvfb` starten 
 ```
 src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
   main.ts, index.html
-  styles.css                  Design-Tokens light/dark (einzige Stelle für Farben/Größen), .btn/.input, FA-Import
+  styles.css                  Design-Tokens je Farbschema (einzige Stelle für Farben/Größen), .btn/.input, FA-Import
+  styles/ge-table-theme.css   einzige Stelle für `--ge-table-*` (009)
   assets/font-awesome-4.5.0/  Font Awesome 4.5.0 (nur woff2), wie files-and-folders
   assets/shelf/               Holz-Fragmente des Regals (WebP 2x, erzeugt; Quellen in README.md, 015)
   app/app.ts, app.config.ts   Root: Kategorie-Ansicht + Dialoge (@switch DialogService.open); Fassaden-Bindung
@@ -105,7 +118,15 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
                               fetch(): POST api/<command>, Ereignisstrom, Fehler → FsError), sse.ts (Strom zerlegen,
                               rein), image-url.ts (cccover/ccpage bzw. /cover, /page), backend-status.ts (Server
                               neu gestartet → Hinweis)
-  app/core/errors/            FsError, toFsError, describeFsError (Codes = Rust error.rs)
+  app/core/errors/            FsError, toFsError, describeFsError (Codes = Rust error.rs; Texte im Katalog
+                              fs-error-texts.ts + .de.ts)
+  app/core/i18n/              i18n.ts (Sprach-Signal, translatable(), Locale), format.ts (num, dateTime, bytes),
+                              catalogs.spec.ts (Vollständigkeit aller Kataloge, kein Text außerhalb) – 009
+  app/core/settings/          settings-schema.json (= Kopie in src-tauri/src/), Modelle, SettingsApi, SettingsStore
+                              (Root: Defaults + Datei, entprellt, Gerät/Server im Browser), device-store – 009
+  app/core/theme/             ThemeService (html[data-theme], Titelleiste), color.ts, theme.spec.ts (Schemata
+                              vollständig, Kontraste WCAG AA aus styles.css) – 009
+  app/core/duplicates/        DTOs (= Rust duplicates/model.rs, jobs/dedupe.rs), DuplicatesApi – 010
   app/core/categories/        DTOs (= Rust categories.rs/legacy_import.rs), CategoriesApi
   app/core/scan/              DTOs (= Rust model.rs/scan_hub.rs: BookEntry, ScanStats, ScanEvent), ScanApi (Channel)
   app/core/about/             AppInfo, AboutApi
@@ -117,6 +138,11 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
   app/features/categories/    CategoriesStore (Root: Konfig, aktive Kategorie, Import), category-form.ts (rein: Listen
                               = Rust, Prüfung), Dialog „Manage categories“, ImportDialog, Texte
   app/features/folders/       FolderPicker (016, nur Web): Ordnerliste des Servers (APG-Listbox), Texte
+  app/features/settings/      SettingsDialog (vertikale Tabs nach APG, Suche, Cache, Export/Import), settings-rows
+                              (rein: Bereiche, Suche), Texte – 009
+  app/features/duplicates/    Duplikate (010): dup-rules (rein: welches Exemplar bleibt), DuplicatesStore (Root:
+                              Job, Ergebnis, Entscheidungen, Löschen), FindDuplicatesDialog, DuplicatesView (Ebene
+                              über der Kategorie-Ansicht, eigene Tasten), DedupeDialog, Texte
   app/features/category/      CategoryStore (je Ansicht, ereignisgetrieben, Cache in Teilen), CategoryView (schwebende
                               Toolbar: Menü, Filter, Größe, Sortierung; Status, Hinweise, Erststart), CategoryMenu
                               (Menü-Button nach APG), book-order.ts (Intl.Collator, Sortierarten, NFC-Filterschlüssel)
@@ -134,15 +160,18 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
                               CommandPalette (APG-Combobox), AboutDialog, AppActions (globale Aktionen), Texte
   app/core/jobs/              JobsApi (Channel JobEvent), DTOs = Rust jobs/thumbs.rs
   app/features/jobs/          ThumbsJobStore (Root), GenerateThumbsDialog, job-time (rein), Texte
-  app/features/reader/        Leser (005): ReaderService (Root: Sitzung = Buchliste + Index, Lesestände, closedOn),
+  app/features/reader/        Leser (005): opened-files (012 E1: Bücher vom System direkt in den Leser),
+                              ReaderService (Root: Sitzung = Buchliste + Index, Lesestände, closedOn),
                               ReaderStore (je Leser: Buch, Seite, Größen, Einstellungen, Position speichern), Reader
                               (Ebene über der Kategorie-Ansicht, Aktionen im Kontext `reader`), ZoomMenu (APG, 014),
                               rein: reader-logic (Zoom, Drehung, Boxen, Schritte), reader-settings
   app/shared/dialog/          Modal (Fokusfalle, Esc), DialogService (ein Dialog, Fokus zurück) – aus files-and-folders
   testing/keyboard.ts         wireKeyboard(): Dispatcher wie in app.ts für Komponenten-Tests
-  testing/                    Fakes (FakeCategoriesApi, FakeScanApi, FakeCoversApi, FakeBooksApi, FakeReaderApi, FakeJobsApi), Fixtures – nie im
-                              Produktivcode importieren
-  test-setup.ts               Vitest-Setup (ResizeObserver für jsdom, fnf G11)
+  testing/                    Fakes (FakeCategoriesApi, FakeScanApi, FakeCoversApi, FakeBooksApi, FakeReaderApi,
+                              FakeJobsApi, FakeSettingsApi, FakeDuplicatesApi), Fixtures – nie im Produktivcode
+                              importieren
+  test-setup.ts               Vitest-Setup (ResizeObserver für jsdom, fnf G11; leert localStorage und setzt die
+                              Sprache vor/nach jedem Test zurück – 009)
 public/                       favicon.png (= icons/32x32.png), logo.svg (About, = docs/logo-5farbig.svg)
 src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib `cc_lib`; Workspace-Wurzel (016):
                               `tauri`, Dialog-Plugin, `tauri-build`, `open` sind optional hinter dem Default-Feature
@@ -169,17 +198,24 @@ src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib
   src/app_menu.rs             MenuSpec prüfen (feindlich: Größe, Tiefe, Ids, Texte), Kürzel → Accelerator, natives Menü
                               (macOS, Main-Thread), Ereignis menu-action (008)
   src/keymap_file.rs          <app config>/keymap.json laden (≤ 64 KiB, Syntax geprüft, 008)
-  src/jobs/                   Jobs (007): mod.rs (JobHub, Control, Reporter), thumbs.rs (fehlende Cover im Stapel)
+  src/jobs/                   Jobs (007): mod.rs (JobHub, Control, Reporter), thumbs.rs (fehlende Cover im Stapel),
+                              duplicates.rs (Suche, 010), dedupe.rs (Kopien in den Papierkorb, Prüfung je Datei)
   src/reader/                 Leser (005): mod.rs (ReaderService: Sitzungen/Token, Durchlauf Maße/Entpacken, serve,
                               Gate, LRU), page_cache (App-Cache pages/, trim), image (sniff, Maße, skalieren), url, model
   src/reading_state.rs        reading-state.json (≤ 5 000 Bücher)
+  src/settings.rs             settings.json (009): Schema (settings-schema.json), sanitize, .bad, neuere Version nie
+                              überschreiben, Export/Import, `Effective` (was Rust selbst liest)
+  src/duplicates/             Duplikate (010): hash (SHA-256 Teil/voll), phash + fingerprint (Seitenzahl + pHash
+                              der ersten Seiten, Archiv und PDF), name_key (+ testdata/dup-name.cases.json), cache
+                              (duplicates.json im App-Cache), mod.rs (Stufen zusammenführen)
   src/comic_info.rs           ComicInfo.xml finden/lesen/parsen (011, quick-xml, fail-closed); Phase `meta` in scan_hub
   src/pdf/                    PDF (006): mod.rs (PdfBook, page_image, thumbnail), guard (Vorprüfung gegen Bomben),
                               fast (Schnellweg JPEG), render
                               (2 Threads, 64 MiB Stack, Zeitlimit), tests (PDF-Generator von Hand)
   src/book_registry.rs        Buch-Ids der Scans → Pfade (nur Gelistetes wird ausgeliefert/geöffnet)
   src/opener.rs               Buch auflösen (Registry) + mit Standard-App öffnen (fnf, `open` crate)
-  src/platform/desktop.rs     reveal je OS (Finder/Explorer/D-Bus, Argument-Arrays, fnf)
+  src/platform/desktop.rs     reveal je OS (Finder/Explorer/D-Bus, Argument-Arrays, fnf); platform/ auch: Datei-
+                              Identität (Gerät + Inode) und Papierkorb (nur Feature `desktop`) – 010
   src/scan_hub.rs             ein Scan je Ziel (Thread, max. 4), Ereignisse an Abonnenten, Messung (ignored-Test)
   src/config_file.rs, fs_atomic.rs  Lader mit .bad / atomar schreiben (aus files-and-folders)
   src/paths.rs                Eingabepfade prüfen (~, absolut, NUL, Länge), rel_display
@@ -192,8 +228,9 @@ src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib
   icons/source/app-icon.svg   Quelle des App-Icons (macOS-Raster: Körper 824 px, Radius 185.4, Schatten; Logo
                               logo-5farbig.svg mittig, 560 px hoch)
 docs/                         architecture.md (Entscheidungen, DTOs, Commands, Messungen, Abhängigkeiten),
-                              legacy-analysis.md (Vorlage comiccommander), server.md (Betrieb des Servers),
-                              unraid.md (Unraid Schritt für Schritt + Abnahme), release.md
+                              legacy-analysis.md (Vorlage comiccommander), feature-parity.md (Abgleich mit der
+                              Vorlage, 013), licenses.md (012), server.md (Betrieb des Servers), unraid.md (Unraid
+                              Schritt für Schritt + Abnahme), release.md
 Dockerfile, .dockerignore     Image des Servers (016): Stufen web (Node) → server (Rust) → debian:trixie-slim
 docker/                       entrypoint.sh (root → chown /config → setpriv auf PUID:PGID), docker-compose.yml
                               (Beispiel), smoke-test.sh (Prüfung eines gebauten Images)
@@ -244,7 +281,8 @@ prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbei
   Größen, Kompressionsrate, Pixel), fail-closed, Decoder in `catch_unwind`. Kein Entpacken ins Dateisystem außer in
   den App-Cache, Namen werden geprüft (Zip-Slip). Vorlage: files-and-folders `archive/`, `duplicates/images.rs`.
 - **Nichts in die Comic-Ordner schreiben**, außer der Nutzer schaltet es ausdrücklich ein (legacy §10.2): Caches und
-  Thumbnails liegen im App-Cache (`app_cache_dir`), Einstellungen im App-Config-Ordner (`app_config_dir`).
+  Thumbnails liegen im App-Cache (`app_cache_dir`), Einstellungen im App-Config-Ordner (`app_config_dir`). Die
+  einzige Ausnahme ist `covers.writeSidecars` (009 E6: `sidecar::write_new`, ersetzt nie, nie im Server).
 - **Sicherheit**: keine Tauri-Plugins mit breitem Dateisystem- oder Shell-Zugriff; kein Shell-Aufruf, keine externen
   Programme (`unar`/`7z` der Vorlage werden durch Rust-Crates ersetzt). Einzige Ausnahme: der Dateimanager des OS für
   „Im Finder zeigen“ (`platform/desktop.rs`, Argument-Array, Pfad aus der Registry – 004 E5). CSP strikt (`style-src 'unsafe-inline'`
@@ -263,7 +301,17 @@ prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbei
   Native Menü-Kürzel nur mit Modifier oder F-Taste.
 - **Modale Dialoge** über `DialogService` (ein Dialog zur Zeit) + `Modal`; Tastaturkürzel der Ansicht ruhen, solange
   ein Dialog offen ist (der Dispatcher tut dann nichts).
-- **Texte** nur aus Katalogen (`*-texts.ts`, Englisch = Quelle; Deutsch + Umschalten zur Laufzeit in Prompt 009).
+- **Texte** nur aus Katalogen (009): `*-texts.ts` (Englisch = Quelle) + `*-texts.de.ts` mit
+  `translatable(name, EN, { de })`; Zahlen, Datum, Größen über `core/i18n/format.ts` – nie `toLocaleString('en')`.
+  Jeder neue Katalog wird in `catalogs.spec.ts` importiert; die Spec prüft auch, dass kein Template eigenen Text
+  trägt. Aktionen: englisches Label im `action-catalog.ts`, deutsches in `action-catalog.de.ts`.
+- **Einstellungen** (009): jede neue Einstellung zuerst ins Schema (`src/app/core/settings/settings-schema.json`,
+  danach nach `src-tauri/src/settings-schema.json` kopieren), mit `scope` (`device` = gehört im Browser zum Gerät,
+  `app` = zum Backend), Typ in `settings.models.ts`, Zeile + Texte im Dialog. Gelesen wird über `SettingsStore`.
+- **Farben**: neue Tokens in **jeden** Schema-Block von `styles.css` (`theme.spec.ts` prüft es); Text und Marken auf
+  dem Raster nutzen `--color-grid-text` / `--color-grid-focus` (der Grund des Rasters ist in jedem Schema dunkel).
+- **Löschen** (010): nur der Job `dedupe`, nur in der Desktop-App, nur in den Papierkorb, Bücher nur per Id; jede
+  Kopie wird unmittelbar vorher gegen das behaltene Exemplar geprüft. Der Server löscht nie ein Buch.
 - **Barrierefreiheit**: sichtbarer Fokus, alles per Tastatur, Dialoge mit `role="dialog"`/`aria-modal` und
   Fokusfalle, Live-Region für Statusmeldungen, Kontraste in light und dark.
 
@@ -329,8 +377,8 @@ prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbei
 - **comiccommander** (Marc): fachliche Vorlage für Verhalten, Konfiguration und UI (`docs/legacy-analysis.md`); der
   Code (NestJS/Material) passt nicht und wird nicht übernommen.
 - GuiExpert Table: MIT.
-- Externe Formate: RAR über die UnRAR-Quellen (unRAR-Lizenz: Entpacken erlaubt, kein RAR-Erzeugen) – in Prompt 012
-  in `docs/licenses.md` dokumentieren.
+- Externe Formate: RAR über die UnRAR-Quellen (unRAR-Lizenz: Entpacken erlaubt, kein RAR-Erzeugen) – Pflichten und
+  Folgen stehen in `docs/licenses.md`.
 
 ## 9. Arbeitsumgebung für Claude (Remote-Sitzung) – zuerst lesen, spart Zeit
 

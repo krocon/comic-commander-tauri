@@ -1,0 +1,451 @@
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { DuplicatesApi } from '../../core/duplicates/duplicates-api';
+import {
+  DedupeEvent,
+  DedupeGroup,
+  DedupeSkipped,
+  DupError,
+  DupEvent,
+  DupGroup,
+  DupMember,
+  DupOptions,
+  DupPhase,
+  DupStats,
+  relationBetween,
+} from '../../core/duplicates/duplicates.models';
+import { FsError, toFsError } from '../../core/errors/fs-error';
+import { BookEntry, BookFormat } from '../../core/scan/scan.models';
+import { SettingsStore } from '../../core/settings/settings.store';
+import {
+  decide,
+  DupRule,
+  DupSummary,
+  GroupDecision,
+  keepManually,
+  sanitizeFormatOrder,
+  sanitizeRules,
+  summarize,
+} from './dup-rules';
+
+export type FindPhase = 'idle' | 'starting' | 'running' | 'done' | 'failed';
+export type DedupePhase = 'idle' | 'running' | 'done' | 'failed';
+
+export interface FindProgress {
+  phase: DupPhase;
+  done: number;
+  total: number;
+  currentFile: string | null;
+  paused: boolean;
+}
+
+/** What a copy of the shown group is right now. */
+export type CopyState = 'keep' | 'remove' | 'suggested' | 'same' | 'open';
+
+export interface CopyRow {
+  member: DupMember;
+  book: BookEntry;
+  state: CopyState;
+}
+
+export interface DedupeResult {
+  removed: number;
+  skipped: readonly DedupeSkipped[];
+  cancelled: boolean;
+}
+
+/** The books of a category, for the result of a search (the category view provides them). */
+export type BookSource = () => { categoryId: string; books: readonly BookEntry[] } | null;
+
+/**
+ * Duplicates of one category (design 010, root): the search as a job, its result with the
+ * decision per group – from the rules or the user –, the cursor of the view, and removing the
+ * marked copies. Books are named by ids; size, date and name come from the `BookEntry`s the
+ * category view had when the search started.
+ */
+@Injectable({ providedIn: 'root' })
+export class DuplicatesStore {
+  private readonly api = inject(DuplicatesApi);
+  private readonly settings = inject(SettingsStore);
+
+  /** `false` in a browser: the server never deletes a book (design 010 §8). */
+  readonly canRemove = this.api.canRemove;
+
+  // --- the search ---------------------------------------------------------------------------
+  readonly phase = signal<FindPhase>('idle');
+  readonly jobId = signal<string | null>(null);
+  readonly progress = signal<FindProgress | null>(null);
+  readonly error = signal<FsError | null>(null);
+  readonly cancelled = signal(false);
+  readonly stats = signal<DupStats | null>(null);
+  readonly errorList = signal<readonly DupError[]>([]);
+  readonly running = computed(() => this.phase() === 'starting' || this.phase() === 'running');
+  private readonly pausedEarly = signal(false);
+  readonly paused = computed(() => this.progress()?.paused ?? this.pausedEarly());
+  readonly percent = computed(() => {
+    const p = this.progress();
+    return p && p.total > 0 ? Math.min(100, Math.floor((p.done / p.total) * 100)) : null;
+  });
+
+  // --- the result ---------------------------------------------------------------------------
+  /** The category the result belongs to. */
+  readonly categoryId = signal<string | null>(null);
+  private readonly allGroups = signal<readonly DupGroup[]>([]);
+  private readonly books = signal<ReadonlyMap<string, BookEntry>>(new Map());
+  private readonly decided = signal<ReadonlyMap<number, GroupDecision>>(new Map());
+  /** The threshold of the search – the job that removes copies checks with the same. */
+  private threshold = 8;
+
+  /** Groups that still have two books (copies removed since the search are gone). */
+  readonly groups = computed<DupGroup[]>(() => {
+    const books = this.books();
+    return this.allGroups()
+      .map((g) => ({ ...g, members: g.members.filter((m) => books.has(m.bookId)) }))
+      .filter((g) => g.members.filter((m) => m.sameAs === undefined).length >= 2);
+  });
+  readonly decisions = computed<ReadonlyMap<number, GroupDecision>>(() => {
+    const live = new Set(this.books().keys());
+    const out = new Map<number, GroupDecision>();
+    for (const g of this.groups()) {
+      const d = this.decided().get(g.id);
+      // a decision whose kept book is gone is none
+      out.set(
+        g.id,
+        d?.keep && live.has(d.keep)
+          ? { ...d, remove: d.remove.filter((id) => live.has(id)) }
+          : { keep: null, reason: null, remove: [], suggested: [] },
+      );
+    }
+    return out;
+  });
+  readonly summary = computed<DupSummary>(() =>
+    summarize(this.groups(), this.decisions(), this.books()),
+  );
+  readonly hasResult = computed(() => this.phase() === 'done' && this.categoryId() !== null);
+
+  // --- the view -----------------------------------------------------------------------------
+  readonly viewOpen = signal(false);
+  private readonly groupCursor = signal(0);
+  private readonly copyCursor = signal(0);
+  readonly groupIndex = computed(() =>
+    Math.min(this.groupCursor(), Math.max(0, this.groups().length - 1)),
+  );
+  readonly group = computed<DupGroup | null>(() => this.groups()[this.groupIndex()] ?? null);
+  readonly decision = computed<GroupDecision | null>(() => {
+    const g = this.group();
+    return g ? (this.decisions().get(g.id) ?? null) : null;
+  });
+  readonly copies = computed<CopyRow[]>(() => {
+    const g = this.group();
+    const d = this.decision();
+    if (!g) return [];
+    const books = this.books();
+    return g.members.flatMap((member) => {
+      const book = books.get(member.bookId);
+      if (!book) return [];
+      let state: CopyState = 'open';
+      if (member.sameAs !== undefined) state = 'same';
+      else if (d?.keep === member.bookId) state = 'keep';
+      else if (d?.remove.includes(member.bookId)) state = 'remove';
+      else if (d?.suggested.includes(member.bookId)) state = 'suggested';
+      return [{ member, book, state }];
+    });
+  });
+  readonly copyIndex = computed(() =>
+    Math.min(this.copyCursor(), Math.max(0, this.copies().length - 1)),
+  );
+
+  // --- removing copies ----------------------------------------------------------------------
+  readonly dedupePhase = signal<DedupePhase>('idle');
+  readonly dedupeProgress = signal<{ done: number; total: number; bytesFreed: number } | null>(
+    null,
+  );
+  readonly dedupeResult = signal<DedupeResult | null>(null);
+  readonly dedupeError = signal<FsError | null>(null);
+  private dedupeJob: string | null = null;
+  /** Books that went to the trash – the category view takes them out and scans again. */
+  readonly removed = signal<{ categoryId: string; ids: readonly string[] } | null>(null);
+
+  private run = 0;
+  private source: BookSource = () => null;
+
+  /** The category view tells where the books of a result come from. */
+  setBookSource(source: BookSource): void {
+    this.source = source;
+  }
+
+  // --- settings (design 010 E11) --------------------------------------------------------------
+
+  readonly rules = computed<DupRule[]>(() =>
+    sanitizeRules(this.settings.values()['duplicates.rules']),
+  );
+  readonly formatOrder = computed<BookFormat[]>(() =>
+    sanitizeFormatOrder(this.settings.values()['duplicates.formatOrder']),
+  );
+  readonly options = computed<DupOptions>(() => {
+    const v = this.settings.values();
+    return {
+      similar: v['duplicates.similar'],
+      name: v['duplicates.name'],
+      threshold: v['duplicates.threshold'],
+    };
+  });
+
+  setRules(rules: readonly DupRule[]): void {
+    this.settings.set('duplicates.rules', rules);
+  }
+
+  setFormatOrder(order: readonly BookFormat[]): void {
+    this.settings.set('duplicates.formatOrder', order);
+  }
+
+  // --- the search -----------------------------------------------------------------------------
+
+  /** Searches the duplicates of the category the view shows. */
+  async start(): Promise<void> {
+    if (this.running()) return;
+    const from = this.source();
+    if (!from) return;
+    const run = ++this.run;
+    this.reset(from.categoryId, from.books);
+    this.phase.set('starting');
+    const options = this.options();
+    this.threshold = options.threshold;
+    try {
+      const id = await this.api.startFind(from.categoryId, options, (e) => {
+        if (run === this.run) this.onFind(e);
+      });
+      // `done` of an empty category may come before the answer
+      if (run === this.run && this.running()) this.jobId.set(id);
+    } catch (err) {
+      if (run !== this.run) return;
+      this.error.set(toFsError(err));
+      this.phase.set('failed');
+    }
+  }
+
+  /** In a browser: joins a search that runs on the server (a page loaded again). */
+  async attach(): Promise<void> {
+    if (this.running() || this.phase() === 'done') return;
+    const run = ++this.run;
+    try {
+      const id = await this.api.attachFind((e) => {
+        if (run !== this.run) return;
+        // the first event of a search we did not start: show it as running
+        if (!this.running() && e.kind === 'progress') {
+          const from = this.source();
+          this.reset(from?.categoryId ?? null, from?.books ?? []);
+          this.phase.set('running');
+        }
+        this.onFind(e);
+      });
+      if (run === this.run && id && this.running()) this.jobId.set(id);
+    } catch {
+      // no server, nothing to join
+    }
+  }
+
+  private reset(categoryId: string | null, books: readonly BookEntry[]): void {
+    this.categoryId.set(categoryId);
+    this.books.set(new Map(books.map((b) => [b.id, b] as const)));
+    this.allGroups.set([]);
+    this.decided.set(new Map());
+    this.stats.set(null);
+    this.errorList.set([]);
+    this.error.set(null);
+    this.cancelled.set(false);
+    this.progress.set(null);
+    this.pausedEarly.set(false);
+    this.jobId.set(null);
+    this.groupCursor.set(0);
+    this.copyCursor.set(0);
+    this.dedupePhase.set('idle');
+    this.dedupeResult.set(null);
+    this.dedupeError.set(null);
+  }
+
+  private onFind(e: DupEvent): void {
+    switch (e.kind) {
+      case 'progress':
+        this.phase.set('running');
+        this.progress.set({
+          phase: e.phase,
+          done: e.done,
+          total: e.total,
+          currentFile: e.currentFile ?? null,
+          paused: e.paused,
+        });
+        break;
+      case 'done': {
+        // a search joined late (browser): the books of the category as they are now
+        if (this.books().size === 0) {
+          const from = this.source();
+          if (from) {
+            this.categoryId.set(from.categoryId);
+            this.books.set(new Map(from.books.map((b) => [b.id, b] as const)));
+          }
+        }
+        this.allGroups.set(e.groups);
+        this.stats.set(e.stats);
+        this.errorList.set(e.errorList);
+        this.cancelled.set(e.cancelled);
+        this.jobId.set(null);
+        this.progress.set(null);
+        this.phase.set('done');
+        this.applyRules();
+        break;
+      }
+      case 'failed':
+        this.error.set(e.error);
+        this.jobId.set(null);
+        this.phase.set('failed');
+        break;
+    }
+  }
+
+  async setPaused(paused: boolean): Promise<void> {
+    const id = this.jobId();
+    this.pausedEarly.set(paused);
+    if (id) await this.api.pause(id, paused).catch(() => undefined);
+  }
+
+  async cancel(): Promise<void> {
+    const id = this.jobId();
+    if (id) await this.api.cancel(id).catch(() => undefined);
+  }
+
+  // --- decisions ------------------------------------------------------------------------------
+
+  /** The rules decide every group again (decisions made by hand are replaced). */
+  applyRules(): void {
+    const books = this.books();
+    const rules = this.rules();
+    const order = this.formatOrder();
+    this.decided.set(new Map(this.groups().map((g) => [g.id, decide(g, books, rules, order)])));
+  }
+
+  /** „This one stays“: every other book of the shown group is a copy to remove. */
+  keep(bookId: string): void {
+    const g = this.group();
+    if (!g) return;
+    const d = keepManually(g, this.books(), bookId);
+    if (!d.keep) return;
+    this.decided.update((m) => new Map(m).set(g.id, d));
+  }
+
+  /** Marks or spares one copy of the shown group; without a kept book there is nothing to mark. */
+  toggle(bookId: string): void {
+    const g = this.group();
+    const d = this.decision();
+    const member = g?.members.find((m) => m.bookId === bookId);
+    if (!g || !d?.keep || !member || member.sameAs !== undefined || d.keep === bookId) return;
+    const marked = d.remove.includes(bookId);
+    const next: GroupDecision = {
+      keep: d.keep,
+      reason: 'manual',
+      remove: marked ? d.remove.filter((id) => id !== bookId) : [...d.remove, bookId],
+      suggested: d.suggested.filter((id) => id !== bookId),
+    };
+    this.decided.update((m) => new Map(m).set(g.id, next));
+  }
+
+  /** The entry of a book of the result. */
+  bookById(bookId: string): BookEntry | undefined {
+    return this.books().get(bookId);
+  }
+
+  // --- cursor ---------------------------------------------------------------------------------
+
+  selectGroup(index: number): void {
+    const n = this.groups().length;
+    if (n === 0) return;
+    this.groupCursor.set(Math.min(Math.max(0, index), n - 1));
+    this.copyCursor.set(0);
+  }
+
+  selectCopy(index: number): void {
+    const n = this.copies().length;
+    if (n === 0) return;
+    this.copyCursor.set(Math.min(Math.max(0, index), n - 1));
+  }
+
+  // --- removing -------------------------------------------------------------------------------
+
+  /** What the job gets: per decided group the kept book and its copies, as shown. */
+  dedupeGroups(): DedupeGroup[] {
+    const books = this.books();
+    const out: DedupeGroup[] = [];
+    const shown = (b: BookEntry) => ({ bookId: b.id, size: b.size, modifiedMs: b.modifiedMs });
+    for (const g of this.groups()) {
+      const d = this.decisions().get(g.id);
+      const keepBook = d?.keep ? books.get(d.keep) : undefined;
+      const keepMember = g.members.find((m) => m.bookId === d?.keep);
+      if (!d || !keepBook || !keepMember) continue;
+      const remove = d.remove.flatMap((id) => {
+        const book = books.get(id);
+        const member = g.members.find((m) => m.bookId === id);
+        if (!book || !member || member.sameAs !== undefined || id === d.keep) return [];
+        return [{ ...shown(book), relation: relationBetween(member, keepMember) }];
+      });
+      if (remove.length > 0) out.push({ keep: shown(keepBook), remove });
+    }
+    return out;
+  }
+
+  /** Moves the marked copies to the trash (desktop app). */
+  async startDedupe(): Promise<void> {
+    const categoryId = this.categoryId();
+    const groups = this.dedupeGroups();
+    if (!this.canRemove || !categoryId || groups.length === 0) return;
+    if (this.dedupePhase() === 'running') return;
+    const total = groups.reduce((n, g) => n + g.remove.length, 0);
+    this.dedupePhase.set('running');
+    this.dedupeProgress.set({ done: 0, total, bytesFreed: 0 });
+    this.dedupeResult.set(null);
+    this.dedupeError.set(null);
+    try {
+      this.dedupeJob = await this.api.startDedupe(categoryId, groups, this.threshold, (e) =>
+        this.onDedupe(categoryId, e),
+      );
+    } catch (err) {
+      this.dedupeError.set(toFsError(err));
+      this.dedupePhase.set('failed');
+    }
+  }
+
+  async cancelDedupe(): Promise<void> {
+    if (this.dedupeJob) await this.api.cancel(this.dedupeJob).catch(() => undefined);
+  }
+
+  private onDedupe(categoryId: string, e: DedupeEvent): void {
+    switch (e.kind) {
+      case 'progress':
+        this.dedupeProgress.set({ done: e.done, total: e.total, bytesFreed: e.bytesFreed });
+        break;
+      case 'done': {
+        this.dedupeJob = null;
+        this.dedupeResult.set({
+          removed: e.removed.length,
+          skipped: e.skipped,
+          cancelled: e.cancelled,
+        });
+        this.dedupePhase.set('done');
+        if (e.removed.length > 0) {
+          const gone = new Set(e.removed);
+          this.books.update((m) => new Map([...m].filter(([id]) => !gone.has(id))));
+          this.removed.set({ categoryId, ids: e.removed });
+        }
+        break;
+      }
+      case 'failed':
+        this.dedupeJob = null;
+        this.dedupeError.set(e.error);
+        this.dedupePhase.set('failed');
+        break;
+    }
+  }
+
+  /** The confirmation dialog was closed: its result is read. */
+  dismissDedupe(): void {
+    if (this.dedupePhase() !== 'running') this.dedupePhase.set('idle');
+  }
+}

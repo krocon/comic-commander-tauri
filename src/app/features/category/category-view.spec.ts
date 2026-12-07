@@ -1,3 +1,4 @@
+import { DuplicatesStore } from '../duplicates/duplicates.store';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
@@ -132,6 +133,28 @@ describe('CategoryView', () => {
     )!;
     note.querySelector('button')!.click();
     expect(TestBed.inject(DialogService).open()).toBe('settings');
+  });
+
+  it('books the duplicate search moved to the trash leave the grid at once, then a scan confirms (design 010 E10)', async () => {
+    const { scan, update, fixture } = await render(twoCategories);
+    const list = books('a.cbz', 'b.cbz', 'c.cbz');
+    scan.last.emit({ kind: 'cached', books: list, scannedAt: 1, stats: stats(), complete: true });
+    scan.last.emit({ kind: 'started', firstScan: false });
+    scan.last.emit({ kind: 'done', scannedAt: 2, stats: stats() });
+    await update();
+    const dup = TestBed.inject(DuplicatesStore);
+    // the search reads the books of the shown category from the view
+    expect(scan.opened.length).toBe(1);
+    dup.removed.set({ categoryId: 'c1', ids: [list[1].id] });
+    await update();
+    const grid = fixture.debugElement.injector.get(GridStore);
+    expect(grid.filtered().map((b) => b.relPath)).toEqual(['a.cbz', 'c.cbz']);
+    expect(scan.opened.map((o) => o.id)).toEqual(['c1', 'c1']);
+    expect(dup.removed()).toBeNull();
+    // books of another category are not ours
+    dup.removed.set({ categoryId: 'c2', ids: [list[0].id] });
+    await update();
+    expect(grid.filtered().length).toBe(2);
   });
 
   it('a changed category starts a new scan', async () => {

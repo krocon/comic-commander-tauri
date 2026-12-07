@@ -29,14 +29,23 @@ in beliebiger Reihenfolge, 008 → 009, dann 010–013.
 | 006 | [006-pdf.md](done/006-pdf.md) | PDF: Seitenzahl, Cover, Seiten rendern (Renderer-Entscheidung), Schnellweg eingebettete JPEGs | 003, 005 | M–L | ✅ 23.10.2026 |
 | 007 | [007-thumbs-generieren.md](done/007-thumbs-generieren.md) | Job-Engine (schlank) + fehlende Thumbnails im Stapel mit Fortschritt, Restzeit, Pause, Abbruch | 003 | M | ✅ 23.10.2026 |
 | 008 | [008-aktionen-menue-tastatur.md](done/008-aktionen-menue-tastatur.md) | Aktionskatalog, Keymaps je OS, native/HTML-Menüleiste, Kontextmenü, Befehlspalette, About | 004, 005 | M | ✅ 23.10.2026 |
-| 009 | [009-einstellungen-themes-i18n.md](009-einstellungen-themes-i18n.md) | Einstellungen + Dialog, Farbschemata, Deutsch/Englisch zur Laufzeit | 004, 005, 008 | M | offen |
-| 010 | [010-duplikate.md](010-duplikate.md) | Duplikate: identisch, ähnlich (pHash), Namensnähe; Vergleich mit Covern, Papierkorb | 003, 004, 007 | M–L | offen |
+| 009 | [009-einstellungen-themes-i18n.md](done/009-einstellungen-themes-i18n.md) | Einstellungen + Dialog, Farbschemata, Deutsch/Englisch zur Laufzeit | 004, 005, 008 | M | ✅ 07.12.2026 |
+| 010 | [010-duplikate.md](done/010-duplikate.md) | Duplikate: identisch, ähnlich (pHash), Namensnähe; Vergleich mit Covern, Papierkorb | 003, 004, 007 | M–L | ✅ 07.12.2026 (Papierkorb auf Windows/Linux und auf Netzlaufwerken nicht abgenommen) |
 | 011 | [011-metadaten-serien.md](done/011-metadaten-serien.md) | *optional*: ComicInfo.xml, Serie/Nummer, Serien- und Ordneransicht | 002, 004 | M | ✅ 23.10.2026 |
-| 012 | [012-release-distribution.md](012-release-distribution.md) | Version, Lizenzen (unRAR, PDF), Pakete je OS, CI-Vorlagen, Signierung vorbereiten | – | M | teilweise 25.10.2026: Version, Notices, Pakete, CI/Release-Workflows (`docs/release.md`); offen E1, E2, `docs/licenses.md` |
-| 013 | [013-feature-paritaet.md](013-feature-paritaet.md) | Matrix gegen comiccommander mit Testbelegen, Lücken → neue Prompts | 002–010 | S–M | offen |
+| 012 | [012-release-distribution.md](done/012-release-distribution.md) | Version, Lizenzen (unRAR, PDF), Pakete je OS, CI-Vorlagen, Signierung vorbereiten | – | M | ✅ 07.12.2026: dazu Dateizuordnung (E1), `docs/licenses.md`; Auto-Update entschieden: später (E2, `docs/release.md`) |
+| 013 | [013-feature-paritaet.md](done/013-feature-paritaet.md) | Matrix gegen comiccommander mit Testbelegen, Lücken → neue Prompts | 002–010 | S–M | ✅ 07.12.2026: [`docs/feature-parity.md`](../docs/feature-parity.md) – keine Lücke; Messung mit der echten Sammlung offen (nicht eingehängt) |
 | 014 | [014-zoom-modi.md](done/014-zoom-modi.md) | Leser: Zoom-Modi (Fit width/height/page, Full size), Zoom-Regler, Drehen links/rechts, dezente Toolbar mit sanftem Aus-/Einblenden | 005, 006, 008 | M | ✅ 23.10.2026 |
 | 015 | [015-regalansicht.md](done/015-regalansicht.md) | Darstellung „Regal“ wie die iBooks-Fotos (`img*.png`): Holzrückwand, Seitenwände, Böden mit Schatten, Bildfragmente; umschaltbar zum Raster | 004, 008, 011 | M–L | ✅ 24.10.2026 |
 | 016 | [016-unraid-docker.design.md](done/016-unraid-docker.design.md) | Unraid/Docker: Server-Modus (HTTP statt Tauri-IPC, Oberfläche im Browser), Container-Image, Unraid-Vorlage – Auftrag steht im Design-Dokument | 002–008, 011, 014, 015 | L | ✅ 07.12.2026 (Abnahme auf Unraid offen: `docs/unraid.md`) |
+
+Alle Prompts dieser Liste sind umgesetzt (Stand 07.12.2026); in `prompts/` liegen nur noch die Regeln.
+
+## Weitere Aufträge (keine Features der App)
+
+| Auftrag | Inhalt | Ergebnis |
+|---|---|---|
+| [014-distribution.md](done/014-distribution.md) | Meta-Prompt für einen Browser-Agenten: Comic Commander bei Paketmanagern und Verzeichnissen eintragen | ✅ `distribution/` (`browser-agent-prompt.md`, Manifeste, `listing.md`, Bericht) |
+| [015-comic-commander-youtube-trailer-prompt.md](done/015-comic-commander-youtube-trailer-prompt.md) | 60-Sekunden-Trailer für YouTube | ✅ außerhalb dieses Repos (`videoserien/series/comiccommander`); das Titelbild im README stammt daher |
 
 ## Folge-Ideen (noch ohne Prompt)
 
@@ -44,11 +53,16 @@ in beliebiger Reihenfolge, 008 → 009, dann 010–013.
 - Leser: Doppelseiten (005 E3), Miniaturleiste (005 E13).
 - Serien-Heuristik mit Marcs echter Namensliste nachschärfen (011, Katalog `book-info.cases.json`); ComicInfo auch
   aus PDF-Metadaten (Title/Author); „Im Finder zeigen“ für Ordnerkacheln (neuer Command, 011 E6).
-- Kürzel-Editor (008 E2 → 009) und ein Hilfe-Menü auf macOS mit Link auf das Repo.
-- Regal: Hefte ohne Buchrücken wie die Zeitschriften in `view.png` (015 E5), Regal-Standard global in den
-  Einstellungen (015 E1 → 009).
+- Kürzel-Editor (008 E2; in 009 nicht umgesetzt) und ein Hilfe-Menü auf macOS mit Link auf das Repo.
+- Regal: Hefte ohne Buchrücken wie die Zeitschriften in `view.png` (015 E5).
 - Lesefortschritt synchronisieren (z. B. über eine Datei im Kategorie-Ordner) – nur nach Entscheidung zu legacy §10.2.
 - Server (016, aus dem Review): Zeitlimit für hängende Downloads und Ereignisströme, Anteil je Client an den
   Grenzen, Sperre nach falschen Passwörtern, Warteschlange der Ströme nach Bytes; außerdem Benutzerkonten, OPDS,
   Eintrag in Unraids Community Apps (vorbereitet in `distribution/manifests/unraid/`).
 - Dialog „Generate thumbnails“: Fokus geht nach dem Ende des Laufs verloren, `Esc` schließt dann nicht (auch Desktop).
+- Einstellungen (009): eigene Farbschemata bearbeiten (E2), Ansichtszustand je Kategorie zwischen Geräten teilen.
+- Duplikate (010): endgültig löschen oder in einen Ordner verschieben (E9), Suche über mehrere Kategorien (E4),
+  gedrehte Seiten als ähnlich erkennen.
+- Release (012): Auto-Update nach der Signierung (E2), ein Fenster statt zwei bei „Öffnen mit“ unter Windows/Linux
+  (Single-Instance), Build ohne RAR für Paketquellen mit reinen OSI-Lizenzen.
+- Messung mit Marcs echter Sammlung (013, `docs/feature-parity.md`).

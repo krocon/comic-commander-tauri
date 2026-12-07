@@ -1,7 +1,7 @@
 # Prompt 013: Feature-Parität mit comiccommander
 
 > Braucht: 002–010 · Umfang: S–M · Branch `feat/feature-paritaet`
-> Gemeinsame Regeln: [`000-arbeitsweise.md`](000-arbeitsweise.md). Vorlage: `docs/legacy-analysis.md` §1–§9.
+> Gemeinsame Regeln: [`000-arbeitsweise.md`](../000-arbeitsweise.md). Vorlage: `docs/legacy-analysis.md` §1–§9.
 
 ## Ziel
 

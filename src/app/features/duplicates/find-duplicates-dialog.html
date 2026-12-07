@@ -1,0 +1,153 @@
+<app-modal [heading]="t.findTitle" width="38rem" (closed)="close()">
+  @if (dup.running()) {
+    @let p = dup.progress();
+    <p role="status">
+      {{ p ? t.phase[p.phase] : t.starting }}
+      @if (dup.paused()) {
+        · {{ t.paused }}
+      }
+    </p>
+    @if (p && p.total > 0) {
+      <progress [attr.aria-label]="t.progressLabel" [max]="p.total" [value]="p.done"></progress>
+      <p class="counts">{{ t.counts(p.done, p.total) }}</p>
+    } @else {
+      <progress [attr.aria-label]="t.progressLabel"></progress>
+    }
+    <p class="file">{{ p?.currentFile ?? '' }}</p>
+    <div class="footer">
+      <button type="button" class="btn" (click)="togglePause()">
+        {{ dup.paused() ? t.resume : t.pause }}
+      </button>
+      <button type="button" class="btn" (click)="cancel()">{{ t.cancel }}</button>
+      <span class="grow"></span>
+      <button type="button" class="btn primary" data-autofocus (click)="close()">
+        {{ t.close }}
+      </button>
+    </div>
+  } @else {
+    @if (category(); as c) {
+      <p class="intro">{{ t.intro(c.title) }}</p>
+    } @else {
+      <p class="intro">{{ t.noCategory }}</p>
+    }
+    @if (errorText()) {
+      <p class="error" role="alert">{{ errorText() }}</p>
+    }
+    @if (resultText()) {
+      <div class="result" role="status">
+        <p>{{ resultText() }}</p>
+        @if (dup.cancelled()) {
+          <p>{{ t.cancelledNote }}</p>
+        }
+        @if (dup.stats()?.truncated) {
+          <p>{{ t.truncatedNote }}</p>
+        }
+        @if (dup.stats()?.notComparable; as n) {
+          <p>{{ t.notComparable(n) }}</p>
+        }
+        @if (dup.errorList().length; as n) {
+          <p>{{ t.failedBooks(n) }}</p>
+        }
+      </div>
+    }
+    <fieldset>
+      <legend>{{ t.stages }}</legend>
+      <label class="check">
+        <input type="checkbox" checked disabled />
+        <span>{{ t.stageIdentical }}</span>
+      </label>
+      <label class="check">
+        <input
+          type="checkbox"
+          [checked]="dup.options().similar"
+          (change)="setStage('duplicates.similar', $event)"
+        />
+        <span>{{ t.stageSimilar }}</span>
+      </label>
+      <label class="check">
+        <input
+          type="checkbox"
+          [checked]="dup.options().name"
+          (change)="setStage('duplicates.name', $event)"
+        />
+        <span>{{ t.stageName }}</span>
+      </label>
+      <label class="line">
+        <span>{{ t.threshold }}</span>
+        <select class="input" [disabled]="!dup.options().similar" (change)="setThreshold($event)">
+          @for (step of thresholds; track step[0]) {
+            <option [value]="step[0]" [selected]="thresholdStep() === step[0]">
+              {{ t.thresholds[step[0]] }}
+            </option>
+          }
+        </select>
+      </label>
+    </fieldset>
+    <fieldset>
+      <legend>{{ t.rulesTitle }}</legend>
+      <p class="hint">{{ t.rulesHint }}</p>
+      <ol class="rules">
+        @for (r of dup.rules(); track r.kind; let i = $index; let last = $last) {
+          <li>
+            <label class="check">
+              <input type="checkbox" [checked]="r.on" (change)="toggleRule(i, $event)" />
+              <span>{{ t.rule[r.kind] }}</span>
+            </label>
+            <button
+              type="button"
+              class="btn small"
+              [disabled]="i === 0"
+              [attr.aria-label]="t.ruleUp(t.rule[r.kind])"
+              (click)="moveRule(i, -1)"
+            >
+              <i class="fa fa-arrow-up" aria-hidden="true"></i>
+            </button>
+            <button
+              type="button"
+              class="btn small"
+              [disabled]="last"
+              [attr.aria-label]="t.ruleDown(t.rule[r.kind])"
+              (click)="moveRule(i, 1)"
+            >
+              <i class="fa fa-arrow-down" aria-hidden="true"></i>
+            </button>
+          </li>
+        }
+      </ol>
+      <div class="line">
+        <span id="cc-dup-formats">{{ t.formatOrder }}</span>
+        <span class="formats" role="group" aria-labelledby="cc-dup-formats">
+          @for (f of dup.formatOrder(); track f; let i = $index) {
+            <button
+              type="button"
+              class="btn small"
+              [disabled]="i === 0"
+              [attr.aria-label]="t.formatUp(f.toUpperCase())"
+              (click)="preferFormat(i)"
+            >
+              {{ f.toUpperCase() }}
+            </button>
+          }
+        </span>
+      </div>
+    </fieldset>
+    <div class="footer">
+      @if (dup.hasResult() && dup.summary().groups > 0) {
+        <button type="button" class="btn" (click)="show()">
+          {{ t.show(dup.summary().groups) }}
+        </button>
+      }
+      <span class="grow"></span>
+      <button type="button" class="btn" (click)="close()">{{ t.close }}</button>
+      <button
+        type="button"
+        class="btn primary"
+        data-autofocus
+        [disabled]="!category()"
+        (click)="start()"
+      >
+        {{ dup.phase() === 'done' ? t.again : t.start }}
+      </button>
+    </div>
+  }
+</app-modal>

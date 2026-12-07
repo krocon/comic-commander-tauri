@@ -40,6 +40,8 @@ export function buildMenuModel(
     a('book.filterSeries'),
     sep,
     a('app.generateThumbs'),
+    a('app.findDuplicates'),
+    a('app.showDuplicates'),
     a('app.importConfig'),
     ...(appMenu ? [] : [sep, a('app.settings')]),
     ...(appMenu || web ? [] : [sep, a('app.quit')]),

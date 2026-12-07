@@ -8,6 +8,7 @@ import { SETTINGS_TEXTS } from '../../features/settings/settings-texts';
 import { SCHEMA, SettingKey } from '../settings/settings.models';
 import '../../features/categories/categories-texts';
 import { CATEGORY_TEXTS } from '../../features/category/category-texts';
+import '../../features/duplicates/duplicates-texts';
 import '../../features/folders/folders-texts';
 import { GRID_TEXTS } from '../../features/grid/grid-texts';
 import '../../features/jobs/jobs-texts';
@@ -34,6 +35,7 @@ const SAME = new Set([
   'OK',
   'English',
   'Deutsch',
+  'Normal',
 ]);
 
 /** Functions whose text is the same in both languages (a name and numbers). */

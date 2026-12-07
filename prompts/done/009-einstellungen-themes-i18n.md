@@ -1,7 +1,7 @@
 # Prompt 009: Einstellungen, Farbschemata, Deutsch/Englisch
 
 > Braucht: 004, 005, 008 · Umfang: M · Branch `feat/einstellungen`
-> Gemeinsame Regeln: [`000-arbeitsweise.md`](000-arbeitsweise.md). Vorlage: legacy §9 (dunkles Theme als Default).
+> Gemeinsame Regeln: [`000-arbeitsweise.md`](../000-arbeitsweise.md). Vorlage: legacy §9 (dunkles Theme als Default).
 > Übernahme aus files-and-folders-tauri (Designs 013, 015): `settings.rs` + `settings-schema.json` (gemeinsames
 > Schema Rust/TS, sanitize, `.bad`), `core/settings/`, `core/i18n/` (`translatable()`, Kataloge `*-texts.ts` +
 > `*.de.ts`, Vollständigkeits-Spec), `core/theme/` (Token-Katalog, Kontrastprüfung) – gekürzt.

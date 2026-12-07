@@ -1,7 +1,7 @@
 # Prompt 010: Duplikate finden und aufräumen
 
 > Braucht: 003, 004, 007 · Umfang: M–L · Branch `feat/duplikate`
-> Gemeinsame Regeln: [`000-arbeitsweise.md`](000-arbeitsweise.md). Vorlage: legacy §8 (+ TODO „doppelte Files löschen
+> Gemeinsame Regeln: [`000-arbeitsweise.md`](../000-arbeitsweise.md). Vorlage: legacy §8 (+ TODO „doppelte Files löschen
 > (cbt/cbz -01/-1)“).
 > Übernahme aus files-and-folders-tauri (Design 042): `duplicates/` (Größe → Teil-Hash → SHA-256, Hardlinks als
 > Einheit, `comic.rs`-Fingerabdruck: Seitenzahl + pHash der ersten 4 Seiten, `phash.rs`), Löschen über `trash`.

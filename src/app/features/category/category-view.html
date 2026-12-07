@@ -125,6 +125,15 @@
       }
     </button>
   }
+  @if (dup.running()) {
+    <button type="button" class="btn job" [title]="dt.findTitle" (click)="openDuplicates()">
+      <i class="fa fa-clone" aria-hidden="true"></i>
+      <span>{{ dt.toolbar(dup.percent()) }}</span>
+      @if (dup.percent() !== null) {
+        <span class="bar" aria-hidden="true"><span [style.width.%]="dup.percent()"></span></span>
+      }
+    </button>
+  }
   @if (showGrid()) {
     <button
       type="button"

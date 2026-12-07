@@ -4,6 +4,7 @@ import { ActionService } from '../../core/actions/action.service';
 import { MenuApi } from '../../core/menu/menu-api';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { CategoriesStore } from '../categories/categories.store';
+import { DuplicatesStore } from '../duplicates/duplicates.store';
 import { ReaderService } from '../reader/reader.service';
 
 /**
@@ -17,6 +18,7 @@ export class AppActions {
   private readonly categories = inject(CategoriesStore);
   private readonly reader = inject(ReaderService);
   private readonly menu = inject(MenuApi);
+  private readonly duplicates = inject(DuplicatesStore);
   private done = false;
 
   register(): void {
@@ -32,6 +34,17 @@ export class AppActions {
       'app.importConfig': { run: () => void c.startImport(), enabled: idle },
       'app.generateThumbs': { run: () => dialogs.show('thumbs'), enabled: idle },
       'app.settings': { run: () => dialogs.show('settings') },
+      // duplicates of the shown category (design 010)
+      'app.findDuplicates': {
+        run: () => dialogs.show('duplicates'),
+        enabled: () => idle() && c.active() !== null && !this.duplicates.viewOpen(),
+      },
+      'app.showDuplicates': {
+        run: () => this.duplicates.viewOpen.set(true),
+        enabled: () =>
+          idle() && this.duplicates.hasResult() && this.duplicates.summary().groups > 0,
+        checked: () => this.duplicates.viewOpen(),
+      },
       'app.about': { run: () => dialogs.show('about') },
     });
     // a browser tab is not ours to close (design 016 E7)

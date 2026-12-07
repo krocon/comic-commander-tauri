@@ -1,0 +1,340 @@
+import { TestBed } from '@angular/core/testing';
+import {
+  dupDone,
+  dupGroup,
+  dupMember,
+  FakeDuplicatesApi,
+} from '../../../testing/fake-duplicates-api';
+import { FakeCategoriesApi } from '../../../testing/fake-categories-api';
+import { FakeCoversApi } from '../../../testing/fake-covers-api';
+import { FakeReaderApi } from '../../../testing/fake-reader-api';
+import { book, category, config } from '../../../testing/fixtures';
+import { CategoriesApi } from '../../core/categories/categories-api';
+import { CoversApi } from '../../core/covers/covers-api';
+import { DuplicatesApi } from '../../core/duplicates/duplicates-api';
+import { ReaderApi } from '../../core/reader/reader-api';
+import { SettingsStore } from '../../core/settings/settings.store';
+import { DialogService } from '../../shared/dialog/dialog.service';
+import { CategoriesStore } from '../categories/categories.store';
+import { ReaderService } from '../reader/reader.service';
+import { DedupeDialog } from './dedupe-dialog';
+import { DuplicatesView } from './duplicates-view';
+import { DuplicatesStore } from './duplicates.store';
+import { FindDuplicatesDialog } from './find-duplicates-dialog';
+
+const flush = () => new Promise((r) => setTimeout(r));
+
+const cbz = book('a/Band 1.cbz', { size: 100, modifiedMs: 11 });
+const cbr = book('b/<i>Band<i> 01.cbr', { format: 'cbr', size: 2 * 1024 * 1024, modifiedMs: 22 });
+const x1 = book('x/Heft.cbz', { size: 5, modifiedMs: 1 });
+const x2 = book('y/Heft.cbz', { size: 5, modifiedMs: 2 });
+const GROUPS = () => [
+  dupGroup(1, [
+    dupMember(cbz.id, { relation: 'similar', exact: undefined, distance: 0, pages: 48 }),
+    dupMember(cbr.id, {
+      relation: 'similar',
+      exact: undefined,
+      distance: 3,
+      pages: 48,
+      width: 1988,
+      height: 3056,
+      container: 'zip',
+    }),
+  ]),
+  dupGroup(2, [dupMember(x1.id, { exact: 7 }), dupMember(x2.id, { exact: 7 })]),
+];
+
+async function setup(canRemove = true) {
+  const api = new FakeDuplicatesApi();
+  api.canRemove = canRemove;
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: DuplicatesApi, useValue: api },
+      { provide: CategoriesApi, useClass: FakeCategoriesApi },
+      { provide: CoversApi, useClass: FakeCoversApi },
+      { provide: ReaderApi, useClass: FakeReaderApi },
+    ],
+  });
+  (TestBed.inject(CategoriesApi) as FakeCategoriesApi).loaded = {
+    config: config([category('c1', { title: 'Comics' })]),
+    warning: null,
+  };
+  await TestBed.inject(CategoriesStore).load();
+  const store = TestBed.inject(DuplicatesStore);
+  store.setBookSource(() => ({ categoryId: 'c1', books: [cbz, cbr, x1, x2] }));
+  return { api, store, dialogs: TestBed.inject(DialogService) };
+}
+
+async function withResult(canRemove = true) {
+  const s = await setup(canRemove);
+  await s.store.start();
+  s.api.emitFind(dupDone(GROUPS(), { books: 4, notComparable: 2 }));
+  return s;
+}
+
+function mount<T>(type: new (...a: never[]) => T) {
+  const fixture = TestBed.createComponent(type as never);
+  document.body.appendChild(fixture.nativeElement);
+  const el = fixture.nativeElement as HTMLElement;
+  const update = async () => {
+    await flush();
+    await fixture.whenStable();
+  };
+  const button = (name: string) =>
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === name,
+    );
+  return { fixture, el, update, button };
+}
+
+describe('FindDuplicatesDialog', () => {
+  it('offers the stages and the rules, starts, shows progress and the way to the result', async () => {
+    const { api, store, dialogs } = await setup();
+    dialogs.show('duplicates');
+    const { el, update, button } = mount(FindDuplicatesDialog);
+    await update();
+    expect(el.querySelector('[role=dialog]')).not.toBeNull();
+    expect(el.textContent).toContain('Looks for books of “Comics”');
+    const checks = [...el.querySelectorAll<HTMLInputElement>('fieldset input[type=checkbox]')];
+    expect(checks[0].disabled && checks[0].checked).toBe(true);
+    checks[2].click();
+    expect(TestBed.inject(SettingsStore).get('duplicates.name')).toBe(false);
+    button('Search')!.click();
+    await update();
+    expect(api.finds[0].options).toEqual({ similar: true, name: false, threshold: 8 });
+    api.emitFind({
+      kind: 'progress',
+      phase: 'fingerprinting',
+      done: 1,
+      total: 4,
+      currentFile: 'a/Band 1.cbz',
+      elapsedMs: 1,
+      paused: false,
+    });
+    await update();
+    expect(el.querySelector('[role=status]')?.textContent).toContain('Comparing pages…');
+    expect(el.querySelector('progress')?.getAttribute('max')).toBe('4');
+    expect(el.textContent).toContain('1 / 4');
+    button('Pause')!.click();
+    button('Cancel')!.click();
+    await update();
+    expect(api.calls.slice(-2)).toEqual(['pause duplicates-1', 'cancel duplicates-1']);
+    api.emitFind(dupDone(GROUPS(), { books: 4, notComparable: 2 }));
+    await update();
+    expect(el.querySelector('.result')?.textContent).toContain('2 groups with 4 books found.');
+    expect(el.querySelector('.result')?.textContent).toContain('2 books could not be compared');
+    button('Show 2 groups')!.click();
+    expect(dialogs.open()).toBeNull();
+    expect(store.viewOpen()).toBe(true);
+  });
+
+  it('the rules can be switched off and reordered, the formats preferred', async () => {
+    const { store, dialogs } = await setup();
+    dialogs.show('duplicates');
+    const { el, update } = mount(FindDuplicatesDialog);
+    await update();
+    const label = (text: string) => el.querySelector<HTMLButtonElement>(`[aria-label="${text}"]`)!;
+    expect(label('Move “A name without “copy”” up').disabled).toBe(true);
+    label('Move “The preferred format” up').click();
+    await update();
+    expect(
+      store
+        .rules()
+        .slice(0, 2)
+        .map((r) => r.kind),
+    ).toEqual(['format', 'noCopyName']);
+    const first = el.querySelector<HTMLInputElement>('.rules input')!;
+    first.click();
+    expect(store.rules()[0]).toEqual({ kind: 'format', on: false });
+    label('Prefer PDF more').click();
+    await update();
+    expect(store.formatOrder()).toEqual(['cbz', 'cbr', 'cb7', 'pdf', 'cbt']);
+  });
+
+  it('tells a refused start in words', async () => {
+    const { api, dialogs } = await setup();
+    api.failWith = { code: 'job_running', message: 'secret' };
+    dialogs.show('duplicates');
+    const { el, update, button } = mount(FindDuplicatesDialog);
+    await update();
+    button('Search')!.click();
+    await update();
+    expect(el.querySelector('[role=alert]')?.textContent).toBe('This job is running already.');
+  });
+});
+
+describe('DuplicatesView', () => {
+  it('lists the groups and shows the copies with state, facts and covers – names as text', async () => {
+    const { store } = await withResult();
+    store.viewOpen.set(true);
+    const { el, update } = mount(DuplicatesView);
+    await update();
+    expect(el.querySelector('#cc-dup-title')?.textContent).toBe('Duplicates · Comics');
+    expect(el.querySelector('.summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      '2 groups, 4 books · 1 to the trash (2 MB) · 1 undecided',
+    );
+    const groups = el.querySelector<HTMLElement>('.groups')!;
+    expect(groups.getAttribute('role')).toBe('listbox');
+    expect(document.activeElement).toBe(groups);
+    const options = [...groups.querySelectorAll('[role=option]')];
+    expect(options.map((o) => o.getAttribute('aria-label'))).toEqual([
+      'Band 1, same pages, 2 books, decided',
+      'Heft, identical, 2 books, undecided',
+    ]);
+    expect(options[0].getAttribute('aria-selected')).toBe('true');
+    const copies = [...el.querySelectorAll<HTMLElement>('.copy')];
+    expect(copies.map((c) => c.querySelector('.state')?.textContent)).toEqual([
+      'Stays – because: the preferred format',
+      'To the trash',
+    ]);
+    expect(copies[1].querySelector('.file')?.textContent).toBe('<i>Band<i> 01.cbr');
+    expect(copies[1].querySelector('.file i')).toBeNull();
+    const facts = copies[1].querySelector('.facts')!.textContent!;
+    expect(facts).toContain('CBR · 2 MB');
+    expect(facts).toContain('is ZIP inside');
+    expect(facts).toContain('48 pages');
+    expect(facts).toContain('1,988 × 3,056 px');
+    expect(facts).toContain('differs by 3 of 64');
+    expect(copies[0].querySelector('img')?.getAttribute('src')).toContain(cbz.id);
+    expect(el.querySelector('.copies')?.getAttribute('aria-orientation')).toBe('horizontal');
+  });
+
+  it('is driven by the keyboard: groups, copies, keep, mark, delete, close', async () => {
+    const { store, dialogs } = await withResult();
+    store.viewOpen.set(true);
+    const { el, update } = mount(DuplicatesView);
+    await update();
+    const press = (key: string, init: KeyboardEventInit = {}) => {
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+      (document.activeElement ?? el).dispatchEvent(e);
+      return e;
+    };
+    press('ArrowDown');
+    expect(store.groupIndex()).toBe(1);
+    expect(store.decision()?.keep).toBeNull();
+    press('ArrowRight');
+    expect(store.copyIndex()).toBe(1);
+    expect(document.activeElement).toBe(el.querySelector('.copies'));
+    // Space without a kept book marks nothing; Enter keeps the copy under the cursor
+    press(' ');
+    expect(store.decision()?.remove).toEqual([]);
+    expect(press('Enter').defaultPrevented).toBe(true);
+    expect(store.decision()).toMatchObject({ keep: x2.id, remove: [x1.id], reason: 'manual' });
+    press('ArrowLeft');
+    press(' ');
+    expect(store.decision()?.remove).toEqual([]);
+    press(' ');
+    expect(store.decision()?.remove).toEqual([x1.id]);
+    await update();
+    expect(el.querySelector('.copy.is-keep .state')?.textContent).toBe('Stays – chosen by you');
+    press('ArrowUp');
+    expect(store.groupIndex()).toBe(0);
+    press('Delete');
+    expect(dialogs.open()).toBe('dedupe');
+    // a dialog above owns the keys
+    press('Escape');
+    expect(store.viewOpen()).toBe(true);
+    dialogs.close();
+    press('Escape');
+    expect(store.viewOpen()).toBe(false);
+  });
+
+  it('buttons do the same; „Read“ opens the copies of the group in the reader', async () => {
+    const { store } = await withResult();
+    store.viewOpen.set(true);
+    const { el, update, button } = mount(DuplicatesView);
+    await update();
+    const second = el.querySelectorAll<HTMLElement>('.copy')[1];
+    const inCopy = (name: string) =>
+      [...second.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent?.trim() === name,
+      )!;
+    inCopy('Do not remove').click();
+    await update();
+    expect(store.decision()?.remove).toEqual([]);
+    inCopy('Keep this one').click();
+    await update();
+    expect(store.decision()).toMatchObject({ keep: cbr.id, remove: [cbz.id] });
+    button('Apply rules')!.click();
+    await update();
+    expect(store.decision()?.keep).toBe(cbz.id);
+    inCopy('Read').click();
+    expect(TestBed.inject(ReaderService).session()).toEqual({
+      categoryId: 'c1',
+      books: [cbz, cbr],
+      index: 1,
+    });
+  });
+
+  it('in a browser the copies are only shown: no way to the trash', async () => {
+    const { store, dialogs } = await withResult(false);
+    store.viewOpen.set(true);
+    const { el, update } = mount(DuplicatesView);
+    await update();
+    expect(el.querySelector('.help')?.textContent).toContain('the server never deletes a book');
+    expect([...el.querySelectorAll('button')].some((b) => /trash/i.test(b.textContent ?? ''))).toBe(
+      false,
+    );
+    el.querySelector<HTMLElement>('.groups')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }),
+    );
+    expect(dialogs.open()).toBeNull();
+  });
+});
+
+describe('DedupeDialog', () => {
+  it('says what goes and what stays, asks once, shows progress and the outcome', async () => {
+    const { api, store, dialogs } = await withResult();
+    dialogs.show('dedupe');
+    const { el, update, button } = mount(DedupeDialog);
+    await update();
+    expect(el.querySelector('[role=alertdialog]')).not.toBeNull();
+    expect(el.querySelector('#cc-dedupe-intro')?.textContent).toContain(
+      '1 book from 1 group go to the trash (2 MB)',
+    );
+    const lines = el.querySelector('.groups')!;
+    expect(lines.textContent).toContain('a/Band 1.cbz – stays');
+    expect(lines.textContent).toContain('b/<i>Band<i> 01.cbr – to the trash');
+    expect(lines.querySelector('i')).toBeNull();
+    expect(el.textContent).toContain('1 group without a decision is left as it is.');
+    // the safe button has the focus
+    expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
+    expect(api.dedupes).toEqual([]);
+    button('Move 1 to the trash')!.click();
+    await update();
+    expect(api.dedupes.length).toBe(1);
+    api.emitDedupe({
+      kind: 'progress',
+      done: 1,
+      total: 1,
+      bytesFreed: 2 * 1024 * 1024,
+      paused: false,
+    });
+    await update();
+    expect(el.querySelector('progress')?.getAttribute('max')).toBe('1');
+    api.emitDedupe({
+      kind: 'done',
+      removed: [],
+      skipped: [{ bookId: cbr.id, code: 'duplicate_changed' }],
+      cancelled: false,
+    });
+    await update();
+    expect(el.textContent).toContain('Nothing was moved to the trash.');
+    expect(el.querySelector('.skipped')?.textContent).toContain(
+      'b/<i>Band<i> 01.cbr – The file has changed since the search – nothing was deleted.',
+    );
+    button('Close')!.click();
+    expect(dialogs.open()).toBeNull();
+    expect(store.dedupePhase()).toBe('idle');
+  });
+
+  it('cancel changes nothing', async () => {
+    const { api, dialogs } = await withResult();
+    dialogs.show('dedupe');
+    const { update, button } = mount(DedupeDialog);
+    await update();
+    button('Cancel')!.click();
+    expect(api.dedupes).toEqual([]);
+    expect(dialogs.open()).toBeNull();
+  });
+});

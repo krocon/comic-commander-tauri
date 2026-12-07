@@ -60,6 +60,9 @@ export const ACTIONS: readonly ActionDef[] = [
   G('app.manageCategories', 'Manage categories…'),
   G('app.importConfig', 'Import old config…'),
   G('app.generateThumbs', 'Generate thumbnails…'),
+  // duplicates (design 010)
+  G('app.findDuplicates', 'Find duplicates…'),
+  G('app.showDuplicates', 'Show duplicates'),
   G('app.settings', 'Settings…'),
   G('app.about', 'About Comic Commander'),
   G('app.quit', 'Quit'),

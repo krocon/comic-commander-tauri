@@ -1,7 +1,7 @@
 # Prompt 012: Release, Pakete und Lizenzen
 
 > Braucht: – (sinnvoll nach 006) · Umfang: M · Branch `feat/release`
-> Gemeinsame Regeln: [`000-arbeitsweise.md`](000-arbeitsweise.md).
+> Gemeinsame Regeln: [`000-arbeitsweise.md`](../000-arbeitsweise.md).
 > Übernahme aus files-and-folders-tauri (Design 017): `scripts/version.mjs` (eine Version aus `package.json`),
 > `release-notes.mjs`, `licenses.mjs`, `docs/release.md`, `docs/ci/` (Workflow-Vorlagen).
 

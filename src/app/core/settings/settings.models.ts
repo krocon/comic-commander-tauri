@@ -34,6 +34,14 @@ export interface SettingsValues {
   'thumbs.threads': number;
   /** Make missing covers after every scan (design 007 E2). */
   'thumbs.auto': boolean;
+  /** Duplicates (design 010 E11): the stages of the search … */
+  'duplicates.similar': boolean;
+  'duplicates.name': boolean;
+  /** … how different two pages may be (0–16 of 64 bits) … */
+  'duplicates.threshold': number;
+  /** … and which copy stays: read with `sanitizeRules` / `sanitizeFormatOrder` (`dup-rules.ts`). */
+  'duplicates.rules': readonly unknown[];
+  'duplicates.formatOrder': readonly unknown[];
 }
 
 export type SettingKey = keyof SettingsValues;

@@ -11,7 +11,11 @@
     "default": "dark",
     "scope": "device"
   },
-  "grid.titles": { "type": "bool", "default": false, "scope": "device" },
+  "grid.titles": {
+    "type": "bool",
+    "default": false,
+    "scope": "device"
+  },
   "grid.look": {
     "type": "enum",
     "values": ["grid", "shelf"],
@@ -43,10 +47,28 @@
     "default": 100,
     "scope": "device"
   },
-  "reader.rtl": { "type": "bool", "default": false, "scope": "device" },
-  "reader.preload": { "type": "int", "min": 0, "max": 6, "default": 3, "scope": "device" },
-  "reader.zoomSlider": { "type": "bool", "default": false, "scope": "device" },
-  "reader.toolbarPinned": { "type": "bool", "default": false, "scope": "device" },
+  "reader.rtl": {
+    "type": "bool",
+    "default": false,
+    "scope": "device"
+  },
+  "reader.preload": {
+    "type": "int",
+    "min": 0,
+    "max": 6,
+    "default": 3,
+    "scope": "device"
+  },
+  "reader.zoomSlider": {
+    "type": "bool",
+    "default": false,
+    "scope": "device"
+  },
+  "reader.toolbarPinned": {
+    "type": "bool",
+    "default": false,
+    "scope": "device"
+  },
   "covers.cacheLimitMb": {
     "type": "int",
     "min": 256,
@@ -61,8 +83,94 @@
     "default": 1024,
     "scope": "app"
   },
-  "covers.readSidecars": { "type": "bool", "default": true, "scope": "app" },
-  "covers.writeSidecars": { "type": "bool", "default": false, "scope": "app" },
-  "thumbs.threads": { "type": "int", "min": 0, "max": 16, "default": 0, "scope": "app" },
-  "thumbs.auto": { "type": "bool", "default": false, "scope": "app" }
+  "covers.readSidecars": {
+    "type": "bool",
+    "default": true,
+    "scope": "app"
+  },
+  "covers.writeSidecars": {
+    "type": "bool",
+    "default": false,
+    "scope": "app"
+  },
+  "thumbs.threads": {
+    "type": "int",
+    "min": 0,
+    "max": 16,
+    "default": 0,
+    "scope": "app"
+  },
+  "thumbs.auto": {
+    "type": "bool",
+    "default": false,
+    "scope": "app"
+  },
+  "duplicates.similar": {
+    "type": "bool",
+    "default": true,
+    "scope": "app"
+  },
+  "duplicates.name": {
+    "type": "bool",
+    "default": true,
+    "scope": "app"
+  },
+  "duplicates.threshold": {
+    "type": "int",
+    "min": 0,
+    "max": 16,
+    "default": 8,
+    "scope": "app"
+  },
+  "duplicates.rules": {
+    "type": "json",
+    "default": [
+      {
+        "kind": "noCopyName",
+        "on": true
+      },
+      {
+        "kind": "format",
+        "on": true
+      },
+      {
+        "kind": "resolution",
+        "on": true
+      },
+      {
+        "kind": "pages",
+        "on": true
+      },
+      {
+        "kind": "shortestPath",
+        "on": true
+      },
+      {
+        "kind": "largerFile",
+        "on": false
+      },
+      {
+        "kind": "newest",
+        "on": false
+      },
+      {
+        "kind": "oldest",
+        "on": false
+      },
+      {
+        "kind": "hasComicInfo",
+        "on": false
+      }
+    ],
+    "maxItems": 16,
+    "maxBytes": 1024,
+    "scope": "app"
+  },
+  "duplicates.formatOrder": {
+    "type": "json",
+    "default": ["cbz", "cbr", "cb7", "cbt", "pdf"],
+    "maxItems": 8,
+    "maxBytes": 128,
+    "scope": "app"
+  }
 }

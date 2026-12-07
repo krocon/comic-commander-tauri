@@ -80,6 +80,16 @@ export class CategoryStore {
     return this.open(this.categoryId());
   }
 
+  /**
+   * Books that were moved to the trash (design 010 E10) leave the list at once; the scan that
+   * follows confirms it and brings the registry and the cache in line.
+   */
+  removeBooks(ids: readonly string[]): void {
+    const gone = new Set(ids);
+    if (gone.size === 0) return;
+    this.books.update((list) => list.filter((b) => !gone.has(b.id)));
+  }
+
   async cancel(): Promise<void> {
     const id = this.categoryId();
     // also the ComicInfo pass after the scan (review 011 #2)

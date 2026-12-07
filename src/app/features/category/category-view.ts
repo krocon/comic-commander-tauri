@@ -13,6 +13,8 @@ import {
 import { describeFsError } from '../../core/errors/fs-error';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { CategoriesStore } from '../categories/categories.store';
+import { DUPLICATES_TEXTS } from '../duplicates/duplicates-texts';
+import { DuplicatesStore } from '../duplicates/duplicates.store';
 import { CoverGrid, GRID_TOP } from '../grid/cover-grid';
 import { GRID_TEXTS } from '../grid/grid-texts';
 import { GridStore } from '../grid/grid.store';
@@ -55,6 +57,8 @@ export class CategoryView {
   /** In a browser: tells when the server was started again (design 016 E11). */
   protected readonly backend = inject(BackendStatus);
   protected readonly settings = inject(SettingsStore);
+  protected readonly dup = inject(DuplicatesStore);
+  protected readonly dt = DUPLICATES_TEXTS;
   /** The scan (category + time) the automatic thumbnails ran for – once per scan. */
   private autoThumbsFor: string | null = null;
   protected readonly jt = JOBS_TEXTS;
@@ -134,6 +138,22 @@ export class CategoryView {
     this.registerActions();
     const timer = setInterval(() => this.now.set(Date.now()), 30_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    // duplicates (design 010): the search reads the books of the shown category from here, and
+    // what it moved to the trash leaves the list at once – then the scan confirms it (E10)
+    this.dup.setBookSource(() => {
+      const id = this.categories.active()?.id;
+      return id ? { categoryId: id, books: this.store.books() } : null;
+    });
+    inject(DestroyRef).onDestroy(() => this.dup.setBookSource(() => null));
+    effect(() => {
+      const removed = this.dup.removed();
+      untracked(() => {
+        if (!removed || removed.categoryId !== this.categories.active()?.id) return;
+        this.dup.removed.set(null);
+        this.store.removeBooks(removed.ids);
+        if (!this.store.scanning()) void this.store.rescan();
+      });
+    });
     // setting `thumbs.auto` (design 007 E2 → 009): after a finished scan the missing covers of
     // that category are made in the background – quietly, the toolbar shows the progress
     effect(() => {
@@ -149,6 +169,10 @@ export class CategoryView {
         void this.job.start([id]);
       });
     });
+  }
+
+  protected openDuplicates(): void {
+    this.dialogs.show('duplicates');
   }
 
   protected openSettings(): void {
