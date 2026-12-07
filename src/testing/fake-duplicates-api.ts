@@ -1,0 +1,108 @@
+import { Injectable } from '@angular/core';
+import { DuplicatesApi } from '../app/core/duplicates/duplicates-api';
+import {
+  DedupeEvent,
+  DedupeGroup,
+  DupEvent,
+  DupGroup,
+  DupMember,
+  DupOptions,
+  DupStats,
+} from '../app/core/duplicates/duplicates.models';
+import { FsError } from '../app/core/errors/fs-error';
+
+/**
+ * Test double of `DuplicatesApi` (never import in app code): records calls, `emitFind` and
+ * `emitDedupe` send events to the listener of the last start.
+ */
+@Injectable()
+export class FakeDuplicatesApi extends DuplicatesApi {
+  /** `false` plays the browser: no way to remove copies. */
+  canRemove = true;
+  readonly calls: string[] = [];
+  /** The arguments of the starts, in order. */
+  readonly finds: { categoryId: string; options: DupOptions }[] = [];
+  readonly dedupes: { categoryId: string; groups: DedupeGroup[]; threshold: number }[] = [];
+  emitFind: (event: DupEvent) => void = () => undefined;
+  emitDedupe: (event: DedupeEvent) => void = () => undefined;
+  failWith: FsError | null = null;
+  /** The search a page joins (design 016 E11); `null` = nothing runs on the server. */
+  attached: string | null = null;
+  private seq = 0;
+
+  startFind(
+    categoryId: string,
+    options: DupOptions,
+    onEvent: (event: DupEvent) => void,
+  ): Promise<string> {
+    this.calls.push(`find ${categoryId}`);
+    if (this.failWith) return Promise.reject(this.failWith);
+    this.finds.push({ categoryId, options });
+    this.emitFind = onEvent;
+    return Promise.resolve(`duplicates-${++this.seq}`);
+  }
+
+  attachFind(onEvent: (event: DupEvent) => void): Promise<string | null> {
+    this.calls.push('attach');
+    if (this.failWith) return Promise.reject(this.failWith);
+    if (this.attached) this.emitFind = onEvent;
+    return Promise.resolve(this.attached);
+  }
+
+  startDedupe(
+    categoryId: string,
+    groups: DedupeGroup[],
+    threshold: number,
+    onEvent: (event: DedupeEvent) => void,
+  ): Promise<string> {
+    this.calls.push(`dedupe ${categoryId}`);
+    if (this.failWith) return Promise.reject(this.failWith);
+    this.dedupes.push({ categoryId, groups, threshold });
+    this.emitDedupe = onEvent;
+    return Promise.resolve(`dedupe-${++this.seq}`);
+  }
+
+  pause(jobId: string, paused: boolean): Promise<void> {
+    this.calls.push(`${paused ? 'pause' : 'resume'} ${jobId}`);
+    return Promise.resolve();
+  }
+
+  cancel(jobId: string): Promise<void> {
+    this.calls.push(`cancel ${jobId}`);
+    return Promise.resolve();
+  }
+}
+
+export function dupStats(overrides: Partial<DupStats> = {}): DupStats {
+  return {
+    books: 0,
+    hashed: 0,
+    fingerprinted: 0,
+    fromCache: 0,
+    notComparable: 0,
+    truncated: false,
+    ...overrides,
+  };
+}
+
+export function dupMember(bookId: string, overrides: Partial<DupMember> = {}): DupMember {
+  return { bookId, relation: 'identical', exact: 1, ...overrides };
+}
+
+export function dupGroup(id: number, members: DupMember[], kind?: DupGroup['kind']): DupGroup {
+  const weakest = (['name', 'similar', 'identical'] as const).find((r) =>
+    members.some((m) => m.relation === r),
+  );
+  return { id, kind: kind ?? weakest ?? 'identical', members };
+}
+
+/** The event a finished search sends. */
+export function dupDone(groups: DupGroup[], overrides: Partial<DupStats> = {}): DupEvent {
+  return {
+    kind: 'done',
+    groups,
+    stats: dupStats(overrides),
+    cancelled: false,
+    errorList: [],
+  };
+}
