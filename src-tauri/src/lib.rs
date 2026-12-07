@@ -155,6 +155,8 @@ pub fn run() {
             commands::load_reading_state,
             commands::toggle_fullscreen,
             commands::start_generate_thumbs,
+            commands::start_find_duplicates,
+            commands::start_dedupe,
             commands::pause_job,
             commands::cancel_job,
             commands::set_app_menu,

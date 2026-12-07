@@ -67,6 +67,13 @@ impl BookRegistry {
         self.guard.allows(&path).then_some(path)
     }
 
+    /// The guard of [`Self::path`] for a path of the scan cache (a job that reads "all books of
+    /// a category" before the category was opened, design 010): a link out of the library is no
+    /// book of it.
+    pub fn allows(&self, path: &std::path::Path) -> bool {
+        self.guard.allows(path)
+    }
+
     /// Forgets a category (removed or its folder/types changed).
     pub fn forget(&self, category_id: &str) {
         self.map

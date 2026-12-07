@@ -11,7 +11,9 @@
 use crate::app::{AppCore, Dirs, Options};
 use crate::categories::{CategoriesConfig, CategoriesLoaded};
 use crate::cover::Reply;
+use crate::duplicates::model::{DupEvent, DupOptions};
 use crate::error::{FsError, FsErrorCode};
+use crate::jobs::dedupe::{DedupeEvent, DedupeGroup};
 use crate::jobs::thumbs::JobEvent;
 use crate::legacy_import::LegacyImport;
 use crate::model::AppInfo;
@@ -306,6 +308,51 @@ pub async fn start_generate_thumbs(
     .await
 }
 
+/// Searches the duplicates of a category in the background (design 010); progress and the
+/// groups arrive as events, the id names the run for pause/cancel.
+#[tauri::command]
+pub async fn start_find_duplicates(
+    app: AppHandle,
+    category_id: String,
+    options: DupOptions,
+    on_event: Channel<DupEvent>,
+) -> Result<String, FsError> {
+    blocking(move || {
+        core(&app)?.start_find_duplicates(
+            &category_id,
+            options,
+            Arc::new(move |e| {
+                let _ = on_event.send(e);
+            }),
+        )
+    })
+    .await
+}
+
+/// Moves copies of books to the trash (design 010 E9): books by id, every copy checked again
+/// right before it goes. Desktop only – the server has no such command.
+#[tauri::command]
+pub async fn start_dedupe(
+    app: AppHandle,
+    category_id: String,
+    groups: Vec<DedupeGroup>,
+    threshold: u8,
+    on_event: Channel<DedupeEvent>,
+) -> Result<String, FsError> {
+    blocking(move || {
+        core(&app)?.start_dedupe(
+            &category_id,
+            groups,
+            threshold,
+            Arc::new(platform::trash::move_to_trash),
+            Arc::new(move |e| {
+                let _ = on_event.send(e);
+            }),
+        )
+    })
+    .await
+}
+
 /// Pauses / resumes a job (unknown id: it is over).
 #[tauri::command]
 pub async fn pause_job(app: AppHandle, job_id: String, paused: bool) -> Result<(), FsError> {
@@ -399,6 +446,6 @@ mod command_rules {
                 count += 1;
             }
         }
-        assert!(count >= 21);
+        assert!(count >= 23);
     }
 }
