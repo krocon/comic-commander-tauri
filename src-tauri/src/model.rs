@@ -84,3 +84,12 @@ pub struct CacheUsage {
     pub page_books: u64,
     pub page_bytes: u64,
 }
+
+/// Books the system handed to the app („Open with Comic Commander“, design 012 E1): the reader
+/// opens them under this pseudo category – like every book by ids, never by path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedBooks {
+    pub category_id: String,
+    pub books: Vec<BookEntry>,
+}

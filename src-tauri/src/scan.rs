@@ -47,6 +47,34 @@ pub fn match_extension(name: &str, extensions: &[String]) -> Option<BookFormat> 
     FORMATS.iter().find(|(e, _)| e == ext).map(|(_, f)| *f)
 }
 
+/// The entry of one file the system handed to the app („Open with“, design 012 E1) – as a scan
+/// would list it, without a category: `rel_path` is the name. `None` unless `path` is absolute,
+/// an existing file (a link to one counts) and named like a book.
+pub fn entry_for_file(path: &Path) -> Option<BookEntry> {
+    if !path.is_absolute() {
+        return None;
+    }
+    let name = path.file_name()?.to_str()?;
+    let all: Vec<String> = FORMATS.iter().map(|(e, _)| (*e).to_owned()).collect();
+    let format = match_extension(name, &all)?;
+    let meta = std::fs::metadata(path).ok().filter(|m| m.is_file())?;
+    let path_text = path.to_str()?.to_owned();
+    Some(BookEntry {
+        id: book_id(&path_text),
+        path: path_text,
+        rel_path: name.to_owned(),
+        name: name.to_owned(),
+        format,
+        size: meta.len(),
+        modified_ms: meta.modified().ok().and_then(|t| {
+            t.duration_since(UNIX_EPOCH)
+                .ok()
+                .and_then(|d| i64::try_from(d.as_millis()).ok())
+        }),
+        meta: None,
+    })
+}
+
 /// The id of a book: `fnv64(path)` as 16 hex digits (design 003 E1).
 pub fn book_id(path: &str) -> String {
     format!("{:016x}", crate::categories::fnv64(path.as_bytes()))

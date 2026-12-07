@@ -113,13 +113,38 @@ NSIS-Installer (SHA-256, Zeitstempel DigiCert). Schlüssel auf Hardware/HSM (heu
 
 Keine Signatur nötig.
 
-## Offen (Rest von Prompt 012)
+## Dateizuordnung (012 E1)
 
-- **E1** Dateizuordnung `.cbz/.cbr/.cb7/.cbt` („Öffnen mit Comic Commander“ → direkt im Leser).
-- **E2** Auto-Update (`tauri-plugin-updater`) – wie bei files-and-folders bewertet: erst nach Signierung und dem
-  ersten öffentlichen Release (`TAURI_SIGNING_PRIVATE_KEY` steht auskommentiert im Workflow).
-- `docs/licenses.md` als lesbare Übersicht (in files-and-folders `scripts/licenses.mjs`); About mit Link auf die
-  Lizenzhinweise.
+Die Pakete melden Comic Commander als Programm für `.cbz`, `.cbr`, `.cb7` und `.cbt` an
+(`bundle.fileAssociations` in `tauri.conf.json`, Rolle „Viewer“) – nicht für `.pdf`, `.zip`, `.rar`, `.7z`: dafür
+hat jedes System schon sein Programm, die App soll sich dort nicht vordrängen. „Öffnen mit Comic Commander“
+(oder ein Doppelklick, wenn der Nutzer die App als Standard wählt) öffnet das Buch **direkt im Leser**:
+
+- macOS liefert die Dateien als Ereignis (`RunEvent::Opened`, auch bei laufender App), Windows und Linux als
+  Argumente des Programms (`commands::files_of_args`). Die Hülle merkt sich die Pfade, das Fenster holt sie mit
+  `take_opened_books` – als Bücher mit Ids in der Pseudo-Kategorie `app::OPENED_CATEGORY`. Das Frontend nennt auch
+  hier nie einen Pfad.
+- Unter Windows und Linux startet ein zweiter Aufruf ein **zweites Fenster** (kein Single-Instance-Plugin: es
+  bräuchte unter Linux D-Bus als weitere Abhängigkeit). Zwei laufende Fenster schreiben beide den Lesestand –
+  das zuletzt geschlossene gewinnt.
+- Prüfen nach dem Bauen eines Pakets: Rechtsklick auf eine `.cbz` → „Öffnen mit“ nennt Comic Commander; das Buch
+  erscheint im Leser, `Esc` führt zu den Covern. Ohne Paket: `…/comic-commander-tauri /pfad/zum/Buch.cbz`.
+
+## Auto-Update (012 E2): später
+
+Entschieden: **noch nicht**. `tauri-plugin-updater` verlangt signierte Update-Pakete (eigenes Schlüsselpaar,
+`TAURI_SIGNING_PRIVATE_KEY` im Release-Workflow – dort auskommentiert vorbereitet) und eine `latest.json` am
+Release; sinnvoll ist das erst, wenn die Pakete auch für das Betriebssystem signiert sind (Developer ID /
+Windows-Zertifikat, s. oben) – sonst lädt die App Updates, die das System beim Start wieder beanstandet. Bis dahin:
+neue Versionen über die Release-Seite, Homebrew/winget (`distribution/`) bzw. „Check for Updates“ in Unraid.
+Schritte, wenn es so weit ist: Schlüssel mit `pnpm tauri signer generate` erzeugen und als Secret hinterlegen,
+Plugin + Capability `updater:default` ergänzen, `createUpdaterArtifacts` einschalten, Endpunkt auf
+`releases/latest/download/latest.json` – und die Abhängigkeit in `docs/architecture.md` begründen.
+
+## Lizenzen
+
+[`docs/licenses.md`](licenses.md): eigene Lizenz, fremde Bestandteile, die unRAR-Lizenz und was ein Release
+enthalten muss. Die vollständigen Texte erzeugt `pnpm notices`.
 
 ## Prüfen (Akzeptanz)
 

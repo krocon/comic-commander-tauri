@@ -56,6 +56,16 @@ impl BookRegistry {
         }
     }
 
+    /// Lists one book by hand – a file the system handed to the app (design 012 E1).
+    pub fn add(&self, category_id: &str, book_id: &str, path: PathBuf) {
+        self.map
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(category_id.to_owned())
+            .or_default()
+            .insert(book_id.to_owned(), path);
+    }
+
     pub fn path(&self, category_id: &str, book_id: &str) -> Option<PathBuf> {
         let path = self
             .map

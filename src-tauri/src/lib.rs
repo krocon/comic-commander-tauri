@@ -126,6 +126,13 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // files a file manager passed as arguments („Open with“, design 012 E1; macOS sends
+            // an event instead, see below)
+            {
+                use tauri::Manager;
+                app.state::<commands::AppState>()
+                    .push_opened(commands::files_of_args(std::env::args_os()));
+            }
             // trim the cover cache once per start, in the background
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -165,7 +172,23 @@ pub fn run() {
             commands::cache_usage,
             commands::clear_cache,
             commands::set_window_theme,
+            commands::take_opened_books,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, _event| {
+            // macOS hands files over as an event – also before the window exists and while the
+            // app runs (design 012 E1); the window asks for them with `take_opened_books`
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                use tauri::{Emitter, Manager};
+                let files: Vec<_> = urls
+                    .iter()
+                    .filter(|u| u.scheme() == "file")
+                    .filter_map(|u| u.to_file_path().ok())
+                    .collect();
+                _app.state::<commands::AppState>().push_opened(files);
+                let _ = _app.emit(commands::OPENED_EVENT, ());
+            }
+        });
 }

@@ -27,7 +27,9 @@
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: cccover: http://cccover.localhost ccpage: http://ccpage.localhost; font-src 'self' data:; connect-src ipc: http://ipc.localhost",
       "devCsp": null,
-      "dangerousDisableAssetCspModification": ["style-src"]
+      "dangerousDisableAssetCspModification": [
+        "style-src"
+      ]
     }
   },
   "bundle": {
@@ -37,7 +39,15 @@
     "resources": {
       "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
     },
-    "targets": ["deb", "rpm", "appimage", "dmg", "app", "msi", "nsis"],
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage",
+      "dmg",
+      "app",
+      "msi",
+      "nsis"
+    ],
     "publisher": "Marc Kronberg",
     "copyright": "© 2026 Marc Kronberg",
     "homepage": "https://github.com/krocon/comic-commander-tauri",
@@ -56,30 +66,88 @@
       "hardenedRuntime": true,
       "signingIdentity": null,
       "dmg": {
-        "windowSize": { "width": 660, "height": 400 },
-        "appPosition": { "x": 180, "y": 170 },
-        "applicationFolderPosition": { "x": 480, "y": 170 }
+        "windowSize": {
+          "width": 660,
+          "height": 400
+        },
+        "appPosition": {
+          "x": 180,
+          "y": 170
+        },
+        "applicationFolderPosition": {
+          "x": 480,
+          "y": 170
+        }
       }
     },
     "windows": {
       "certificateThumbprint": null,
       "digestAlgorithm": "sha256",
       "timestampUrl": "http://timestamp.digicert.com",
-      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
       "wix": {
         "language": "en-US",
         "upgradeCode": "7f69796d-3eda-5ea5-879f-e390896ff088"
       },
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["English", "German"],
+        "languages": [
+          "English",
+          "German"
+        ],
         "displayLanguageSelector": false
       }
     },
     "linux": {
-      "deb": { "section": "graphics" },
-      "rpm": { "release": "1" },
-      "appimage": { "bundleMediaFramework": false }
-    }
+      "deb": {
+        "section": "graphics"
+      },
+      "rpm": {
+        "release": "1"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "cbz"
+        ],
+        "name": "Comic Book Archive (ZIP)",
+        "description": "Comic book (CBZ)",
+        "role": "Viewer",
+        "mimeType": "application/vnd.comicbook+zip"
+      },
+      {
+        "ext": [
+          "cbr"
+        ],
+        "name": "Comic Book Archive (RAR)",
+        "description": "Comic book (CBR)",
+        "role": "Viewer",
+        "mimeType": "application/vnd.comicbook-rar"
+      },
+      {
+        "ext": [
+          "cb7"
+        ],
+        "name": "Comic Book Archive (7z)",
+        "description": "Comic book (CB7)",
+        "role": "Viewer",
+        "mimeType": "application/x-cb7"
+      },
+      {
+        "ext": [
+          "cbt"
+        ],
+        "name": "Comic Book Archive (TAR)",
+        "description": "Comic book (CBT)",
+        "role": "Viewer",
+        "mimeType": "application/x-cbt"
+      }
+    ]
   }
 }

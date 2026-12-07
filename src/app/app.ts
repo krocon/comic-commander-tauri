@@ -20,6 +20,7 @@ import { ThemeService } from './core/theme/theme.service';
 import { AppActions } from './features/menus/app-actions';
 import { DOCUMENT } from '@angular/common';
 import { Reader } from './features/reader/reader';
+import { OpenedFiles } from './features/reader/opened-files';
 import { ReaderService } from './features/reader/reader.service';
 import { DialogService } from './shared/dialog/dialog.service';
 
@@ -109,6 +110,8 @@ export class App {
     // in a browser (design 016 E11): a job started before this page was loaded, and the server
     // itself, which may be started again while the page stays open
     void inject(ThumbsJobStore).attach();
+    // comics the system handed over („Open with“, design 012 E1) go straight to the reader
+    inject(OpenedFiles).start(inject(DestroyRef));
     inject(BackendStatus).start(inject(DestroyRef));
   }
 }

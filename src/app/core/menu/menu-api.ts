@@ -22,7 +22,8 @@ export interface MenuSpec {
 }
 
 /**
- * Facade of the menu commands of the desktop app; the only place that listens to backend events.
+ * Facade of the menu commands of the desktop app; listens to the backend event `menu-action`
+ * (the other event of the app, `opened-files`, belongs to `BooksApi`).
  * In a browser there is no native menu and nothing to quit (design 016 E7) – nobody calls these.
  */
 @Injectable({ providedIn: 'root', useClass: forwardRef(() => BackendMenuApi) })

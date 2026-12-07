@@ -18,16 +18,24 @@ use crate::jobs::thumbs::{self, JobEvent};
 use crate::jobs::{Broadcast, JobHub};
 use crate::keymap_file::{self, KeymapOverrides};
 use crate::legacy_import::{self, LegacyImport};
-use crate::model::CacheUsage;
+use crate::model::{CacheUsage, OpenedBooks};
 use crate::reader::model::OpenedBook;
 use crate::reader::{self, ReaderService};
 use crate::reading_state::{ReadingPosition, ReadingState};
 use crate::scan_hub::{self, ScanEvent, ScanHub, Target};
 use crate::settings::{self, Effective, ImportReport, LoadedSettings, SettingsWarning};
-use crate::{opener, paths, scan_cache};
+use crate::{opener, paths, scan, scan_cache};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+/// The pseudo category of files the system handed to the app (design 012 E1). Shaped like a
+/// category id so every command takes it; `save_categories` never gives this id out (ids come
+/// from the clock and a counter) and `find_category` does not know it – nothing is scanned,
+/// no cover is served for it.
+pub const OPENED_CATEGORY: &str = "c0000000f11e5";
+/// Files taken from one hand-over.
+pub const MAX_OPENED: usize = 50;
 
 /// Where the app keeps its files – never inside the comic folders (legacy §10.2).
 #[derive(Debug, Clone)]
@@ -383,6 +391,28 @@ impl AppCore {
             self.reader().clear_cache();
         }
         Ok(self.cache_usage())
+    }
+
+    // --- files from the system (design 012 E1) ---------------------------------------------
+
+    /// Lists files the system handed to the desktop app („Open with“, a double click, a drop on
+    /// the icon) so the reader can open them by id. Only what is an existing file named like a
+    /// book; the rest is left out silently. The person at the keyboard chose these files – a
+    /// server has no such way in and never calls this.
+    pub fn register_opened_files(&self, paths: &[PathBuf]) -> OpenedBooks {
+        let books: Vec<_> = paths
+            .iter()
+            .filter_map(|p| scan::entry_for_file(p))
+            .take(MAX_OPENED)
+            .collect();
+        for b in &books {
+            self.registry
+                .add(OPENED_CATEGORY, &b.id, PathBuf::from(&b.path));
+        }
+        OpenedBooks {
+            category_id: OPENED_CATEGORY.to_owned(),
+            books,
+        }
     }
 
     // --- scans -----------------------------------------------------------------------------
@@ -1429,5 +1459,87 @@ mod tests {
         f.core.pause_job(&id, false);
         wait("job over", || lock(&f.core.thumbs_bus).is_none());
         assert!(f.core.clear_cache("covers").is_ok());
+    }
+
+    // --- files from the system (design 012 E1) -----------------------------------------------
+
+    #[test]
+    fn files_from_the_system_are_listed_for_the_reader_only() {
+        let f = fixture(false);
+        let outside = f.base.join("Downloads ü");
+        std::fs::create_dir(&outside).unwrap();
+        let book = outside.join("Hägar 01 🦸.cbz");
+        build::cbz(
+            &book,
+            &[
+                ("1.jpg", build::jpeg(60, 90, 1)),
+                ("2.jpg", build::jpeg(60, 90, 2)),
+            ],
+        );
+        std::fs::write(outside.join("notes.txt"), b"x").unwrap();
+        let opened = f.core.register_opened_files(&[
+            book.clone(),
+            outside.join("notes.txt"),
+            outside.join("missing.cbz"),
+            outside.clone(),
+            PathBuf::from("relative.cbz"),
+        ]);
+        assert_eq!(opened.category_id, OPENED_CATEGORY);
+        assert_eq!(opened.books.len(), 1);
+        let entry = &opened.books[0];
+        assert_eq!(entry.name, "Hägar 01 🦸.cbz");
+        assert_eq!(entry.rel_path, entry.name);
+        // the reader opens it by id and remembers the page
+        let log = Arc::new(Mutex::new(Vec::<ReaderEvent>::new()));
+        let l = log.clone();
+        let opened_book = f
+            .core
+            .open_book(
+                OPENED_CATEGORY,
+                &entry.id,
+                Arc::new(move |e| lock(&l).push(e)),
+            )
+            .unwrap();
+        assert_eq!(opened_book.pages.len(), 2);
+        f.core
+            .save_reading_position(OPENED_CATEGORY, &entry.id, 1, 2, 0)
+            .unwrap();
+        f.core.close_book(&opened_book.token);
+        // it is no category: nothing to scan, no cover, no thumbnails, and saving the
+        // categories never hands this id out
+        assert_eq!(
+            f.core
+                .open_category(OPENED_CATEGORY, Arc::new(|_| {}))
+                .unwrap_err()
+                .code,
+            FsErrorCode::UnknownCategory
+        );
+        let (tx, rx) = std::sync::mpsc::channel();
+        f.core.serve_cover(
+            &format!("/{OPENED_CATEGORY}.{}.0", entry.id),
+            Box::new(move |r| tx.send(r.status).unwrap()),
+        );
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), 404);
+        // a file nobody handed over stays unknown
+        assert_eq!(
+            f.core
+                .open_book(OPENED_CATEGORY, "0123456789abcdef", Arc::new(|_| {}))
+                .unwrap_err()
+                .code,
+            FsErrorCode::UnknownBook
+        );
+    }
+
+    #[test]
+    fn many_files_at_once_are_bounded() {
+        let f = fixture(false);
+        let paths: Vec<PathBuf> = (0..MAX_OPENED + 10)
+            .map(|i| {
+                let p = f.base.join(format!("b{i}.cbz"));
+                std::fs::write(&p, b"x").unwrap();
+                p
+            })
+            .collect();
+        assert_eq!(f.core.register_opened_files(&paths).books.len(), MAX_OPENED);
     }
 }

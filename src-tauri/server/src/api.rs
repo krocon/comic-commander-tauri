@@ -599,6 +599,7 @@ mod tests {
             "export_settings",
             "import_settings",
             "set_window_theme",
+            "take_opened_books",
             "nonsense",
         ] {
             let (status, e) = t.call(desktop, json!({})).await;

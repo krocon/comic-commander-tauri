@@ -21,6 +21,9 @@ const EN = {
   platform: 'Platform',
   license: 'License',
   licenseText: 'MIT',
+  components: 'Components',
+  componentsText:
+    'Open-source components and their licences: THIRD-PARTY-NOTICES.txt (ships with the app)',
   source: 'Source',
   close: 'Close',
 };

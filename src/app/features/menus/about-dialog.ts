@@ -22,6 +22,8 @@ import { MENUS_TEXTS } from './menus-texts';
         <dd>{{ info() ? info()!.os + ' · ' + info()!.arch : '–' }}</dd>
         <dt>{{ t.license }}</dt>
         <dd>{{ t.licenseText }}</dd>
+        <dt>{{ t.components }}</dt>
+        <dd>{{ t.componentsText }}</dd>
         <dt>{{ t.source }}</dt>
         <dd class="url">https://github.com/krocon/comic-commander-tauri</dd>
       </dl>

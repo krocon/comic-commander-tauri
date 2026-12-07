@@ -14,7 +14,7 @@ use crate::cover::Reply;
 use crate::error::{FsError, FsErrorCode};
 use crate::jobs::thumbs::JobEvent;
 use crate::legacy_import::LegacyImport;
-use crate::model::{AppInfo, CacheUsage};
+use crate::model::{AppInfo, CacheUsage, OpenedBooks};
 use crate::reader::model::{OpenedBook, ReaderEvent};
 use crate::reading_state::ReadingPosition;
 use crate::scan_hub::ScanEvent;
@@ -30,6 +30,33 @@ use tauri_plugin_dialog::DialogExt;
 #[derive(Default)]
 pub struct AppState {
     core: OnceLock<Arc<AppCore>>,
+    /// Files the system handed over that the window has not asked for yet (design 012 E1).
+    opened: std::sync::Mutex<Vec<std::path::PathBuf>>,
+}
+
+/// Event for the window: files were handed over while the app runs (it then asks for them).
+pub const OPENED_EVENT: &str = "opened-files";
+
+/// The paths among the arguments of the process: what a file manager passes on Windows and
+/// Linux („Open with“). Options and everything that is not absolute are no files of ours.
+pub fn files_of_args(
+    args: impl IntoIterator<Item = std::ffi::OsString>,
+) -> Vec<std::path::PathBuf> {
+    args.into_iter()
+        .skip(1)
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .take(crate::app::MAX_OPENED)
+        .collect()
+}
+
+impl AppState {
+    /// Remembers files for the window (bounded – the window takes them at its next question).
+    pub fn push_opened(&self, files: Vec<std::path::PathBuf>) {
+        let mut opened = self.opened.lock().unwrap_or_else(|e| e.into_inner());
+        let room = crate::app::MAX_OPENED.saturating_sub(opened.len());
+        opened.extend(files.into_iter().take(room));
+    }
 }
 
 /// Runs blocking work off the async runtime.
@@ -280,6 +307,23 @@ pub async fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, FsE
     Ok(on)
 }
 
+/// The books the system handed to the app since the last call („Open with Comic Commander“,
+/// design 012 E1) – listed for the reader, named by ids like every book.
+#[tauri::command]
+pub async fn take_opened_books(app: AppHandle) -> Result<OpenedBooks, FsError> {
+    blocking(move || {
+        let files = std::mem::take(
+            &mut *app
+                .state::<AppState>()
+                .opened
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()),
+        );
+        Ok(core(&app)?.register_opened_files(&files))
+    })
+    .await
+}
+
 // --- settings and caches (design 009) --------------------------------------------------------
 
 #[tauri::command]
@@ -463,6 +507,35 @@ pub fn serve_cover(app: &AppHandle, url_path: &str, respond: Box<dyn FnOnce(Repl
 
 #[cfg(test)]
 mod command_rules {
+    use super::{AppState, files_of_args};
+
+    #[test]
+    fn only_absolute_arguments_are_files() {
+        let abs = if cfg!(windows) {
+            r"C:\comics\a b.cbz"
+        } else {
+            "/comics/a b.cbz"
+        };
+        let args = ["/usr/bin/app", "--flag", "relative.cbz", "", abs]
+            .into_iter()
+            .map(std::ffi::OsString::from);
+        assert_eq!(files_of_args(args), vec![std::path::PathBuf::from(abs)]);
+        // the program itself is never a file to open
+        assert!(files_of_args([std::ffi::OsString::from(abs)]).is_empty());
+        let many =
+            std::iter::once("app".into()).chain((0..200).map(|_| std::ffi::OsString::from(abs)));
+        assert_eq!(files_of_args(many).len(), crate::app::MAX_OPENED);
+    }
+
+    #[test]
+    fn files_waiting_for_the_window_are_bounded() {
+        let state = AppState::default();
+        for _ in 0..3 {
+            state.push_opened(vec![std::path::PathBuf::from("/a.cbz"); 40]);
+        }
+        assert_eq!(state.opened.lock().unwrap().len(), crate::app::MAX_OPENED);
+    }
+
     /// Every `#[tauri::command]` in this file is an `async fn`.
     #[test]
     fn commands_are_async() {

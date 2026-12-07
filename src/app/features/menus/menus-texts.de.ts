@@ -20,6 +20,9 @@ export const MENUS_TEXTS_DE: Translation<MenusTextsEn> = {
   platform: 'Plattform',
   license: 'Lizenz',
   licenseText: 'MIT',
+  components: 'Bestandteile',
+  componentsText:
+    'Open-Source-Bestandteile und ihre Lizenzen: THIRD-PARTY-NOTICES.txt (liegt der App bei)',
   source: 'Quellcode',
   close: 'Schließen',
 };
