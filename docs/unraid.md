@@ -39,7 +39,7 @@ Den Ablageort der Vorlagen (`templates-user`) nennen die Community-Anleitungen; 
 | Feld | Im Container | Vorgabe | Bedeutung |
 |---|---|---|---|
 | WebUI (Port) | `8080` | `8080` | Port der Oberfläche; bei Konflikt nur den Host-Port ändern |
-| Comics (Pfad) | `/comics` | – | der Share mit den Comics, **Read Only** genügt |
+| Comics (Pfad) | `/comics` | – | der Share mit den Comics, **Read Only** genügt; nur Comic-Ordner mappen – was dort liegt, kann jeder im Netz herunterladen |
 | Appdata (Pfad) | `/config` | `/mnt/user/appdata/comic-commander` | Kategorien, Lesestand und der Cache (`cache/`, bis etwa 3 GB) |
 | Password | `CC_PASSWORD` | leer | optional; dann fragt der Browser danach (Benutzername beliebig) |
 | Allowed host names (advanced) | `CC_ALLOWED_HOSTS` | leer | nur für Reverse Proxy oder Namen mit Punkt, z. B. `comics.example.com,tower.fritz.box` |

@@ -99,13 +99,14 @@ fn default_threads() -> usize {
 
 impl AppCore {
     pub fn new(dirs: Dirs, options: Options) -> Arc<Self> {
+        let guard = folders::LinkGuard::new(options.library_roots.as_deref());
         Arc::new(Self {
             dirs,
             options,
             categories: Mutex::new(None),
             save_lock: Mutex::new(()),
-            hub: ScanHub::default(),
-            registry: Arc::new(BookRegistry::default()),
+            hub: ScanHub::guarded(guard.clone()),
+            registry: Arc::new(BookRegistry::with_guard(guard)),
             covers: OnceLock::new(),
             reader: OnceLock::new(),
             reading: Mutex::new(None),
@@ -283,7 +284,13 @@ impl AppCore {
 
     pub fn covers(&self) -> Arc<CoverService> {
         self.covers
-            .get_or_init(|| CoverService::new(&self.dirs.cache, default_threads()))
+            .get_or_init(|| {
+                CoverService::with_guard(
+                    &self.dirs.cache,
+                    default_threads(),
+                    folders::LinkGuard::new(self.library_roots()),
+                )
+            })
             .clone()
     }
 
@@ -469,11 +476,22 @@ impl AppCore {
     /// Joins the running job of `kind`: its id and – through `sink` – the last state and all
     /// later events. `None` when nothing runs (design 016 E11).
     pub fn attach_job(&self, kind: &str, sink: thumbs::Sink) -> Option<String> {
+        self.attach_job_while(kind, sink, None)
+    }
+
+    /// [`Self::attach_job`] for a listener that can go before the job does (a browser tab):
+    /// once `alive` says no, the job lets it go (review 016 #2).
+    pub fn attach_job_while(
+        &self,
+        kind: &str,
+        sink: thumbs::Sink,
+        alive: Option<crate::jobs::Alive>,
+    ) -> Option<String> {
         if kind != thumbs::KIND {
             return None;
         }
         let (id, bus) = lock(&self.thumbs_bus).clone()?;
-        bus.subscribe(sink).then_some(id)
+        bus.subscribe_while(sink, alive).then_some(id)
     }
 
     /// Pauses / resumes a job (unknown id: it is over).
@@ -661,6 +679,76 @@ mod tests {
                 .code,
             FsErrorCode::UnknownCategory
         );
+    }
+
+    /// Review 016 #1: with library roots a link that is named like a book must not lead out of
+    /// them – not in the list, and not when it is turned around after the scan.
+    #[cfg(unix)]
+    #[test]
+    fn a_book_link_out_of_the_library_is_neither_listed_nor_served() {
+        use std::os::unix::fs::symlink;
+        let f = fixture(true);
+        let outside = f.base.join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        let secret = outside.join("secret.cbz");
+        build::cbz(&secret, &[("1.jpg", build::jpeg(40, 60, 1))]);
+        build::cbz(
+            &f.lib.join("real.cbz"),
+            &[("1.jpg", build::jpeg(40, 60, 2))],
+        );
+        symlink(&secret, f.lib.join("leak.cbz")).unwrap();
+        symlink(f.lib.join("real.cbz"), f.lib.join("inside.cbz")).unwrap();
+        let saved = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap();
+        let cat = saved.categories[0].id.clone();
+        let mut names: Vec<String> = scan(&f, &cat).into_iter().map(|b| b.name).collect();
+        names.sort();
+        assert_eq!(names, ["inside.cbz", "real.cbz"]);
+        let leak = crate::scan::book_id(&f.lib.join("leak.cbz").to_string_lossy());
+        assert_eq!(
+            f.core.resolve_book(&cat, &leak).unwrap_err().code,
+            FsErrorCode::UnknownBook
+        );
+        // a listed link is pointed somewhere else: refused when it is used
+        let inside = f.lib.join("inside.cbz");
+        let id = crate::scan::book_id(&inside.to_string_lossy());
+        assert_eq!(f.core.resolve_book(&cat, &id).unwrap(), inside);
+        std::fs::remove_file(&inside).unwrap();
+        symlink(&secret, &inside).unwrap();
+        assert_eq!(
+            f.core.resolve_book(&cat, &id).unwrap_err().code,
+            FsErrorCode::UnknownBook
+        );
+        assert_eq!(cover(&f.core, &format!("/{cat}.{id}.0")).status, 404);
+        assert_eq!(
+            f.core.open_book(&cat, &id, reader_sink()).unwrap_err().code,
+            FsErrorCode::UnknownBook
+        );
+    }
+
+    /// Without library roots (the desktop app) links to books are followed as before.
+    #[cfg(unix)]
+    #[test]
+    fn without_roots_a_book_link_is_followed() {
+        use std::os::unix::fs::symlink;
+        let f = fixture(false);
+        let outside = f.base.join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        build::cbz(
+            &outside.join("far.cbz"),
+            &[("1.jpg", build::jpeg(40, 60, 1))],
+        );
+        symlink(outside.join("far.cbz"), f.lib.join("link.cbz")).unwrap();
+        let saved = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap();
+        let cat = saved.categories[0].id.clone();
+        let books = scan(&f, &cat);
+        assert_eq!(books.len(), 1);
+        assert!(f.core.resolve_book(&cat, &books[0].id).is_ok());
     }
 
     #[test]
@@ -940,6 +1028,29 @@ mod tests {
         );
         assert_eq!(f.core.attach_job("other", recorder().0), None);
         assert!(!done(&first_log), "the job waits while it is paused");
+        // review 016 #2: listeners whose client is gone do not pile up while the job is paused
+        let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let tabs: Vec<thumbs::Sink> = (0..50)
+            .map(|_| {
+                let (sink, _) = recorder();
+                let g = gone.clone();
+                let alive: crate::jobs::Alive =
+                    Arc::new(move || !g.load(std::sync::atomic::Ordering::SeqCst));
+                assert!(
+                    f.core
+                        .attach_job_while(thumbs::KIND, sink.clone(), Some(alive))
+                        .is_some()
+                );
+                sink
+            })
+            .collect();
+        assert!(tabs.iter().all(|t| Arc::strong_count(t) == 2));
+        gone.store(true, std::sync::atomic::Ordering::SeqCst);
+        // the next tab that joins lets them go – no event is needed for that
+        let (late, _) = recorder();
+        assert!(f.core.attach_job(thumbs::KIND, late).is_some());
+        assert!(tabs.iter().all(|t| Arc::strong_count(t) == 1));
+        assert!(!done(&first_log));
         f.core.pause_job(&id, false);
         wait("done for both", || done(&first_log) && done(&second_log));
         assert!(!lock(&second_log).is_empty() && lock(&second_log).len() <= lock(&first_log).len());

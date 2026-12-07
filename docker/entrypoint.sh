@@ -20,6 +20,10 @@ case "$PUID$PGID" in
     exit 2
     ;;
 esac
+if [ "${#PUID}" -gt 9 ] || [ "${#PGID}" -gt 9 ]; then
+  echo "Comic Commander cannot start: PUID and PGID are too big (PUID=$PUID, PGID=$PGID)" >&2
+  exit 2
+fi
 case "$UMASK" in
   '' | *[!0-7]*)
     echo "Comic Commander cannot start: UMASK must be octal, e.g. 022 (UMASK=$UMASK)" >&2
@@ -34,6 +38,13 @@ if [ "$#" -gt 0 ]; then
 fi
 
 if [ "$(id -u)" = "0" ]; then
+  case "$PUID" in
+    *[!0]*) ;;
+    *)
+      # allowed (some shares can only be read by root), but nothing is given up then
+      echo "Comic Commander: PUID=0 – the server runs as root. Use the owner of the comics instead (Unraid: 99)." >&2
+      ;;
+  esac
   for dir in "$CONFIG" "$CACHE"; do
     mkdir -p "$dir"
     # only when the owner differs: a big cache is not walked on every start

@@ -79,9 +79,23 @@ impl Outbox {
     }
 
     pub fn send<T: Serialize>(&self, event: &T) {
+        // nobody there: do not even write the JSON (review 016 #2)
+        if !self.is_open() {
+            return;
+        }
         if let Ok(json) = serde_json::to_string(event) {
             self.push(json);
         }
+    }
+
+    /// Somebody still reads: the stream exists and was not cut off. A run that keeps listeners
+    /// for a long time asks this to let the dead ones go (`cc_lib::jobs::Alive`).
+    pub fn is_open(&self) -> bool {
+        self.tx
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|tx| !tx.is_closed())
     }
 }
 
@@ -177,6 +191,24 @@ mod tests {
     /// The text of an event as it goes over the wire.
     fn wire(event: Event) -> String {
         format!("{event:?}")
+    }
+
+    /// Review 016 #2: a run asks its listener whether the client is still there.
+    #[tokio::test]
+    async fn an_outbox_knows_when_nobody_reads() {
+        let (_, p) = permit();
+        let (outbox, stream) = channel(p);
+        assert!(outbox.is_open());
+        drop(stream); // the client went away
+        assert!(!outbox.is_open());
+        outbox.send(&serde_json::json!({"kind": "late"})); // dropped, no panic
+        // cut off because the client was too slow
+        let (_, p) = permit();
+        let (outbox, _stream) = channel(p);
+        for _ in 0..=MAX_QUEUED {
+            outbox.push("{}".into());
+        }
+        assert!(!outbox.is_open());
     }
 
     #[tokio::test]

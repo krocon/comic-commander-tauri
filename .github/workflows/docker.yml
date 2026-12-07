@@ -62,7 +62,10 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       image: ${{ steps.v.outputs.image }}
     steps:
+      # the token does not stay in .git/config while the image's scripts run (review 016 #10)
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Version and image name
         id: v
         run: |

@@ -11,9 +11,19 @@ use std::sync::Mutex;
 #[derive(Default)]
 pub struct BookRegistry {
     map: Mutex<HashMap<String, HashMap<String, PathBuf>>>,
+    /// Asked every time a path is handed out (review 016 #1): a listed book whose path was
+    /// turned into a link out of the library since the scan is not there any more.
+    guard: crate::folders::LinkGuard,
 }
 
 impl BookRegistry {
+    pub fn with_guard(guard: crate::folders::LinkGuard) -> Self {
+        Self {
+            map: Mutex::default(),
+            guard,
+        }
+    }
+
     pub fn apply(&self, category_id: &str, event: &ScanEvent) {
         let mut map = self.map.lock().unwrap_or_else(|e| e.into_inner());
         let books = map.entry(category_id.to_owned()).or_default();
@@ -47,12 +57,14 @@ impl BookRegistry {
     }
 
     pub fn path(&self, category_id: &str, book_id: &str) -> Option<PathBuf> {
-        self.map
+        let path = self
+            .map
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(category_id)?
             .get(book_id)
-            .cloned()
+            .cloned()?;
+        self.guard.allows(&path).then_some(path)
     }
 
     /// Forgets a category (removed or its folder/types changed).

@@ -77,6 +77,37 @@ pub fn inside_roots(roots: &[PathBuf], path: &Path) -> bool {
     })
 }
 
+/// Keeps files behind links inside the library (review 016 #1). The check of a category's
+/// folder ([`check_inside`]) says nothing about a link *in* it that is named like a book or a
+/// cover: followed blindly, it would hand out any file the server can read. Without roots (the
+/// desktop app) everything is allowed, as before.
+#[derive(Clone, Default)]
+pub struct LinkGuard {
+    roots: Option<std::sync::Arc<[PathBuf]>>,
+}
+
+impl LinkGuard {
+    pub fn new(roots: Option<&[PathBuf]>) -> Self {
+        Self {
+            roots: roots.map(|r| r.to_vec().into()),
+        }
+    }
+
+    /// `path` – with every link on the way resolved – lies inside the roots. A path that cannot
+    /// be resolved (gone, a broken link) is refused: there is nothing to read.
+    pub fn allows(&self, path: &Path) -> bool {
+        let Some(roots) = &self.roots else {
+            return true;
+        };
+        let Ok(real) = fs::canonicalize(path) else {
+            return false;
+        };
+        roots
+            .iter()
+            .any(|root| fs::canonicalize(root).is_ok_and(|r| real.starts_with(r)))
+    }
+}
+
 /// `Ok` without roots (the desktop app) or when `path` is inside one of them.
 pub fn check_inside(roots: Option<&[PathBuf]>, path: &Path) -> Result<(), FsError> {
     match roots {
@@ -199,6 +230,38 @@ mod tests {
     /// The real place of a temp folder (macOS: `/var` is a link to `/private/var`).
     fn real(dir: &tempfile::TempDir) -> PathBuf {
         fs::canonicalize(dir.path()).unwrap()
+    }
+
+    /// Review 016 #1.
+    #[cfg(unix)]
+    #[test]
+    fn the_link_guard_follows_links_only_inside_the_roots() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let base = real(&dir);
+        let lib = base.join("lib");
+        fs::create_dir_all(lib.join("sub")).unwrap();
+        fs::create_dir(base.join("out")).unwrap();
+        fs::write(lib.join("sub/a.cbz"), b"a").unwrap();
+        fs::write(base.join("out/secret"), b"s").unwrap();
+        symlink(lib.join("sub/a.cbz"), lib.join("in.cbz")).unwrap();
+        symlink(base.join("out/secret"), lib.join("leak.cbz")).unwrap();
+        symlink(base.join("out"), lib.join("dir")).unwrap();
+        symlink(lib.join("gone"), lib.join("broken.cbz")).unwrap();
+        // the roots as the user wrote them – here through a link (macOS: the temp folder)
+        let guard = LinkGuard::new(Some(&[dir.path().join("lib")]));
+        assert!(guard.allows(&lib.join("sub/a.cbz")));
+        assert!(guard.allows(&lib.join("in.cbz")));
+        assert!(!guard.allows(&lib.join("leak.cbz")));
+        // a folder on the way that is a link out of the library
+        assert!(!guard.allows(&lib.join("dir/secret")));
+        assert!(!guard.allows(&lib.join("broken.cbz")));
+        assert!(!guard.allows(&lib.join("sub/../../out/secret")));
+        // without roots (the desktop app): everything, also what is not there
+        let open = LinkGuard::default();
+        assert!(open.allows(&lib.join("leak.cbz")));
+        assert!(open.allows(&lib.join("broken.cbz")));
+        assert!(LinkGuard::new(None).allows(&base.join("out/secret")));
     }
 
     #[test]

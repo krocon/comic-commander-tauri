@@ -53,7 +53,12 @@ docker/smoke-test.sh comic-commander:dev      # Start, Scan, Cover, Zugangsschut
 
 Der Container startet als root nur, um `/config` dem Benutzer `PUID:PGID` zu übergeben (Docker legt gemappte Ordner
 als root an), und gibt die Rechte dann endgültig ab (`setpriv`, keine neuen Privilegien). Mit `--user` gestartet
-läuft der Server direkt als dieser Benutzer – dann muss `/config` ihm schon gehören.
+läuft der Server direkt als dieser Benutzer – dann muss `/config` ihm schon gehören. Zwei Hinweise:
+
+- Gehört der Ordner hinter `CC_CONFIG_DIR` bzw. `CC_CACHE_DIR` jemand anderem, übergibt ihn der Start **mit allem
+  darin** an `PUID:PGID` (`chown -R`). Dort also nur einen eigenen Ordner mappen, nie einen mit anderen Daten.
+- `PUID=0` ist möglich, dann läuft der Server aber als root und gibt nichts ab (das Log warnt). Besser den
+  Besitzer der Comics eintragen.
 
 ## Einstellungen (Umgebungsvariablen)
 
@@ -75,19 +80,30 @@ Falsche Werte beenden den Start mit einer Meldung im Log (`docker logs comic-com
 ## Zugang und Sicherheit
 
 Der Server ist für das **eigene Netz** gedacht: ohne `CC_PASSWORD` darf jeder, der ihn erreicht, lesen, Kategorien
-ändern und Jobs starten. Immer aktiv sind:
+ändern und Jobs starten – und jede Datei unter `/comics` herunterladen, die eine der Endungen einer Kategorie
+hat (auch `.zip`, `.pdf`, `.rar`, wenn man sie einträgt). **Nur Ordner mit Comics mappen**, keine Shares, in denen
+auch Backups oder private PDFs liegen. Immer aktiv sind:
 
 - **Hostnamen-Prüfung** (gegen DNS-Rebinding): Der Server antwortet nur auf IP-Adressen, `localhost`, Namen ohne
   Punkt (`tower`), `*.local`, `*.lan`, `*.home`, `*.home.arpa`, `*.internal` und die Namen aus `CC_ALLOWED_HOSTS`.
   Sonst: `403` mit dem Hinweis, welcher Name fehlt – dieselbe Zeile steht im Log.
-- **Herkunfts-Prüfung**: Commands, Cover, Seiten und Downloads gibt es nur für die eigenen Seiten (`Sec-Fetch-Site`,
-  `Origin`, ein eigener Header). Eine fremde Webseite kann weder Befehle schicken noch Bilder einbetten.
-- **Bibliothekswurzeln**: Kategorien nur unter `/comics`; auch ein Link in der Sammlung führt nicht hinaus.
+- **Herkunfts-Prüfung**: Commands nimmt der Server nur von den eigenen Seiten an (eigener Header und JSON, dazu
+  `Origin` und `Sec-Fetch-Site`). Cover, Seiten und Downloads kann eine fremde Webseite nicht lesen oder einbetten:
+  jede Antwort trägt `Cross-Origin-Resource-Policy: same-origin`, über HTTPS und `localhost` weist der Server solche
+  Anfragen zusätzlich selbst ab (`Sec-Fetch-Site` schicken Browser über einfaches HTTP nicht mit).
+- **Bibliothekswurzeln**: Kategorien nur unter `/comics`. Auch ein Link in der Sammlung führt nicht hinaus: Ordner-Links
+  folgt der Scan nie, und ein Link auf eine Datei außerhalb wird weder gelistet noch ausgeliefert.
 - Strikte Content-Security-Policy, kein CORS, Grenzen für Anfragen (2 MiB), Ereignisströme (32) und Downloads (16).
 - Bücher sind feindliche Eingaben – dieselben Grenzen wie in der Desktop-App (Einträge, Größen, Pixel, Zeit).
 
 **Passwort**: `CC_PASSWORD` schützt alles außer `GET /api/health`. HTTP Basic überträgt das Passwort bei jeder
-Anfrage – außerhalb des eigenen Netzes nur hinter HTTPS.
+Anfrage – außerhalb des eigenen Netzes nur hinter HTTPS. Ein falsches Passwort wird eine Sekunde verzögert
+beantwortet, das **bremst Durchprobieren aber kaum** (viele Versuche gleichzeitig, keine Sperre): ein langes,
+zufälliges Passwort wählen, und von außen zusätzlich die Access List bzw. Sperren des Reverse Proxy nutzen.
+
+**Kein Schutz gegen Überlastung**: Die Grenzen (512 Verbindungen, 32 Ereignisströme, 16 Downloads) gelten für alle
+zusammen. Wer den Server erreicht, kann sie mit hängenden Verbindungen belegen, bis er sie wieder schließt – ein
+Grund mehr, ihn nur im eigenen Netz oder hinter einem Proxy zu betreiben.
 
 **HTTPS und Zugriff von außen**: Der Server spricht kein TLS. Davor gehört ein Reverse Proxy, z. B. Nginx Proxy
 Manager auf Unraid:

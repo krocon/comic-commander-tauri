@@ -8,7 +8,7 @@
 > und [Docker FAQ](https://forums.unraid.net/topic/57181-docker-faq/). Einen eigenen Auftrag `016-….md` gibt es
 > nicht; Ziel und Akzeptanzkriterien stehen deshalb hier.
 > Vorlage: legacy §1 (comiccommander war ein Server mit `docker/comic-commander/docker-compose-unraid.yml`), §10.
-> Braucht: 002–008, 011, 014, 015 (alle fertig). Gemeinsame Regeln: [`000-arbeitsweise.md`](000-arbeitsweise.md).
+> Braucht: 002–008, 011, 014, 015 (alle fertig). Gemeinsame Regeln: [`000-arbeitsweise.md`](../000-arbeitsweise.md).
 
 ## Ziel
 
@@ -140,7 +140,7 @@ export interface FolderListing {
 | `CC_LIBRARY_ROOTS` | `/comics` | Wurzeln der Sammlung (mehrere wie `PATH` getrennt), E9 |
 | `CC_BIND` / `CC_PORT` | `0.0.0.0` / `8080` | ohne Container ist der Standard `127.0.0.1`; eine andere Adresse verlangt `CC_LIBRARY_ROOTS` |
 | `CC_WEB_DIR` | `/app/web` | das gebaute Frontend |
-| `CC_PASSWORD` | – | gesetzt → HTTP Basic (Benutzername beliebig), fester Vergleich in konstanter Zeit, Verzögerung nach Fehlversuch |
+| `CC_PASSWORD` | – | gesetzt → HTTP Basic (Benutzername beliebig), fester Vergleich in konstanter Zeit, 1 s Pause je Fehlversuch (keine Sperre – s. Review #4) |
 | `CC_ALLOWED_HOSTS` | – | weitere Hostnamen (Reverse-Proxy-Domain), `*` schaltet die Prüfung ab |
 | `CC_MAX_OPEN_BOOKS` | `8` | offene Bücher des Lesers (E11) |
 | `PUID` / `PGID` / `UMASK` | `99` / `100` / `022` | nur `docker/entrypoint.sh` |
@@ -311,6 +311,31 @@ auf Marcs Unraid, amd64-Image.
 - Einmal direkt nach einem Neustart des Containers: Regal kurz „gestreift“ gezeichnet, nach dem Neuladen in Ordnung;
   nicht reproduzierbar.
 
+## Review (Phase 6, 07.12.2026)
+
+Separater Agent (nicht der Autor), Auftrag: HTTP-Fläche, Wurzeln, Container, Workflow, Frontend-Transport – alle
+Dateien gelesen, Verdachtsfälle gegen das Image `comic-commander:dev` nachgestellt.
+
+| # | Schwere | Befund | Ergebnis |
+|---|---|---|---|
+| 1 | mittel | Ein **Link auf eine Datei** in der Sammlung (`x.cbz -> /etc/passwd`) wurde gescannt und über `/download` roh ausgeliefert; geprüft war nur der Ordner der Kategorie. Nachgestellt: `/etc/passwd` und `categories.json` kamen zurück | **behoben**: `folders::LinkGuard` – der Scan listet solche Links nicht (`WalkOptions.guard`), `BookRegistry::path` gibt keinen Pfad heraus, der (auch nachträglich) hinausführt, Sidecars und Thumbnail-Job ebenso. Tests: `app::a_book_link_out_of_the_library_is_neither_listed_nor_served` (zuerst rot), `folders::the_link_guard_…`, `sidecar::only_allowed_sidecars_are_used`; Rauchtest mit `leak.cbz`. Desktop (ohne Wurzeln) unverändert: `app::without_roots_a_book_link_is_followed` |
+| 2 | mittel | Jedes `attach_job` ließ einen Empfänger bis zum Job-Ende zurück; bei pausiertem Job unbegrenzt (gemessen 1,3 KB je Aufruf) | **behoben**: `Broadcast::subscribe_while` mit `Alive` – tote Empfänger gehen mit dem nächsten Ereignis oder Empfänger; `Outbox::is_open`, kein JSON mehr für tote Ströme. Tests: `jobs::broadcast_lets_dead_listeners_go`, `events::an_outbox_knows_when_nobody_reads`, Erweiterung von `app::a_running_thumbnail_job_can_be_joined` |
+| 3 | niedrig | Kein Zeitlimit für Anfrage-Körper und für das Schreiben; die Grenzen (512/32/16) gelten für alle zusammen | **zum Teil behoben**: Körper eines Commands höchstens 30 s (`408`; Test `api::a_body_that_never_arrives_is_given_up`). **Offen**: hängende Downloads/Ströme und ein Anteil je Client – als Grenze in `docs/server.md` genannt, Folge-Idee |
+| 4 | niedrig | Die Pause nach falschem Passwort begrenzt Durchprobieren nicht (200 parallele Versuche in 1,08 s) | **dokumentiert** (`docs/server.md`: langes Passwort, Sperren des Proxy), Wortlaut hier korrigiert; eine Sperre je Adresse ist eine Folge-Idee (hinter einem Proxy träfe sie alle) |
+| 5 | Hinweis | `Sec-Fetch-Site` kommt über einfaches HTTP im Heimnetz nicht an; Cover/Seiten/Downloads schützt dort nur CORP | **dokumentiert** in `guard.rs` und `docs/server.md`; Commands bleiben durch Header + JSON geschützt |
+| 6 | Hinweis | `PUID=0` lässt den Server als root laufen | **Warnung** im Log + Doku (bewusst erlaubt: manche Shares liest nur root) |
+| 7 | Hinweis | Die Warteschlange eines Stroms ist nach Anzahl begrenzt, nicht nach Bytes | offen (Folge-Idee); bei 32 Strömen und sehr großen Bibliotheken einige 10 MB |
+| 8 | Hinweis | `/download` liefert jede Datei mit einer Buch-Endung | **dokumentiert**: nur Comic-Ordner mappen |
+| 9 | Hinweis | Fehlerantworten tragen OS-Meldungen; eine Panik käme im Wortlaut zum Client | Panik-Text **behoben** (fester Text, Test `api::a_panic_in_a_command_tells_the_client_nothing`); OS-Meldungen bleiben (das UI zeigt sie nie, der Pfad ist der des Clients) |
+| 10 | Hinweis | Workflow: Checkout-Token bleibt liegen, während Skripte des Pull Requests laufen | **behoben**: `persist-credentials: false`; `packages: write` im Build-Job bleibt (Fork-PRs bekommen ohnehin nur Lesezugriff) |
+| 11 | Hinweis | `chown -R` auf einen falsch gemappten Ordner; rohe Meldung bei riesiger `PUID`; Reader-Token/Instanz sind keine Geheimnisse | Doku-Hinweis, eigene Meldung für zu große Zahlen; Token bleiben, sie sind keine Zugriffsgrenze |
+
+Geprüft und für tragfähig befunden (mit Läufen gegen das Image): Host-Liste gegen DNS-Rebinding, Commands gegen
+fremde Seiten, CSP-Hash, Antwort-Header auf jeder Antwort, nur `/api/health` ohne Passwort, Wurzeln für Ordner
+(`..`, `~`, Ordner-Link, alte `categories.json`), statische Dateien (`..`, kodierte Trenner, NUL), `Content-Disposition`
+ohne Header-Injektion, Strom-Plätze werden frei, Rechteabgabe im Container (99:100, keine Capabilities,
+`NoNewPrivs`), Unraid-Vorlage (Passwort maskiert, nicht privilegiert), Frontend ohne `innerHTML` mit Daten.
+
 ## Fortschritt
 
 - [x] Phase 1 Design (Bestand, Machbarkeitsprobe, Unraid-Regeln gelesen) – freigegeben 06.12.2026
@@ -319,4 +344,5 @@ auf Marcs Unraid, amd64-Image.
 - [x] Phase 3 Frontend: Transport, Web-Unterschiede, FolderPicker
 - [x] Phase 4 Container (Dockerfile, Entrypoint, Vorlage, Workflow) + Ende-zu-Ende (Image im Browser)
 - [x] Phase 5 Doku (`architecture.md`, `server.md`, `unraid.md`, `release.md`, README, `CLAUDE.md` §1–§4)
-- [ ] Phase 6 Review (separater Agent) + Abschlussprüfung
+- [x] Phase 6 Review (separater Agent, Befunde s. o.) + Abschlussprüfung (`pnpm check`, Image neu gebaut,
+      Rauchtest, Debug-Build der Desktop-App)

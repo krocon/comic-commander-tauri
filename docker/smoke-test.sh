@@ -54,6 +54,8 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
     z.writestr("Seite 02.jpg", base64.b64decode(sys.argv[2]))
 PY
 head -c 2048 /dev/urandom > "$WORK/comics/kaputt.cbz"
+# a link that is named like a book and leads out of the library (review 016 #1)
+ln -s /etc/passwd "$WORK/comics/leak.cbz"
 before="$(cd "$WORK/comics" && find . -type f -exec cksum {} + | sort)"
 
 step "version"
@@ -95,6 +97,7 @@ for line in sys.stdin:
                 print(b["id"])
 ')"
 [ -n "$book" ] || fail "the book with umlaut and emoji was not found"
+if echo "$scan" | grep -q 'leak\.cbz'; then fail "a link out of the library was listed as a book"; fi
 
 step "cover and page"
 type="$(curl -s -o "$WORK/cover.jpg" -w '%{content_type}' "$BASE/cover/$cat.$book.0")"

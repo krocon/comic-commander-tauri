@@ -113,8 +113,13 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 
 /// The request comes from our own pages (or from no browser at all).
 ///
-/// - `Sec-Fetch-Site` (every current browser sends it): `same-origin` for commands; resources
-///   also with `none` (the address typed, a bookmark).
+/// - `Sec-Fetch-Site`: `same-origin` for commands; resources also with `none` (the address
+///   typed, a bookmark). Browsers send it only to trustworthy origins – HTTPS and `localhost`.
+///   Over plain HTTP in the home network (`http://tower:8080`) it is missing, and missing
+///   counts as "no browser" (review 016 #5). There commands are still safe (the next two
+///   points), and covers, pages and downloads cannot be read by another site because every
+///   answer carries `Cross-Origin-Resource-Policy: same-origin` ([`security_headers`]) – the
+///   browser drops the embedded answer, the server has sent it nevertheless.
 /// - `Origin`, when sent, names this host.
 /// - a command carries [`REQUEST_HEADER`] and JSON – both need a preflight from elsewhere.
 pub fn same_origin(kind: Kind, headers: &HeaderMap, host: &str) -> bool {

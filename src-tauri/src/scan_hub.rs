@@ -137,6 +137,8 @@ struct Inner {
     slot_free: Condvar,
     max_parallel: usize,
     dir_delay: Duration,
+    /// Which links to books a walk may follow (review 016 #1).
+    guard: crate::folders::LinkGuard,
     walks: AtomicUsize,
     /// Scan threads alive (also while they deliver their last events).
     threads: AtomicUsize,
@@ -174,6 +176,15 @@ fn deliver(sink: &Sink, event: ScanEvent) {
 impl ScanHub {
     /// `dir_delay` slows every folder down – only for tests of concurrent scans.
     pub fn with_options(max_parallel: usize, dir_delay: Duration) -> Self {
+        Self::build(max_parallel, dir_delay, Default::default())
+    }
+
+    /// The hub of a server: links to books are followed only inside the library.
+    pub fn guarded(guard: crate::folders::LinkGuard) -> Self {
+        Self::build(MAX_PARALLEL, Duration::ZERO, guard)
+    }
+
+    fn build(max_parallel: usize, dir_delay: Duration, guard: crate::folders::LinkGuard) -> Self {
         Self {
             inner: Arc::new(Inner {
                 running: Mutex::new(HashMap::new()),
@@ -181,6 +192,7 @@ impl ScanHub {
                 slot_free: Condvar::new(),
                 max_parallel: max_parallel.max(1),
                 dir_delay,
+                guard,
                 walks: AtomicUsize::new(0),
                 threads: AtomicUsize::new(0),
                 meta_active: Mutex::new(0),
@@ -677,6 +689,7 @@ fn scan_once(
     let mut last_progress = Instant::now();
     let opts = WalkOptions {
         dir_delay: inner.dir_delay,
+        guard: Some(&inner.guard),
         ..WalkOptions::new(&target.extensions)
     };
     let result = scan::walk(

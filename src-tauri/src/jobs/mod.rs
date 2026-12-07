@@ -121,8 +121,13 @@ impl Reporter {
 /// A listener of a [`Broadcast`].
 pub type Listener<E> = Arc<dyn Fn(E) + Send + Sync>;
 
+/// Says whether somebody still reads what a listener passes on (an event stream of the server:
+/// its client is connected).
+pub type Alive = Arc<dyn Fn() -> bool + Send + Sync>;
+
 struct BroadcastInner<E> {
-    listeners: Vec<Listener<E>>,
+    /// A listener without [`Alive`] stays until the run is over.
+    listeners: Vec<(Listener<E>, Option<Alive>)>,
     last: Option<E>,
     closed: bool,
 }
@@ -152,25 +157,48 @@ impl<E: Clone> Broadcast<E> {
 
     /// Adds a listener – it gets the last event at once; `false` when the run is over.
     pub fn subscribe(&self, listener: Listener<E>) -> bool {
+        self.subscribe_while(listener, None)
+    }
+
+    /// [`Self::subscribe`] for a listener that may go before the run is over: once `alive` says
+    /// no, it is let go with the next event or the next listener (review 016 #2 – a paused job
+    /// sends nothing, and every reloaded browser tab is a new listener).
+    pub fn subscribe_while(&self, listener: Listener<E>, alive: Option<Alive>) -> bool {
         let mut inner = lock(&self.inner);
         if inner.closed {
             return false;
         }
+        Self::prune(&mut inner);
         if let Some(last) = inner.last.clone() {
             deliver(&listener, last);
         }
-        inner.listeners.push(listener);
+        inner.listeners.push((listener, alive));
         true
+    }
+
+    fn prune(inner: &mut BroadcastInner<E>) {
+        inner.listeners.retain(|(_, alive)| {
+            alive.as_ref().is_none_or(|a| {
+                // a check that panics counts as gone
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| a())).unwrap_or(false)
+            })
+        });
     }
 
     /// Sends to every listener. The lock is held, so every listener sees the events in order;
     /// listeners only pass the event on (a channel), they never block.
     pub fn send(&self, event: E) {
         let mut inner = lock(&self.inner);
-        for l in &inner.listeners {
+        Self::prune(&mut inner);
+        for (l, _) in &inner.listeners {
             deliver(l, event.clone());
         }
         inner.last = Some(event);
+    }
+
+    /// Listeners held right now (those that are gone leave with the next event or listener).
+    pub fn listeners(&self) -> usize {
+        lock(&self.inner).listeners.len()
     }
 
     /// The run is over: the listeners are let go (an event stream ends when its listener drops).
@@ -291,6 +319,46 @@ mod tests {
         let log = Arc::new(Mutex::new(Vec::new()));
         let l = log.clone();
         (Arc::new(move |e| lock(&l).push(e)), log)
+    }
+
+    /// Review 016 #2: a listener that says it is gone leaves with the next event or the next
+    /// listener; one without such a check stays to the end.
+    #[test]
+    fn broadcast_lets_dead_listeners_go() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let bus = Broadcast::<u32>::new();
+        let (keeper, keeper_log) = recorder();
+        bus.subscribe(keeper);
+        let flags: Vec<Arc<AtomicBool>> = (0..3).map(|_| Arc::new(AtomicBool::new(true))).collect();
+        let logs: Vec<_> = flags
+            .iter()
+            .map(|flag| {
+                let (l, log) = recorder();
+                let f = flag.clone();
+                assert!(bus.subscribe_while(l, Some(Arc::new(move || f.load(Ordering::SeqCst)))));
+                log
+            })
+            .collect();
+        assert_eq!(bus.listeners(), 4);
+        bus.send(1);
+        // by an event
+        flags[0].store(false, Ordering::SeqCst);
+        bus.send(2);
+        assert_eq!(bus.listeners(), 3);
+        assert_eq!(*lock(&logs[0]), [1]);
+        assert_eq!(*lock(&logs[1]), [1, 2]);
+        // by a new listener – nothing is sent (a paused job)
+        flags[1].store(false, Ordering::SeqCst);
+        let (late, late_log) = recorder();
+        bus.subscribe(late);
+        assert_eq!(bus.listeners(), 3);
+        assert_eq!(*lock(&late_log), [2]);
+        // a check that panics counts as gone
+        bus.subscribe_while(recorder().0, Some(Arc::new(|| panic!("gone badly"))));
+        bus.send(3);
+        assert_eq!(bus.listeners(), 3);
+        assert_eq!(*lock(&keeper_log), [1, 2, 3]);
+        assert_eq!(*lock(&logs[2]), [1, 2, 3]);
     }
 
     /// Design 016 E11: a late listener gets the last state, then everything; `close` lets the

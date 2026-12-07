@@ -9,10 +9,10 @@
 //! `set_app_menu`, `quit_app`) does not exist here.
 
 use crate::events::{self, Outbox};
-use crate::server::{NAME, Server, VERSION};
+use crate::server::{MAX_BODY, NAME, Server, VERSION};
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use cc_lib::app::AppCore;
@@ -72,9 +72,37 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, FsError> + Send + 'static,
 {
+    // a panic in the work: its text (paths, internals) is not for the client (review 016 #9)
     tokio::task::spawn_blocking(f)
         .await
-        .map_err(|e| io(e.to_string()))?
+        .map_err(|_| io("the command failed"))?
+}
+
+/// The arguments of a command must have arrived by then. hyper's own timer only covers the
+/// request head: without this, a client that announces a body and never sends it would keep
+/// its connection for ever (review 016 #3).
+const BODY_TIMEOUT: std::time::Duration = if cfg!(test) {
+    std::time::Duration::from_millis(300)
+} else {
+    std::time::Duration::from_secs(30)
+};
+
+/// The body of a command: at most [`MAX_BODY`], within [`BODY_TIMEOUT`].
+async fn read_body(request: Request) -> Result<Bytes, Box<Response>> {
+    let body = axum::body::to_bytes(request.into_body(), MAX_BODY);
+    match tokio::time::timeout(BODY_TIMEOUT, body).await {
+        Err(_) => Err(Box::new(refused(
+            StatusCode::REQUEST_TIMEOUT,
+            "timeout",
+            "the request body did not arrive in time".into(),
+        ))),
+        Ok(Err(_)) => Err(Box::new(refused(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "bad_request",
+            "the request body is too big".into(),
+        ))),
+        Ok(Ok(bytes)) => Ok(bytes),
+    }
 }
 
 /// A command with a plain answer.
@@ -212,8 +240,12 @@ pub async fn health(State(server): State<Arc<Server>>) -> Response {
 pub async fn command(
     State(server): State<Arc<Server>>,
     Path(name): Path<String>,
-    body: Bytes,
+    request: Request,
 ) -> Response {
+    let body = match read_body(request).await {
+        Ok(body) => body,
+        Err(response) => return *response,
+    };
     let core: Arc<AppCore> = server.core.clone();
     macro_rules! args {
         ($t:ty) => {
@@ -311,7 +343,13 @@ pub async fn command(
         "attach_job" => {
             let a = args!(Kind);
             stream(&server, move |out| {
-                Ok(core.attach_job(&a.kind, Arc::new(move |e| out.send(&e))))
+                // the job lets this listener go when its stream is gone (a closed tab)
+                let stream = out.clone();
+                Ok(core.attach_job_while(
+                    &a.kind,
+                    Arc::new(move |e| out.send(&e)),
+                    Some(Arc::new(move || stream.is_open())),
+                ))
             })
             .await
         }
@@ -561,6 +599,51 @@ mod tests {
             let (status, value) = t.call(command, args).await;
             assert_eq!((status, value), (StatusCode::OK, Value::Null), "{command}");
         }
+    }
+
+    /// Review 016 #3: a body that is announced but never arrives does not hold its place.
+    #[tokio::test]
+    async fn a_body_that_never_arrives_is_given_up() {
+        use std::pin::Pin;
+        use std::task::{Context, Poll};
+        /// One byte, then silence.
+        struct Stalled(bool);
+        impl futures_core::Stream for Stalled {
+            type Item = Result<Bytes, std::io::Error>;
+            fn poll_next(
+                mut self: Pin<&mut Self>,
+                _: &mut Context<'_>,
+            ) -> Poll<Option<Self::Item>> {
+                if std::mem::replace(&mut self.0, true) {
+                    Poll::Pending
+                } else {
+                    Poll::Ready(Some(Ok(Bytes::from_static(b"{"))))
+                }
+            }
+        }
+        let t = server();
+        let mut request = post("load_categories", json!({}));
+        *request.body_mut() = Body::from_stream(Stalled(false));
+        let started = std::time::Instant::now();
+        let (status, body) = t.fetch(request).await;
+        assert_eq!(status, StatusCode::REQUEST_TIMEOUT);
+        assert!(started.elapsed() < Duration::from_secs(10));
+        let e: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(e["code"], "timeout");
+    }
+
+    /// Review 016 #9: what a panic says stays in the server.
+    #[tokio::test]
+    async fn a_panic_in_a_command_tells_the_client_nothing() {
+        let e = blocking::<(), _>(|| panic!("secret /config/path"))
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, FsErrorCode::Io);
+        assert!(
+            !e.message.contains("secret") && !e.message.contains("panic"),
+            "{}",
+            e.message
+        );
     }
 
     #[tokio::test]
