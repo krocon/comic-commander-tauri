@@ -55,6 +55,8 @@ impl Server {
             Options {
                 library_roots: config.library_roots.clone(),
                 max_open_books: config.max_open_books,
+                // a server writes only into its own folders (design 009 E6)
+                library_writes: false,
             },
         );
         let nanos = std::time::SystemTime::now()

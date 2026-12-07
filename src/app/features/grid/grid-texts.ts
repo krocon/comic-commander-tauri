@@ -1,16 +1,19 @@
 /**
- * Texts of the cover grid (English = source; German follows in prompt 009).
+ * Texts of the cover grid (English = source; German in `grid-texts.de.ts`).
  */
+import { fileManager } from '../../core/i18n/file-manager';
+import { num } from '../../core/i18n/format';
+import { translatable } from '../../core/i18n/i18n';
 import { SortMode } from '../category/book-order';
+import { GRID_TEXTS_DE } from './grid-texts.de';
 import type { ViewMode } from './grouping';
 import type { Look } from './view-state';
 
-export const GRID_TEXTS = {
+const EN = {
   gridLabel: 'Comic books',
   filter: 'Filter',
   filterPlaceholder: 'Filter  (+must  -not)',
-  filterCount: (shown: number, total: number) =>
-    `${shown.toLocaleString('en')} / ${total.toLocaleString('en')}`,
+  filterCount: (shown: number, total: number) => `${num(shown)} / ${num(total)}`,
   clearFilter: 'Clear filter',
   thumbSize: 'Thumb size',
   sort: 'Order',
@@ -43,11 +46,9 @@ export const GRID_TEXTS = {
     read: number,
   ) =>
     `${kind === 'series' ? 'Series' : 'Folder'} ${name}, ${
-      count === total
-        ? total.toLocaleString('en')
-        : `${count.toLocaleString('en')} of ${total.toLocaleString('en')}`
+      count === total ? num(total) : `${num(count)} of ${num(total)}`
     } ${kind === 'series' ? (total === 1 ? 'volume' : 'volumes') : total === 1 ? 'book' : 'books'}${
-      read ? `, ${read.toLocaleString('en')} read` : ''
+      read ? `, ${num(read)} read` : ''
     }`,
   groupMenu: (name: string) => `Actions for ${name}`,
   openGroup: 'Open',
@@ -57,8 +58,7 @@ export const GRID_TEXTS = {
   toTop: 'To the top',
   toBottom: 'To the bottom',
   noMatch: 'No book matches the filter.',
-  focused: (name: string, pos: number, count: number) =>
-    `${name}, ${pos.toLocaleString('en')} of ${count.toLocaleString('en')}`,
+  focused: (name: string, pos: number, count: number) => `${name}, ${num(pos)} of ${num(count)}`,
   bookMenu: (name: string) => `Actions for ${name}`,
   read: 'Read',
   openExternal: 'Open with default app',
@@ -70,8 +70,16 @@ export const GRID_TEXTS = {
 };
 
 function revealText(): string {
-  const p = typeof navigator === 'undefined' ? '' : navigator.platform;
-  if (p.startsWith('Mac')) return 'Show in Finder';
-  if (p.startsWith('Win')) return 'Show in Explorer';
-  return 'Show in file manager';
+  switch (fileManager()) {
+    case 'finder':
+      return 'Show in Finder';
+    case 'explorer':
+      return 'Show in Explorer';
+    default:
+      return 'Show in file manager';
+  }
 }
+
+export type GridTextsEn = typeof EN;
+
+export const GRID_TEXTS = translatable('grid', EN, { de: GRID_TEXTS_DE });

@@ -1,3 +1,4 @@
+import { SettingsStore } from '../../core/settings/settings.store';
 import { TestBed } from '@angular/core/testing';
 import { BooksApi } from '../../core/books/books-api';
 import { CategoriesApi } from '../../core/categories/categories-api';
@@ -134,6 +135,36 @@ describe('GridStore', () => {
     expect(grid.look()).toBe('shelf');
     expect(grid.restoreTopId()).toBe(grid.topId());
     expect(grid.focusId()).not.toBeNull();
+  });
+
+  it('a category without a state of its own starts as the settings say (design 009)', async () => {
+    const { grid, categories } = await setup();
+    const settings = TestBed.inject(SettingsStore);
+    // fixture: sizes 200×300 and 800×1200, the default of a category is the second
+    expect(grid.look()).toBe('grid');
+    expect(grid.dimIndex()).toBe(1);
+    expect(grid.titles()).toBe(false);
+    settings.set('grid.titles', true);
+    expect(grid.titles()).toBe(true);
+    settings.set('grid.look', 'shelf');
+    settings.set('grid.size', 'smallest');
+    await categories.select('c2');
+    TestBed.tick();
+    expect(grid.look()).toBe('shelf');
+    expect(grid.dimIndex()).toBe(0);
+    // what the user chooses for a category wins from then on
+    grid.setLook('grid');
+    grid.setDim(1);
+    TestBed.tick();
+    // c1 was open before the settings changed: it keeps what it showed
+    await categories.select('c1');
+    TestBed.tick();
+    expect(grid.look()).toBe('grid');
+    expect(grid.dimIndex()).toBe(1);
+    await categories.select('c2');
+    TestBed.tick();
+    expect(grid.look()).toBe('grid');
+    expect(grid.dimIndex()).toBe(1);
   });
 
   it('switches the look and keeps the cursor book (design 015)', async () => {

@@ -58,6 +58,7 @@ pub mod reading_state;
 pub mod scan;
 pub mod scan_cache;
 pub mod scan_hub;
+pub mod settings;
 
 /// The HTTP answer of the cover scheme: images are immutable (the URL holds the book's mtime).
 #[cfg(feature = "desktop")]
@@ -157,6 +158,13 @@ pub fn run() {
             commands::set_app_menu,
             commands::load_keymap_overrides,
             commands::quit_app,
+            commands::load_settings,
+            commands::save_settings,
+            commands::export_settings,
+            commands::import_settings,
+            commands::cache_usage,
+            commands::clear_cache,
+            commands::set_window_theme,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

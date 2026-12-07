@@ -8,7 +8,7 @@ use crate::fs_atomic::write_atomic;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
 /// Default upper bound of the cache (setting in prompt 009).
@@ -21,7 +21,8 @@ pub const DIR_NAME: &str = "covers";
 
 pub struct CoverCache {
     dir: PathBuf,
-    limit: u64,
+    /// Changed by the settings while the app runs (design 009).
+    limit: AtomicU64,
     written: AtomicUsize,
 }
 
@@ -37,7 +38,7 @@ impl CoverCache {
     pub fn new(cache_dir: &Path, limit: u64) -> Self {
         Self {
             dir: cache_dir.join(DIR_NAME),
-            limit,
+            limit: AtomicU64::new(limit),
             written: AtomicUsize::new(0),
         }
     }
@@ -79,14 +80,21 @@ impl CoverCache {
         Ok(())
     }
 
-    /// Deletes the oldest thumbnails until the cache is below 90 % of its limit.
-    /// Returns (files removed, bytes left).
-    pub fn trim(&self) -> (usize, u64) {
-        let mut files: Vec<(SystemTime, u64, PathBuf)> = Vec::new();
+    pub fn set_limit(&self, limit: u64) {
+        self.limit.store(limit, Ordering::Relaxed);
+    }
+
+    /// Every cover file with its time and size. Only regular files directly inside the two-letter
+    /// folders of the cache – nothing is followed out of it.
+    fn files(&self) -> Vec<(SystemTime, u64, PathBuf)> {
+        let mut files = Vec::new();
         for sub in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            if !sub.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
             for f in fs::read_dir(sub.path()).into_iter().flatten().flatten() {
-                if let Ok(m) = f.metadata()
-                    && m.is_file()
+                if f.file_type().is_ok_and(|t| t.is_file())
+                    && let Ok(m) = f.metadata()
                 {
                     files.push((
                         m.modified().unwrap_or(SystemTime::UNIX_EPOCH),
@@ -96,12 +104,38 @@ impl CoverCache {
                 }
             }
         }
+        files
+    }
+
+    /// (files, bytes) in the cache.
+    pub fn usage(&self) -> (usize, u64) {
+        let files = self.files();
+        (files.len(), files.iter().map(|f| f.1).sum())
+    }
+
+    /// Removes every cover (design 009: „Clear cache“). Returns (files removed, bytes freed).
+    pub fn clear(&self) -> (usize, u64) {
+        let mut removed = (0, 0);
+        for (_, len, path) in self.files() {
+            if fs::remove_file(&path).is_ok() {
+                removed.0 += 1;
+                removed.1 += len;
+            }
+        }
+        removed
+    }
+
+    /// Deletes the oldest thumbnails until the cache is below 90 % of its limit.
+    /// Returns (files removed, bytes left).
+    pub fn trim(&self) -> (usize, u64) {
+        let mut files = self.files();
         let mut total: u64 = files.iter().map(|f| f.1).sum();
-        if total <= self.limit {
+        let limit = self.limit.load(Ordering::Relaxed);
+        if total <= limit {
             return (0, total);
         }
         files.sort_by_key(|f| f.0);
-        let target = self.limit / 10 * 9;
+        let target = limit / 10 * 9;
         let mut removed = 0;
         for (_, len, path) in files {
             if total <= target {

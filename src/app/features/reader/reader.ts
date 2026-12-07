@@ -353,7 +353,7 @@ export class Reader {
   }
 
   private prefetch(page: number, n: number, widths: readonly number[]): void {
-    this.prefetched = prefetchPages(page, n).flatMap((i) => {
+    this.prefetched = prefetchPages(page, n, this.store.preload()).flatMap((i) => {
       const url = this.store.pageUrl(i, widths[i] ?? 0);
       if (!url || typeof Image === 'undefined') return [];
       const img = new Image();

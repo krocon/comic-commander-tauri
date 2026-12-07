@@ -1,13 +1,19 @@
 /**
  * Every function of the app as an action (design 008): id, text, context. Shortcuts are in
  * the keymaps (`keymap.*.json`), handlers are registered by the views (`ActionService`).
- * Texts here (English = source; German follows in prompt 009).
+ * Texts here (English = source), German in `action-catalog.de.ts`; `label` follows the language
+ * of the UI (design 009 E4).
  */
+import { fileManager } from '../i18n/file-manager';
+import { translatable } from '../i18n/i18n';
+import { ACTION_LABELS_DE } from './action-catalog.de';
+
 export type ActionContext = 'global' | 'grid' | 'reader';
 
 export interface ActionDef {
   id: string;
-  label: string;
+  /** In the language of the UI (a getter – read it where it is shown, do not keep it). */
+  readonly label: string;
   context: ActionContext;
   /** Held key repeats the action (cursor, pages); else once per press. */
   repeat?: boolean;
@@ -18,24 +24,31 @@ export interface ActionDef {
 /** Categories reachable by action (and the first nine by `Mod+1…9`). */
 export const MAX_CATEGORY_ACTIONS = 30;
 
-const G = (id: string, label: string, extra: Partial<ActionDef> = {}): ActionDef => ({
-  id,
-  label,
-  context: 'global',
-  ...extra,
-});
-const grid = (id: string, label: string, extra: Partial<ActionDef> = {}): ActionDef => ({
-  id,
-  label,
-  context: 'grid',
-  ...extra,
-});
-const reader = (id: string, label: string, extra: Partial<ActionDef> = {}): ActionDef => ({
-  id,
-  label,
-  context: 'reader',
-  ...extra,
-});
+/** The English labels by action id, filled while the catalog below is built. */
+const LABELS_EN: Record<string, string> = {};
+
+function def(
+  id: string,
+  label: string,
+  context: ActionContext,
+  extra: Partial<ActionDef>,
+): ActionDef {
+  LABELS_EN[id] = label;
+  return {
+    id,
+    context,
+    ...extra,
+    get label() {
+      return ACTION_TEXTS[id] ?? label;
+    },
+  };
+}
+const G = (id: string, label: string, extra: Partial<ActionDef> = {}) =>
+  def(id, label, 'global', extra);
+const grid = (id: string, label: string, extra: Partial<ActionDef> = {}) =>
+  def(id, label, 'grid', extra);
+const reader = (id: string, label: string, extra: Partial<ActionDef> = {}) =>
+  def(id, label, 'reader', extra);
 const move = { repeat: true, palette: false };
 
 export const ACTIONS: readonly ActionDef[] = [
@@ -120,6 +133,14 @@ export const ACTIONS: readonly ActionDef[] = [
   reader('reader.close', 'Back to the covers'),
 ];
 
+/** Every action id (the completeness test of the translations walks it). */
+export const ACTION_IDS: readonly string[] = ACTIONS.map((a) => a.id);
+export const ACTION_LABELS_EN: Readonly<Record<string, string>> = LABELS_EN;
+/** The labels in the language of the UI (a category action shows its category's title instead). */
+const ACTION_TEXTS: Readonly<Record<string, string>> = translatable('actions', LABELS_EN, {
+  de: ACTION_LABELS_DE,
+});
+
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a] as const));
 
 export function actionDef(id: string): ActionDef | undefined {
@@ -127,8 +148,12 @@ export function actionDef(id: string): ActionDef | undefined {
 }
 
 function revealText(): string {
-  const p = typeof navigator === 'undefined' ? '' : navigator.platform;
-  if (p.startsWith('Mac')) return 'Show in Finder';
-  if (p.startsWith('Win')) return 'Show in Explorer';
-  return 'Show in file manager';
+  switch (fileManager()) {
+    case 'finder':
+      return 'Show in Finder';
+    case 'explorer':
+      return 'Show in Explorer';
+    default:
+      return 'Show in file manager';
+  }
 }

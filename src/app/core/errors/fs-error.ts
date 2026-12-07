@@ -1,6 +1,8 @@
+import { ERROR_TEXTS } from './fs-error-texts';
+
 /**
  * Errors from the backend: `FsError { code, message, path }` (Rust `error.rs`). New codes go
- * into both files and into `describeFsError()`. The UI never shows Rust's `message`.
+ * into both files and into the catalog `fs-error-texts.ts` (+ `.de.ts`). The UI never shows Rust's `message`.
  */
 export type FsErrorCode =
   | 'not_found'
@@ -25,6 +27,9 @@ export type FsErrorCode =
   | 'job_running'
   | 'invalid_menu'
   | 'outside_library'
+  | 'invalid_settings'
+  | 'duplicate_changed'
+  | 'trash_failed'
   /** Frontend only: no backend answers (`pnpm start` without one, or the connection is gone). */
   | 'backend_unavailable'
   /** Frontend only: something that is no `FsError` was thrown. */
@@ -59,6 +64,9 @@ const KNOWN: readonly FsErrorCode[] = [
   'job_running',
   'invalid_menu',
   'outside_library',
+  'invalid_settings',
+  'duplicate_changed',
+  'trash_failed',
   'backend_unavailable',
   'unknown',
 ];
@@ -83,56 +91,7 @@ export function toFsError(value: unknown): FsError {
   return { code: 'unknown', message };
 }
 
-/** User-facing text for an error (English; catalogues and German follow in prompt 009). */
+/** User-facing text for an error, in the language of the UI (catalog `fs-error-texts.ts`). */
 export function describeFsError(error: FsError): string {
-  switch (error.code) {
-    case 'not_found':
-      return 'The folder does not exist.';
-    case 'permission_denied':
-      return 'Access denied.';
-    case 'not_a_directory':
-      return 'This is not a folder.';
-    case 'invalid_path':
-      return 'Please enter an absolute path (or one starting with ~).';
-    case 'no_home_directory':
-      return 'Your home folder could not be determined.';
-    case 'io':
-      return 'The folder could not be read.';
-    case 'invalid_categories':
-      return 'The categories could not be saved – please check the entries.';
-    case 'invalid_legacy_config':
-      return 'This file is no configuration of the old Comic Commander.';
-    case 'unknown_category':
-      return 'This category no longer exists.';
-    case 'archive_error':
-      return 'The book is damaged or uses a format that cannot be read.';
-    case 'archive_too_large':
-      return 'The book is too large to be read safely.';
-    case 'archive_encrypted':
-      return 'The book is encrypted.';
-    case 'unsupported_format':
-      return 'This book format is not supported yet.';
-    case 'unsupported_image':
-      return 'The image cannot be read.';
-    case 'no_image':
-      return 'The book contains no image.';
-    case 'timeout':
-      return 'Reading the book took too long.';
-    case 'busy':
-      return 'Too much to do right now – please try again.';
-    case 'unknown_book':
-      return 'The book is no longer in the list – scan the category again.';
-    case 'program_not_found':
-      return 'The file manager could not be started.';
-    case 'job_running':
-      return 'This job is running already.';
-    case 'invalid_menu':
-      return 'The menu could not be built.';
-    case 'outside_library':
-      return 'The folder must be inside the library of the server.';
-    case 'backend_unavailable':
-      return 'The backend does not answer.';
-    case 'unknown':
-      return 'Something went wrong.';
-  }
+  return ERROR_TEXTS[error.code] ?? ERROR_TEXTS.unknown;
 }

@@ -1,0 +1,187 @@
+<app-modal [heading]="t.title" width="46rem" height="34rem" (closed)="dialogs.close()">
+  @if (warningTexts().length || saveError()) {
+    <div class="warnings" role="alert">
+      <ul>
+        @for (w of warningTexts(); track $index) {
+          <li>{{ w }}</li>
+        }
+        @if (saveError(); as e) {
+          <li>{{ e }}</li>
+        }
+      </ul>
+      <button type="button" class="btn" (click)="store.dismissWarnings()">{{ t.dismiss }}</button>
+    </div>
+  }
+  <input
+    class="input search"
+    type="search"
+    data-autofocus
+    [attr.aria-label]="t.search"
+    [placeholder]="t.searchPlaceholder"
+    [value]="query()"
+    (input)="onSearch($event)"
+    (keydown)="onSearchKey($event)"
+  />
+  <div class="body">
+    @if (!searching()) {
+      <div
+        class="tabs"
+        role="tablist"
+        aria-orientation="vertical"
+        [attr.aria-label]="t.sectionsLabel"
+      >
+        @for (s of sections; track s) {
+          <button
+            type="button"
+            role="tab"
+            class="tab"
+            [id]="'cc-set-tab-' + s"
+            [attr.aria-selected]="section() === s"
+            aria-controls="cc-set-panel"
+            [tabindex]="section() === s ? 0 : -1"
+            (click)="section.set(s)"
+            (keydown)="onTabKey($event)"
+          >
+            {{ t.sections[s] }}
+          </button>
+        }
+      </div>
+    }
+    <div
+      class="panel"
+      id="cc-set-panel"
+      [attr.role]="searching() ? 'region' : 'tabpanel'"
+      [attr.aria-labelledby]="searching() ? null : 'cc-set-tab-' + section()"
+      [attr.aria-label]="searching() ? t.results(rows().length) : null"
+      tabindex="-1"
+    >
+      @if (searching() && rows().length === 0) {
+        <p class="muted">{{ t.noResults }}</p>
+      }
+      @for (row of rows(); track row.key) {
+        <div class="row" [class.is-changed]="store.isChanged(row.key)">
+          @switch (row.spec.type) {
+            @case ('bool') {
+              <label class="check">
+                <input
+                  type="checkbox"
+                  [id]="'cc-set-' + row.key"
+                  [checked]="value(row.key)"
+                  [attr.aria-describedby]="hint(row) ? 'cc-set-hint-' + row.key : null"
+                  (change)="setBool(row.key, $event)"
+                />
+                <span>{{ label(row.key) }}</span>
+              </label>
+            }
+            @case ('enum') {
+              <label class="name" [for]="'cc-set-' + row.key">{{ label(row.key) }}</label>
+              <select
+                class="input"
+                [id]="'cc-set-' + row.key"
+                [attr.aria-describedby]="hint(row) ? 'cc-set-hint-' + row.key : null"
+                (change)="setEnum(row.key, $event)"
+              >
+                @for (v of values(row.spec); track v) {
+                  <option [value]="v" [selected]="value(row.key) === v">
+                    {{ option(row.key, v) }}
+                  </option>
+                }
+              </select>
+            }
+            @case ('int') {
+              <label class="name" [for]="'cc-set-' + row.key">{{ label(row.key) }}</label>
+              <input
+                class="input number"
+                type="number"
+                inputmode="numeric"
+                step="1"
+                [id]="'cc-set-' + row.key"
+                [min]="$any(row.spec).min"
+                [max]="$any(row.spec).max"
+                [value]="value(row.key)"
+                [attr.aria-describedby]="'cc-set-hint-' + row.key"
+                (input)="setInt(row, $event)"
+                (blur)="restoreInt(row.key, $event)"
+              />
+            }
+          }
+          @if (store.isChanged(row.key)) {
+            <span class="changed">{{ t.changed }}</span>
+          }
+          @if (hint(row)) {
+            <p class="hint" [id]="'cc-set-hint-' + row.key">{{ hint(row) }}</p>
+          }
+        </div>
+      }
+      @if (!searching()) {
+        @if (section() === 'storage') {
+          <section class="extra" [attr.aria-label]="t.usageTitle">
+            <h3>{{ t.usageTitle }}</h3>
+            @if (usage(); as u) {
+              <p>{{ t.coverUsage(u.coverFiles, u.coverBytes) }}</p>
+              <p>{{ t.pageUsage(u.pageBooks, u.pageBytes) }}</p>
+            } @else {
+              <p class="muted">{{ t.usageLoading }}</p>
+            }
+            <div class="buttons">
+              <button type="button" class="btn" [disabled]="busy()" (click)="clear('covers')">
+                {{ t.clearCovers }}
+              </button>
+              <button type="button" class="btn" [disabled]="busy()" (click)="clear('pages')">
+                {{ t.clearPages }}
+              </button>
+            </div>
+          </section>
+        }
+        @if (section() === 'file') {
+          <section class="extra">
+            <p>{{ host === 'web' ? t.fileIntroWeb : t.fileIntro }}</p>
+            <p class="muted">{{ t.importReplaces }}</p>
+            <div class="buttons">
+              <button type="button" class="btn" (click)="exportSettings()">{{ t.export }}</button>
+              <button type="button" class="btn" (click)="importSettings()">{{ t.import }}</button>
+              <input
+                #file
+                type="file"
+                hidden
+                accept=".json,application/json"
+                [attr.aria-label]="t.chooseFile"
+                (change)="onFile($event)"
+              />
+            </div>
+            <div class="buttons">
+              @if (confirmReset()) {
+                <span role="alert">{{ t.resetAllQuestion }}</span>
+                <button type="button" class="btn primary" (click)="resetAll()">
+                  {{ t.reset }}
+                </button>
+                <button type="button" class="btn" (click)="confirmReset.set(false)">
+                  {{ t.cancel }}
+                </button>
+              } @else {
+                <button type="button" class="btn" (click)="confirmReset.set(true)">
+                  {{ t.resetAll }}
+                </button>
+              }
+            </div>
+          </section>
+        } @else if (rows().length) {
+          <div class="buttons">
+            <button
+              type="button"
+              class="btn"
+              [disabled]="!sectionChanged()"
+              (click)="resetSection()"
+            >
+              {{ t.resetSection }}
+            </button>
+          </div>
+        }
+      }
+    </div>
+  </div>
+  <div class="footer">
+    <span class="status" role="status" aria-live="polite">{{ message() }}</span>
+    <button type="button" class="btn primary" (click)="dialogs.close()">{{ t.close }}</button>
+  </div>
+</app-modal>

@@ -73,3 +73,14 @@ pub struct AppInfo {
     pub os: String,
     pub arch: String,
 }
+
+/// What the caches of the app hold (settings dialog, design 009).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheUsage {
+    pub cover_files: u64,
+    pub cover_bytes: u64,
+    /// Books whose pages were unpacked for the reader (7z, solid RAR).
+    pub page_books: u64,
+    pub page_bytes: u64,
+}

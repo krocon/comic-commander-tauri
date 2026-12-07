@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { ActionService } from '../../core/actions/action.service';
+import { locale } from '../../core/i18n/i18n';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { Modal } from '../../shared/dialog/modal';
 import { MENUS_TEXTS } from './menus-texts';
@@ -96,7 +97,7 @@ export class CommandPalette {
         def && def.palette !== false && id !== 'app.palette' && this.actions.enabled(id),
     )
     .map(({ id, def }) => ({ id, label: def!.label, shortcut: this.actions.shortcut(id) }))
-    .sort((a, b) => a.label.localeCompare(b.label, 'en'));
+    .sort((a, b) => a.label.localeCompare(b.label, locale()));
 
   protected readonly entries = computed(() => this.all.filter((e) => matches(e, this.query())));
 

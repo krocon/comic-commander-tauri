@@ -18,10 +18,12 @@ use crate::jobs::thumbs::{self, JobEvent};
 use crate::jobs::{Broadcast, JobHub};
 use crate::keymap_file::{self, KeymapOverrides};
 use crate::legacy_import::{self, LegacyImport};
+use crate::model::CacheUsage;
 use crate::reader::model::OpenedBook;
-use crate::reader::{self, ReaderService, page_cache};
+use crate::reader::{self, ReaderService};
 use crate::reading_state::{ReadingPosition, ReadingState};
 use crate::scan_hub::{self, ScanEvent, ScanHub, Target};
+use crate::settings::{self, Effective, ImportReport, LoadedSettings, SettingsWarning};
 use crate::{opener, paths, scan_cache};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -44,6 +46,9 @@ pub struct Options {
     pub library_roots: Option<Vec<PathBuf>>,
     /// Books the reader keeps open at once.
     pub max_open_books: usize,
+    /// Covers may also be written next to the books when the user switches that on (design 009
+    /// E6). `false` = never: a server writes only into its own folders.
+    pub library_writes: bool,
 }
 
 impl Default for Options {
@@ -51,6 +56,7 @@ impl Default for Options {
         Self {
             library_roots: None,
             max_open_books: reader::MAX_SESSIONS,
+            library_writes: true,
         }
     }
 }
@@ -79,6 +85,10 @@ pub struct AppCore {
     jobs: JobHub,
     /// Set while a thumbnail job runs: late listeners join it (design 016 E11).
     thumbs_bus: Mutex<Option<ThumbsBus>>,
+    /// The settings as last loaded/saved (sanitised), loaded on first use (design 009).
+    settings: Mutex<Option<serde_json::Map<String, serde_json::Value>>>,
+    /// One writer of `settings.json` at a time.
+    settings_lock: Mutex<()>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -112,6 +122,8 @@ impl AppCore {
             reading: Mutex::new(None),
             jobs: JobHub::default(),
             thumbs_bus: Mutex::new(None),
+            settings: Mutex::new(None),
+            settings_lock: Mutex::new(()),
         })
     }
 
@@ -249,6 +261,130 @@ impl AppCore {
         keymap_file::load(&self.dirs.config)
     }
 
+    // --- settings (design 009) -------------------------------------------------------------
+
+    fn settings_file(&self) -> PathBuf {
+        self.dirs.config.join(settings::FILE_NAME)
+    }
+
+    /// The settings in memory, loaded from the file on first use.
+    fn current_settings(&self) -> serde_json::Map<String, serde_json::Value> {
+        let mut guard = lock(&self.settings);
+        if let Some(s) = guard.as_ref() {
+            return s.clone();
+        }
+        let loaded = settings::load(&self.settings_file()).settings;
+        *guard = Some(loaded.clone());
+        loaded
+    }
+
+    /// What the backend itself acts on (cache limits, sidecars, threads).
+    pub fn effective_settings(&self) -> Effective {
+        settings::effective(&self.current_settings())
+    }
+
+    /// Hands the settings to the services that exist already; later ones read them when made.
+    fn apply_settings(&self, e: Effective) {
+        if let Some(covers) = self.covers.get() {
+            covers.configure(
+                e.cover_cache_limit,
+                e.read_sidecars,
+                e.write_sidecars && self.options.library_writes,
+            );
+        }
+        if let Some(reader) = self.reader.get() {
+            reader.set_cache_limit(e.page_cache_limit);
+        }
+    }
+
+    /// Reads `settings.json` (again) – what the frontend starts with.
+    pub fn load_settings(&self) -> LoadedSettings {
+        let _one = lock(&self.settings_lock);
+        let loaded = settings::load(&self.settings_file());
+        *lock(&self.settings) = Some(loaded.settings.clone());
+        self.apply_settings(settings::effective(&loaded.settings));
+        loaded
+    }
+
+    /// Sanitises, writes and applies the settings; the warnings name what was dropped.
+    pub fn save_settings(
+        &self,
+        input: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<Vec<SettingsWarning>, FsError> {
+        let _one = lock(&self.settings_lock);
+        let file = self.settings_file();
+        let (stored, warnings) =
+            settings::save(&file, input).map_err(|e| FsError::from_io(&e, &file))?;
+        self.apply_settings(settings::effective(&stored));
+        *lock(&self.settings) = Some(stored);
+        Ok(warnings)
+    }
+
+    /// The export of the settings as text.
+    pub fn export_settings_text(&self) -> String {
+        settings::bundle_text(&self.current_settings())
+    }
+
+    /// Writes the export to `file` (chosen by the user in a save dialog).
+    pub fn export_settings_to(&self, file: &Path) -> Result<(), FsError> {
+        crate::fs_atomic::write_atomic(file, self.export_settings_text().as_bytes())
+            .map_err(|e| FsError::from_io(&e, file))
+    }
+
+    /// Takes over the settings of an export file (hostile input, sanitised like any save).
+    pub fn import_settings_from(&self, file: &Path) -> Result<ImportReport, FsError> {
+        let warnings = self.save_settings(settings::read_bundle(file)?)?;
+        Ok(ImportReport {
+            imported: self.current_settings().len(),
+            warnings,
+        })
+    }
+
+    // --- caches (design 009) ---------------------------------------------------------------
+
+    pub fn cache_usage(&self) -> CacheUsage {
+        let (cover_files, cover_bytes) = self.covers().cache_usage();
+        let (page_books, page_bytes) = self.reader().cache_usage();
+        CacheUsage {
+            cover_files: cover_files as u64,
+            cover_bytes,
+            page_books: page_books as u64,
+            page_bytes,
+        }
+    }
+
+    /// Empties a cache of the app: `covers`, `pages` or `all`. Only files the app made itself,
+    /// inside its cache folder; pages of open books stay. Not while covers are generated in a
+    /// batch – the job would count what is gone. Returns what is left.
+    pub fn clear_cache(&self, what: &str) -> Result<CacheUsage, FsError> {
+        let (covers, pages) = match what {
+            "covers" => (true, false),
+            "pages" => (false, true),
+            "all" => (true, true),
+            _ => {
+                return Err(FsError::new(
+                    FsErrorCode::InvalidPath,
+                    "unknown cache",
+                    None,
+                ));
+            }
+        };
+        if covers {
+            if lock(&self.thumbs_bus).is_some() {
+                return Err(FsError::new(
+                    FsErrorCode::JobRunning,
+                    "thumbnails are being generated",
+                    None,
+                ));
+            }
+            self.covers().clear_cache();
+        }
+        if pages {
+            self.reader().clear_cache();
+        }
+        Ok(self.cache_usage())
+    }
+
     // --- scans -----------------------------------------------------------------------------
 
     /// Sends the cached books (if any) and scans the category; everything else comes as events.
@@ -285,11 +421,18 @@ impl AppCore {
     pub fn covers(&self) -> Arc<CoverService> {
         self.covers
             .get_or_init(|| {
-                CoverService::with_guard(
+                let service = CoverService::with_guard(
                     &self.dirs.cache,
                     default_threads(),
                     folders::LinkGuard::new(self.library_roots()),
-                )
+                );
+                let e = self.effective_settings();
+                service.configure(
+                    e.cover_cache_limit,
+                    e.read_sidecars,
+                    e.write_sidecars && self.options.library_writes,
+                );
+                service
             })
             .clone()
     }
@@ -299,7 +442,7 @@ impl AppCore {
             .get_or_init(|| {
                 ReaderService::with_sessions(
                     &self.dirs.cache,
-                    page_cache::DEFAULT_LIMIT,
+                    self.effective_settings().page_cache_limit,
                     self.options.max_open_books,
                 )
             })
@@ -452,7 +595,10 @@ impl AppCore {
         *lock(&self.thumbs_bus) = Some((id.clone(), bus.clone()));
         let me = self.clone();
         let service = self.covers();
-        let threads = default_threads();
+        let threads = match self.effective_settings().thumbs_threads {
+            0 => default_threads(),
+            n => n,
+        };
         std::thread::spawn(move || {
             let control = running.control.clone();
             let send = |e| bus.send(e);
@@ -538,6 +684,8 @@ mod tests {
             Options {
                 library_roots: roots.then(|| vec![lib.clone()]),
                 max_open_books: 4,
+                // like the hosts: the desktop app may, a server never
+                library_writes: !roots,
             },
         );
         Fixture {
@@ -1065,5 +1213,221 @@ mod tests {
         assert_ne!(again, id);
         f.core.cancel_job(&again);
         wait("second run", || done(&third_log));
+    }
+
+    // --- settings and caches (design 009) ----------------------------------------------------
+
+    fn settings_of(v: serde_json::Value) -> serde_json::Map<String, serde_json::Value> {
+        v.as_object().unwrap().clone()
+    }
+
+    /// Runs the thumbnail job for all categories to its end.
+    fn generate_all(f: &Fixture) {
+        let log = Arc::new(Mutex::new(Vec::<JobEvent>::new()));
+        let l = log.clone();
+        f.core
+            .start_generate_thumbs(&[], Arc::new(move |e| lock(&l).push(e)))
+            .unwrap();
+        wait("thumbs", || {
+            lock(&log)
+                .iter()
+                .any(|e| matches!(e, JobEvent::Done { .. }))
+                && lock(&f.core.thumbs_bus).is_none()
+        });
+    }
+
+    #[test]
+    fn settings_are_saved_sanitised_and_read_again() {
+        let f = fixture(false);
+        assert!(f.core.load_settings().settings.is_empty());
+        let warnings = f
+            .core
+            .save_settings(settings_of(serde_json::json!({
+                "general.language": "de",
+                "covers.cacheLimitMb": 512,
+                "reader.preload": 99,
+            })))
+            .unwrap();
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].key.as_deref(), Some("reader.preload"));
+        assert_eq!(f.core.effective_settings().cover_cache_limit, 512 << 20);
+        // a second core on the same folder (the next start) reads the file
+        let again = AppCore::new(f.core.dirs().clone(), Options::default());
+        let loaded = again.load_settings();
+        assert_eq!(loaded.settings["general.language"], "de");
+        assert!(!loaded.settings.contains_key("reader.preload"));
+        assert!(f.base.join("config").join("settings.json").is_file());
+    }
+
+    #[test]
+    fn settings_travel_as_an_export() {
+        let f = fixture(false);
+        f.core
+            .save_settings(settings_of(serde_json::json!({ "reader.rtl": true })))
+            .unwrap();
+        let file = f.base.join("Export ü.json");
+        f.core.export_settings_to(&file).unwrap();
+        let other = fixture(false);
+        let report = other.core.import_settings_from(&file).unwrap();
+        assert_eq!(report.imported, 1);
+        assert_eq!(other.core.load_settings().settings["reader.rtl"], true);
+        // something that is no export changes nothing
+        std::fs::write(&file, "{}").unwrap();
+        assert_eq!(
+            other.core.import_settings_from(&file).unwrap_err().code,
+            FsErrorCode::InvalidSettings
+        );
+        assert_eq!(other.core.load_settings().settings["reader.rtl"], true);
+    }
+
+    #[test]
+    fn old_sidecars_are_used_only_while_the_setting_says_so() {
+        let f = fixture(false);
+        build::cbz(
+            &f.lib.join("Band 1.cbz"),
+            &[("1.jpg", build::jpeg(60, 90, 1))],
+        );
+        std::fs::write(f.lib.join("Band 1.jpg"), build::jpeg(20, 30, 2)).unwrap();
+        let saved = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap();
+        let cat = &saved.categories[0];
+        let book = f.lib.join("Band 1.cbz");
+        let state = || f.core.covers().state(&book, &cat.thumbs_dims[0]).unwrap();
+        assert_eq!(state(), cover::CoverState::Present);
+        f.core
+            .save_settings(settings_of(
+                serde_json::json!({ "covers.readSidecars": false }),
+            ))
+            .unwrap();
+        assert_eq!(state(), cover::CoverState::Missing);
+        f.core.save_settings(Default::default()).unwrap();
+        assert_eq!(state(), cover::CoverState::Present);
+    }
+
+    #[test]
+    fn covers_are_written_next_to_the_books_only_when_asked_and_never_by_a_server() {
+        let jpgs = |dir: &Path| {
+            let mut names: Vec<String> = std::fs::read_dir(dir)
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| !n.ends_with(".cbz"))
+                .collect();
+            names.sort();
+            names
+        };
+        for (server, asked, expect_sidecar) in [
+            (false, false, false),
+            (false, true, true),
+            (true, true, false),
+        ] {
+            let f = fixture(server);
+            build::cbz(
+                &f.lib.join("Hägar 🦸.cbz"),
+                &[("1.jpg", build::jpeg(60, 90, 1))],
+            );
+            let saved = f
+                .core
+                .save_categories(&config(vec![category(&f.lib)]))
+                .unwrap();
+            if asked {
+                f.core
+                    .save_settings(settings_of(
+                        serde_json::json!({ "covers.writeSidecars": true }),
+                    ))
+                    .unwrap();
+            }
+            scan(&f, &saved.categories[0].id);
+            generate_all(&f);
+            let found = jpgs(&f.lib);
+            assert_eq!(
+                !found.is_empty(),
+                expect_sidecar,
+                "server {server}, asked {asked}: {found:?}"
+            );
+            if expect_sidecar {
+                // one file per size of the category, named like the old app did
+                let dims = &saved.categories[0].thumbs_dims;
+                assert_eq!(found.len(), dims.len(), "{found:?}");
+                assert!(
+                    found
+                        .iter()
+                        .all(|n| n.starts_with("Hägar 🦸") && n.ends_with(".jpg"))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_caches_are_measured_and_emptied() {
+        let f = fixture(false);
+        for i in 0..3 {
+            build::cbz(
+                &f.lib.join(format!("Band {i}.cbz")),
+                &[("1.jpg", build::jpeg(60, 90, i))],
+            );
+        }
+        let saved = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap();
+        assert_eq!(f.core.cache_usage(), CacheUsage::default());
+        scan(&f, &saved.categories[0].id);
+        generate_all(&f);
+        let usage = f.core.cache_usage();
+        let sizes = saved.categories[0].thumbs_dims.len() as u64;
+        assert_eq!(usage.cover_files, 3 * sizes);
+        assert!(usage.cover_bytes > 0);
+        assert_eq!(
+            f.core.clear_cache("everything").unwrap_err().code,
+            FsErrorCode::InvalidPath
+        );
+        // pages only: the covers stay
+        assert_eq!(f.core.clear_cache("pages").unwrap().cover_files, 3 * sizes);
+        assert_eq!(f.core.clear_cache("covers").unwrap(), CacheUsage::default());
+        // the scan cache and the books are untouched
+        assert_eq!(scan(&f, &saved.categories[0].id).len(), 3);
+        assert_eq!(
+            std::fs::read_dir(&f.lib).unwrap().count(),
+            3,
+            "nothing in the library was removed"
+        );
+    }
+
+    #[test]
+    fn covers_are_not_cleared_while_they_are_generated() {
+        let f = fixture(false);
+        let page = build::jpeg(600, 900, 1);
+        for i in 0..20 {
+            build::cbz(
+                &f.lib.join(format!("Band {i:02}.cbz")),
+                &[("1.jpg", page.clone())],
+            );
+        }
+        f.core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap();
+        let log = Arc::new(Mutex::new(Vec::<JobEvent>::new()));
+        let l = log.clone();
+        let id = f
+            .core
+            .start_generate_thumbs(&[], Arc::new(move |e| lock(&l).push(e)))
+            .unwrap();
+        f.core.pause_job(&id, true);
+        assert_eq!(
+            f.core.clear_cache("covers").unwrap_err().code,
+            FsErrorCode::JobRunning
+        );
+        assert_eq!(
+            f.core.clear_cache("all").unwrap_err().code,
+            FsErrorCode::JobRunning
+        );
+        assert!(f.core.clear_cache("pages").is_ok());
+        f.core.cancel_job(&id);
+        f.core.pause_job(&id, false);
+        wait("job over", || lock(&f.core.thumbs_bus).is_none());
+        assert!(f.core.clear_cache("covers").is_ok());
     }
 }

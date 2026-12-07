@@ -1,23 +1,17 @@
+import { dateTime, num } from '../../core/i18n/format';
+import { translatable } from '../../core/i18n/i18n';
+import { CATEGORY_TEXTS_DE } from './category-texts.de';
+import { relativeTime } from './relative-time';
+
+export { relativeTime };
+
 /**
- * Texts of the category view (English = source; German follows in prompt 009).
+ * Texts of the category view (English = source; German in `category-texts.de.ts`).
  */
 const count = (n: number, one: string, many: string) =>
-  n === 1 ? `1 ${one}` : `${n.toLocaleString('en')} ${many}`;
+  n === 1 ? `1 ${one}` : `${num(n)} ${many}`;
 
-/** „just now“, „3 min ago“, „2 h ago“, else date + time. */
-export function relativeTime(ms: number, now: number): string {
-  const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return `on ${dateTime(ms)}`;
-}
-
-export function dateTime(ms: number): string {
-  return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(ms);
-}
-
-export const CATEGORY_TEXTS = {
+const EN = {
   menuLabel: 'Category',
   noCategory: 'No category',
   manage: 'Manage categories…',
@@ -30,8 +24,7 @@ export const CATEGORY_TEXTS = {
   refreshing: 'refreshing…',
   /** Design 011: the ComicInfo pass after the scan. */
   stopInfo: 'Stop reading ComicInfo (goes on with the next scan)',
-  readingInfo: (done: number, total: number) =>
-    `ComicInfo ${done.toLocaleString('en')} / ${total.toLocaleString('en')}`,
+  readingInfo: (done: number, total: number) => `ComicInfo ${num(done)} / ${num(total)}`,
   scanning: (books: number, dirs: number) =>
     `Scanning… ${count(books, 'book', 'books')} in ${count(dirs, 'folder', 'folders')}`,
   cancelled: (n: number) => `Scan cancelled – ${count(n, 'book', 'books')} found so far`,
@@ -50,4 +43,11 @@ export const CATEGORY_TEXTS = {
   /** Design 016 E11: the page is older than the server process. */
   serverRestarted: 'The server was started again – covers and pages of this page are outdated.',
   reload: 'Reload',
+  /** Design 009: the settings file was broken, unreadable or from a newer version. */
+  settingsProblem: 'There is a problem with the settings.',
+  openSettings: 'Open settings…',
 };
+
+export type CategoryTextsEn = typeof EN;
+
+export const CATEGORY_TEXTS = translatable('category', EN, { de: CATEGORY_TEXTS_DE });

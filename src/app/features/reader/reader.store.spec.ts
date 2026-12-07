@@ -1,3 +1,5 @@
+import { SettingsStore } from '../../core/settings/settings.store';
+import { readerSettingsOf } from './reader-settings';
 import { TestBed } from '@angular/core/testing';
 import { ReaderApi } from '../../core/reader/reader-api';
 import { books } from '../../../testing/fixtures';
@@ -176,14 +178,26 @@ describe('ReaderStore', () => {
     store.toggleZoomSlider();
     store.toggleToolbar();
     TestBed.tick();
-    expect(JSON.parse(s.data.get('cc.reader')!)).toEqual({
-      v: 1,
+    // what is chosen in the reader is a setting from then on (design 009)
+    const settings = TestBed.inject(SettingsStore);
+    expect(readerSettingsOf(settings.values())).toEqual({
       mode: 'continuous',
       zoom: { mode: 'page', factor: 1 },
       rtl: true,
       zoomSlider: true,
       toolbarPinned: true,
     });
+    // and the settings dialog reaches the open reader
+    settings.set('reader.mode', 'single');
+    settings.set('reader.zoom', 'custom');
+    settings.set('reader.zoomPercent', 150);
+    settings.set('reader.rtl', false);
+    TestBed.tick();
+    expect(store.mode()).toBe('single');
+    expect(store.zoom()).toEqual({ mode: 'custom', factor: 1.5 });
+    expect(store.rtlSetting()).toBe(false);
+    settings.set('reader.preload', 5);
+    expect(store.preload()).toBe(5);
     await store.toggleFullscreen();
     expect(store.fullscreen()).toBe(true);
     await store.escape();
@@ -279,7 +293,7 @@ describe('ReaderStore', () => {
     expect(store.rtl()).toBe(false);
     expect(store.rtlSetting()).toBe(false);
     TestBed.tick();
-    expect(JSON.parse(s.data.get('cc.reader') ?? '{"rtl":false}').rtl).toBe(false);
+    expect(TestBed.inject(SettingsStore).get('reader.rtl')).toBe(false);
     // the next book: the setting again, the override is gone
     s.service.move(1);
     TestBed.tick();

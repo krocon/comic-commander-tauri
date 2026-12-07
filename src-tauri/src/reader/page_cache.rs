@@ -29,7 +29,8 @@ pub struct Complete {
 
 pub struct PageCache {
     dir: PathBuf,
-    limit: u64,
+    /// Changed by the settings while the app runs (design 009).
+    limit: std::sync::atomic::AtomicU64,
 }
 
 /// The cache key of a book.
@@ -55,12 +56,54 @@ impl PageCache {
     pub fn new(cache_dir: &Path, limit: u64) -> Self {
         Self {
             dir: cache_dir.join(DIR_NAME),
-            limit,
+            limit: std::sync::atomic::AtomicU64::new(limit),
         }
     }
 
     pub fn limit(&self) -> u64 {
+        self.limit.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub fn set_limit(&self, limit: u64) {
         self.limit
+            .store(limit, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The folders of the unpacked books: (name, bytes, path).
+    fn books(&self) -> Vec<(String, u64, PathBuf)> {
+        fs::read_dir(&self.dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|d| d.file_type().is_ok_and(|t| t.is_dir()))
+            .map(|d| {
+                let path = d.path();
+                (
+                    d.file_name().to_string_lossy().into_owned(),
+                    dir_size(&path),
+                    path,
+                )
+            })
+            .collect()
+    }
+
+    /// (books, bytes) in the cache.
+    pub fn usage(&self) -> (usize, u64) {
+        let books = self.books();
+        (books.len(), books.iter().map(|b| b.1).sum())
+    }
+
+    /// Removes every unpacked book except those in `keep` (open ones, design 009: „Clear
+    /// cache“). Returns (books removed, bytes freed).
+    pub fn clear(&self, keep: &HashSet<String>) -> (usize, u64) {
+        let mut removed = (0, 0);
+        for (name, size, path) in self.books() {
+            if !keep.contains(&name) && fs::remove_dir_all(&path).is_ok() {
+                removed.0 += 1;
+                removed.1 += size;
+            }
+        }
+        removed
     }
 
     pub fn book_dir(&self, key: &str) -> PathBuf {
@@ -118,11 +161,12 @@ impl PageCache {
             books.push((time, dir_size(&path), path, keep.contains(&name)));
         }
         let mut total: u64 = books.iter().map(|b| b.1).sum();
-        if total <= self.limit {
+        let limit = self.limit();
+        if total <= limit {
             return (0, total);
         }
         books.sort_by_key(|b| b.0);
-        let target = self.limit / 10 * 9;
+        let target = limit / 10 * 9;
         let mut removed = 0;
         for (_, size, path, kept) in books {
             if total <= target {

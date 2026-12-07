@@ -1,3 +1,4 @@
+import { SettingsStore } from '../../core/settings/settings.store';
 import { TestBed } from '@angular/core/testing';
 import { AboutApi } from '../../core/about/about-api';
 import { ActionService } from '../../core/actions/action.service';
@@ -54,6 +55,26 @@ function key(target: Element, k: string, init: KeyboardEventInit = {}) {
 }
 
 describe('MenuBar (APG menubar)', () => {
+  it('speaks the language of the settings, without a reload (design 009 E4)', async () => {
+    const { reg } = await setup();
+    reg('app.palette');
+    reg('app.settings');
+    const menus = TestBed.inject(MenuService);
+    const labels = () => menus.menus().map((m) => m.label);
+    const items = () =>
+      menus
+        .menus()
+        .flatMap((m) => m.items)
+        .map((i) => ('label' in i ? i.label : ''));
+    expect(labels()).toContain('File');
+    expect(items()).toContain('Settings…');
+    TestBed.inject(SettingsStore).set('general.language', 'de');
+    expect(labels()).toContain('Datei');
+    expect(labels()).not.toContain('File');
+    expect(items()).toContain('Einstellungen …');
+    expect(items()).toContain('Befehlspalette …');
+  });
+
   it('enters with F10, moves, opens, runs and gives the focus back', async () => {
     const { actions, ran, reg } = await setup();
     reg('app.palette');

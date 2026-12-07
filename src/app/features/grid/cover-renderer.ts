@@ -1,4 +1,5 @@
 import { AreaIdent, AreaModelIf, CellRendererIf, RendererCleanupFnType } from '@guiexpert/table';
+import { num } from '../../core/i18n/format';
 import { BookEntry } from '../../core/scan/scan.models';
 import { GridItem } from './grouping';
 import { bookLeft, fitCover, ShelfLayout } from './shelf-math';
@@ -12,6 +13,8 @@ export interface CoverCellContext {
   isFocused(item: GridItem): boolean;
   /** Height of a cover – row 0 is higher (padding below the floating toolbar). */
   coverHeight(): number;
+  /** Room below the cover for the file name (setting `grid.titles`); 0/missing = none. */
+  titleHeight?(): number;
   /** Part read (0…1) or `null` (never opened) – design 005 E5; groups: mean (011 E10). */
   progress(item: GridItem): number | null;
   /** Tooltip (book: path + series line, design 011). */
@@ -63,6 +66,17 @@ export class CoverRenderer implements CellRendererIf {
     if (this.ctx.isFocused(item)) cover.classList.add('cc-focus');
     cover.style.height = `${this.ctx.coverHeight()}px`;
     cover.title = this.ctx.title(item);
+    // the file name below the cover (design 009): the cover moves up by that room
+    const titleHeight = this.ctx.titleHeight?.() ?? 0;
+    if (titleHeight > 0) {
+      cover.style.bottom = `${titleHeight}px`;
+      const title = doc.createElement('div');
+      title.className = 'cc-title';
+      title.style.height = `${titleHeight}px`;
+      // a group shows its name on the tile already
+      title.textContent = item.kind === 'group' ? '' : displayTitle(item.book.name);
+      cellDiv.appendChild(title);
+    }
     const format = doc.createElement('span');
     format.className = 'cc-format';
     format.textContent = book.format.toUpperCase();
@@ -86,9 +100,7 @@ export class CoverRenderer implements CellRendererIf {
       const count = doc.createElement('span');
       count.className = 'cc-count';
       count.textContent =
-        item.count === item.total
-          ? item.total.toLocaleString('en')
-          : `${item.count.toLocaleString('en')}/${item.total.toLocaleString('en')}`;
+        item.count === item.total ? num(item.total) : `${num(item.count)}/${num(item.total)}`;
       cover.appendChild(count);
       const name = doc.createElement('span');
       name.className = 'cc-name';
@@ -198,9 +210,7 @@ export class CoverRenderer implements CellRendererIf {
       const count = doc.createElement('span');
       count.className = 'cc-count';
       count.textContent =
-        item.count === item.total
-          ? item.total.toLocaleString('en')
-          : `${item.count.toLocaleString('en')}/${item.total.toLocaleString('en')}`;
+        item.count === item.total ? num(item.total) : `${num(item.count)}/${num(item.total)}`;
       el.appendChild(count);
       if (src) {
         const name = doc.createElement('span');

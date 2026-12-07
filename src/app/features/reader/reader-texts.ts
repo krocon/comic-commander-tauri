@@ -1,7 +1,10 @@
+import { translatable } from '../../core/i18n/i18n';
+import { READER_TEXTS_DE } from './reader-texts.de';
+
 /**
- * Texts of the reader (English = source; German follows in prompt 009).
+ * Texts of the reader (English = source; German in `reader-texts.de.ts`).
  */
-export const READER_TEXTS = {
+const EN = {
   back: 'Back to the covers',
   backKey: 'Esc',
   page: (n: number, count: number) => `Page ${n} of ${count}`,
@@ -42,3 +45,7 @@ export const READER_TEXTS = {
   firstOfList: 'This is the first book of the list.',
   lastOfList: 'This is the last book of the list.',
 };
+
+export type ReaderTextsEn = typeof EN;
+
+export const READER_TEXTS = translatable('reader', EN, { de: READER_TEXTS_DE });

@@ -1,0 +1,20 @@
+/*
+ * Bridge to the GuiExpert Table (design 009, Anforderung 3): the only place where its
+ * `--ge-table-*` variables are set. In the cover grid the table only lays out – every colour
+ * comes from our tokens (design 004), so its own grounds, lines and focus cell are switched off.
+ */
+app-cover-grid .table {
+  --ge-table-bg: transparent;
+  --ge-table-body-center-bg: transparent;
+  --ge-table-row-even-bg: transparent;
+  --ge-table-row-odd-bg: transparent;
+  --ge-table-hover-row-bg: transparent;
+  --ge-table-body-center-text: var(--color-text-muted);
+  /* the table's own focus cell spans row 0 up into the toolbar – the cover shows the focus */
+  --ge-table-focus-border: transparent;
+  --ge-table-focus-outline-color: transparent;
+  --ge-table-border: transparent;
+  --ge-table-body-center-horizontal-border: transparent;
+  --ge-table-body-center-vertical-border: transparent;
+  --ge-table-footer-center-horizontal-border: transparent;
+}

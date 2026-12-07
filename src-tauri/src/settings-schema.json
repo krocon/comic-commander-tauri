@@ -1,0 +1,68 @@
+{
+  "general.language": {
+    "type": "enum",
+    "values": ["system", "en", "de"],
+    "default": "system",
+    "scope": "device"
+  },
+  "appearance.theme": {
+    "type": "enum",
+    "values": ["dark", "light", "system", "paper", "ink"],
+    "default": "dark",
+    "scope": "device"
+  },
+  "grid.titles": { "type": "bool", "default": false, "scope": "device" },
+  "grid.look": {
+    "type": "enum",
+    "values": ["grid", "shelf"],
+    "default": "grid",
+    "scope": "device"
+  },
+  "grid.size": {
+    "type": "enum",
+    "values": ["category", "smallest", "largest"],
+    "default": "category",
+    "scope": "device"
+  },
+  "reader.mode": {
+    "type": "enum",
+    "values": ["single", "continuous"],
+    "default": "single",
+    "scope": "device"
+  },
+  "reader.zoom": {
+    "type": "enum",
+    "values": ["width", "height", "page", "full", "custom"],
+    "default": "width",
+    "scope": "device"
+  },
+  "reader.zoomPercent": {
+    "type": "int",
+    "min": 10,
+    "max": 800,
+    "default": 100,
+    "scope": "device"
+  },
+  "reader.rtl": { "type": "bool", "default": false, "scope": "device" },
+  "reader.preload": { "type": "int", "min": 0, "max": 6, "default": 3, "scope": "device" },
+  "reader.zoomSlider": { "type": "bool", "default": false, "scope": "device" },
+  "reader.toolbarPinned": { "type": "bool", "default": false, "scope": "device" },
+  "covers.cacheLimitMb": {
+    "type": "int",
+    "min": 256,
+    "max": 102400,
+    "default": 2048,
+    "scope": "app"
+  },
+  "reader.cacheLimitMb": {
+    "type": "int",
+    "min": 256,
+    "max": 102400,
+    "default": 1024,
+    "scope": "app"
+  },
+  "covers.readSidecars": { "type": "bool", "default": true, "scope": "app" },
+  "covers.writeSidecars": { "type": "bool", "default": false, "scope": "app" },
+  "thumbs.threads": { "type": "int", "min": 0, "max": 16, "default": 0, "scope": "app" },
+  "thumbs.auto": { "type": "bool", "default": false, "scope": "app" }
+}

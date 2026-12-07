@@ -2,6 +2,7 @@ import {
   bookLeft,
   fitCover,
   geometry,
+  TITLE_HEIGHT,
   shelfHeight,
   shelfLayout,
   shelfScale,
@@ -70,6 +71,17 @@ describe('shelfLayout (design 015, measured on the reference photos)', () => {
 });
 
 describe('geometry', () => {
+  it('leaves room below the covers for their names – in the grid look only (design 009)', () => {
+    const plain = geometry('grid', 1000, { width: 200, height: 300 });
+    const titled = geometry('grid', 1000, { width: 200, height: 300 }, TITLE_HEIGHT);
+    expect(titled.coverHeight).toBe(plain.coverHeight);
+    expect(titled.rowHeight).toBe(plain.rowHeight + TITLE_HEIGHT);
+    expect(titled.cols).toBe(plain.cols);
+    expect(geometry('shelf', 768, { width: 200, height: 300 }, TITLE_HEIGHT)).toEqual(
+      geometry('shelf', 768, { width: 200, height: 300 }),
+    );
+  });
+
   it('grid: the cover is the cell', () => {
     expect(geometry('grid', 1000, { width: 200, height: 300 })).toEqual({
       cols: 5,

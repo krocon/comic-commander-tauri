@@ -27,6 +27,26 @@ export function gridLayout(width: number, dim: Size): GridLayout {
 }
 
 /**
+ * The cover size a category starts with when it has no view state yet (setting `grid.size`,
+ * design 009): its own default, or the smallest / largest of its sizes (by area).
+ */
+export function defaultDimIndex(
+  dims: readonly Size[],
+  own: number,
+  mode: 'category' | 'smallest' | 'largest',
+): number {
+  if (dims.length === 0) return 0;
+  if (mode === 'category') return Math.min(Math.max(0, own), dims.length - 1);
+  const area = (d: Size) => d.width * d.height;
+  let best = 0;
+  dims.forEach((d, i) => {
+    const better = mode === 'smallest' ? area(d) < area(dims[best]) : area(d) > area(dims[best]);
+    if (better) best = i;
+  });
+  return best;
+}
+
+/**
  * The thumbnail size to load (E2): the smallest of `dims` at least `displayWidth × dpr` wide,
  * else the largest. Retina loads `_xl` instead of an upscaled 200 px cover.
  */

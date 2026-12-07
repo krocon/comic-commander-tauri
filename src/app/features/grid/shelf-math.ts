@@ -154,7 +154,11 @@ export interface Geometry {
   shelf: ShelfLayout | null;
 }
 
-export function geometry(look: Look, width: number, dim: Size): Geometry {
+/** Room below every cover for its file name (setting `grid.titles`, design 009): two lines. */
+export const TITLE_HEIGHT = 36;
+
+/** `titleHeight` (grid look only): extra room below each cover for its name. */
+export function geometry(look: Look, width: number, dim: Size, titleHeight = 0): Geometry {
   if (look === 'shelf') {
     const s = shelfLayout(width, dim);
     return {
@@ -167,5 +171,10 @@ export function geometry(look: Look, width: number, dim: Size): Geometry {
     };
   }
   const g = gridLayout(width, dim);
-  return { ...g, cellWidth: g.coverWidth, rowHeight: g.coverHeight, shelf: null };
+  return {
+    ...g,
+    cellWidth: g.coverWidth,
+    rowHeight: g.coverHeight + Math.max(0, titleHeight),
+    shelf: null,
+  };
 }

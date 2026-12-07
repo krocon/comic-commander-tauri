@@ -20,7 +20,8 @@ import { CategoryStore } from '../category/category.store';
 import { ReaderService } from '../reader/reader.service';
 import { bookInfo } from './book-info';
 import { hasFieldTerms, isEmptyFilter, matchesFilter, parseFilter } from './filter-logic';
-import { CursorMove, moveCursor } from './grid-math';
+import { SettingsStore } from '../../core/settings/settings.store';
+import { CursorMove, defaultDimIndex, moveCursor } from './grid-math';
 import { GRID_TEXTS } from './grid-texts';
 import {
   bookItems,
@@ -82,6 +83,9 @@ export class GridStore {
   private readonly reader = inject(ReaderService);
   private readonly debounceMs = inject(FILTER_DEBOUNCE_MS);
   private readonly stateStore = inject(VIEW_STATE_STORE);
+  private readonly settings = inject(SettingsStore);
+  /** The file name under every cover (setting `grid.titles`, design 009). */
+  readonly titles = computed(() => this.settings.values()['grid.titles']);
   private filterTimer: ReturnType<typeof setTimeout> | undefined;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private loadedFor: string | null = null;
@@ -258,12 +262,16 @@ export class GridStore {
     this.appliedFilter.set(filter);
     this.sort.set(saved?.sort ?? 'path');
     this.view.set(saved?.view ?? 'flat');
-    this.look.set(saved?.look ?? 'grid');
+    // a category without a state of its own starts as the settings say (design 009)
+    this.look.set(saved?.look ?? this.settings.get('grid.look'));
     this.level.set(saved?.level ?? null);
     this.outerFilter.set(
       this.view() === 'series' && this.level() !== null ? (saved?.outerFilter ?? null) : null,
     );
-    this.dimIndex.set(saved?.dimIndex ?? c?.dimIndex ?? 0);
+    this.dimIndex.set(
+      saved?.dimIndex ??
+        defaultDimIndex(c?.thumbsDims ?? [], c?.dimIndex ?? 0, this.settings.get('grid.size')),
+    );
     this.focusId.set(saved?.focusId ?? null);
     this.topId.set(saved?.topId ?? null);
     // no top book saved: the cursor book (review 004 #7)

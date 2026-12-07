@@ -14,10 +14,11 @@ use crate::cover::Reply;
 use crate::error::{FsError, FsErrorCode};
 use crate::jobs::thumbs::JobEvent;
 use crate::legacy_import::LegacyImport;
-use crate::model::AppInfo;
+use crate::model::{AppInfo, CacheUsage};
 use crate::reader::model::{OpenedBook, ReaderEvent};
 use crate::reading_state::ReadingPosition;
 use crate::scan_hub::ScanEvent;
+use crate::settings::{self, ImportReport, LoadedSettings, SettingsWarning};
 use crate::{about, opener, paths, platform};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -277,6 +278,85 @@ pub async fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, FsE
         .set_fullscreen(on)
         .map_err(|e| io_error(e.to_string()))?;
     Ok(on)
+}
+
+// --- settings and caches (design 009) --------------------------------------------------------
+
+#[tauri::command]
+pub async fn load_settings(app: AppHandle) -> Result<LoadedSettings, FsError> {
+    blocking(move || Ok(core(&app)?.load_settings())).await
+}
+
+#[tauri::command]
+pub async fn save_settings(
+    app: AppHandle,
+    settings: serde_json::Map<String, serde_json::Value>,
+) -> Result<Vec<SettingsWarning>, FsError> {
+    blocking(move || core(&app)?.save_settings(settings)).await
+}
+
+/// Save dialog, then the settings as one file. `None` = the dialog was closed; else the name
+/// of the file written.
+#[tauri::command]
+pub async fn export_settings(app: AppHandle) -> Result<Option<String>, FsError> {
+    blocking(move || {
+        let Some(picked) = app
+            .dialog()
+            .file()
+            .add_filter("JSON", &["json"])
+            .set_file_name(settings::BUNDLE_FILE_NAME)
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let path = picked
+            .into_path()
+            .map_err(|_| FsError::new(FsErrorCode::InvalidPath, "not a local file", None))?;
+        core(&app)?.export_settings_to(&path)?;
+        Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()))
+    })
+    .await
+}
+
+/// File dialog, then the settings of that export replace the current ones. `None` = closed.
+#[tauri::command]
+pub async fn import_settings(app: AppHandle) -> Result<Option<ImportReport>, FsError> {
+    blocking(move || {
+        let Some(picked) = app
+            .dialog()
+            .file()
+            .add_filter("JSON", &["json"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = picked
+            .into_path()
+            .map_err(|_| FsError::new(FsErrorCode::InvalidPath, "not a local file", None))?;
+        core(&app)?.import_settings_from(&path).map(Some)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn cache_usage(app: AppHandle) -> Result<CacheUsage, FsError> {
+    blocking(move || Ok(core(&app)?.cache_usage())).await
+}
+
+#[tauri::command]
+pub async fn clear_cache(app: AppHandle, what: String) -> Result<CacheUsage, FsError> {
+    blocking(move || core(&app)?.clear_cache(&what)).await
+}
+
+/// The title bar follows the colour scheme (design 009 E2): `light`, `dark`, else the system's.
+#[tauri::command]
+pub async fn set_window_theme(window: tauri::WebviewWindow, theme: String) -> Result<(), FsError> {
+    let theme = match theme.as_str() {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
+    };
+    window.set_theme(theme).map_err(|e| io_error(e.to_string()))
 }
 
 /// Handler of the `ccpage` scheme (design 005 E7): runs on a blocking thread.

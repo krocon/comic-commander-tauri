@@ -38,7 +38,7 @@ import {
   topIndex,
 } from './grid-math';
 import { GRID_TEXTS } from './grid-texts';
-import { Geometry, geometry, shelfHeight } from './shelf-math';
+import { TITLE_HEIGHT, Geometry, geometry, shelfHeight } from './shelf-math';
 import { ShelfBackdrop } from './shelf-backdrop';
 import { GridStore } from './grid.store';
 import { ReaderService } from '../reader/reader.service';
@@ -111,7 +111,12 @@ export class CoverGrid {
   readonly top = computed(() => GRID_TOP + (this.store.crumbs().length ? CRUMBS_HEIGHT : 0));
   /** Columns, cells and covers for the look (design 015: grid or shelf). */
   readonly layout = computed<Geometry>(() =>
-    geometry(this.store.look(), Math.max(0, this.hostWidth() - this.scrollbar), this.store.dim()),
+    geometry(
+      this.store.look(),
+      Math.max(0, this.hostWidth() - this.scrollbar),
+      this.store.dim(),
+      this.store.titles() ? TITLE_HEIGHT : 0,
+    ),
   );
   /** The wood behind the table in the shelf look (design 015 E2). */
   private backdrop: ShelfBackdrop | null = null;
@@ -137,6 +142,10 @@ export class CoverGrid {
       return p && p.pages > 0 ? (p.page + 1) / p.pages : null;
     },
     coverHeight: () => untracked(this.layout).coverHeight,
+    titleHeight: () => {
+      const l = untracked(this.layout);
+      return l.shelf ? 0 : l.rowHeight - l.coverHeight;
+    },
     title: (i) => this.tileTitle(i),
     shelf: () => untracked(this.layout).shelf,
   });

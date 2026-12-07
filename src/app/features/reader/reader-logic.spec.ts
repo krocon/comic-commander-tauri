@@ -316,5 +316,9 @@ describe('start page and prefetch', () => {
     expect(prefetchPages(5, 10)).toEqual([6, 7, 8, 4]);
     expect(prefetchPages(0, 2)).toEqual([1]);
     expect(prefetchPages(9, 10)).toEqual([8]);
+    // the setting `reader.preload` (design 009)
+    expect(prefetchPages(5, 10, 1)).toEqual([6, 4]);
+    expect(prefetchPages(5, 10, 6)).toEqual([6, 7, 8, 9, 4]);
+    expect(prefetchPages(5, 10, 0)).toEqual([]);
   });
 });

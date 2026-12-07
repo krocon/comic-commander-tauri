@@ -65,11 +65,16 @@ Neuauflage des Comic-Servers *comiccommander* (Angular + NestJS) als Desktop-App
   **Befehlspalette** (`Ctrl/⌘ + Shift + P`, Suche nach Namen) zeigen dieselben. „About“ zeigt Version und Plattform.
 - **Eigene Kürzel** in `keymap.json` im App-Config-Ordner (z. B. `~/Library/Application Support/io.github.krocon.comiccommander/` bzw.
   `~/.config/io.github.krocon.comiccommander/`): `{"version": 1, "bindings": {"book.copyPath": ["Mod+Shift+K"], "app.quit": []}}` –
-  ersetzt die Kürzel der Aktion (`[]` entfernt sie; `Mod` = ⌘ bzw. Ctrl). Ein Editor folgt mit den Einstellungen.
+  ersetzt die Kürzel der Aktion (`[]` entfernt sie; `Mod` = ⌘ bzw. Ctrl).
 - **Server-Modus** (Docker, Unraid): dieselbe Oberfläche im Browser, die Sammlung liegt auf dem NAS – s. unten
   „Auf dem NAS“.
 - Natürliche Reihenfolge (`Band 2` vor `Band 10`), Umlaute in beiden Unicode-Formen gleich behandelt.
-- Hell/Dunkel folgt dem System.
+- **Einstellungen** (`Ctrl/⌘ + ,`): Sprache, Farbschema, Dateiname unter den Covern, Darstellung und Cover-Größe neuer
+  Kategorien, Leser (Modus, Zoom, Leserichtung, Vorausladen), Thumbnails (automatisch nach dem Scan, Threads, alte
+  Thumbnails neben den Büchern nutzen bzw. – nur auf Wunsch – neue dort ablegen), Cache-Grenzen samt „Cache leeren“,
+  Export/Import als Datei. Jede Änderung wirkt sofort; der Dialog hat eine Suche.
+- **Deutsch und Englisch**, umschaltbar ohne Neustart (Standard: Sprache des Systems) – Texte, Menü, Zahlen und Datum.
+- **Fünf Farbschemata**: Dunkel (Standard), Hell, wie das System, dazu **Papier** und **Tusche** für Comics.
 
 ### Tastenkürzel
 

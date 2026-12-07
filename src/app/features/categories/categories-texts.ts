@@ -1,10 +1,12 @@
 import { ImportNote } from '../../core/categories/categories.models';
+import { translatable } from '../../core/i18n/i18n';
+import { CATEGORIES_TEXTS_DE } from './categories-texts.de';
 import { ProblemCode } from './category-form';
 
 /**
- * Texts of the category dialogs (English = source; German follows in prompt 009).
+ * Texts of the category dialogs (English = source; German in `categories-texts.de.ts`).
  */
-export const CATEGORIES_TEXTS = {
+const EN = {
   manageTitle: 'Manage categories',
   listLabel: 'Categories',
   untitled: '(new category)',
@@ -83,3 +85,7 @@ export const CATEGORIES_TEXTS = {
     }
   },
 };
+
+export type CategoriesTextsEn = typeof EN;
+
+export const CATEGORIES_TEXTS = translatable('categories', EN, { de: CATEGORIES_TEXTS_DE });

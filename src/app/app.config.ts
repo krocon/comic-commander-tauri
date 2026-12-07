@@ -6,6 +6,7 @@ import { BackendCoversApi, CoversApi } from './core/covers/covers-api';
 import { BackendBooksApi, BooksApi } from './core/books/books-api';
 import { BackendReaderApi, ReaderApi } from './core/reader/reader-api';
 import { BackendJobsApi, JobsApi } from './core/jobs/jobs-api';
+import { BackendSettingsApi, SettingsApi } from './core/settings/settings-api';
 
 /**
  * Zoneless (Angular 22 default, no zone.js). Every backend facade is bound here; tests
@@ -22,5 +23,6 @@ export const appConfig: ApplicationConfig = {
     { provide: ReaderApi, useClass: BackendReaderApi },
     { provide: JobsApi, useClass: BackendJobsApi },
     { provide: AboutApi, useClass: BackendAboutApi },
+    { provide: SettingsApi, useClass: BackendSettingsApi },
   ],
 };

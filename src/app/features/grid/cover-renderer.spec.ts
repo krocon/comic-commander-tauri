@@ -71,6 +71,34 @@ describe('CoverRenderer', () => {
     cleanup?.();
   });
 
+  it('puts the file name below the cover when asked – as text, the cover moves up (design 009)', () => {
+    const b = book('A/<i>Hägar<i> 01 🦸.cbz');
+    const r = new CoverRenderer({
+      src: () => 'cover:1',
+      failed: () => undefined,
+      isFocused: () => false,
+      coverHeight: () => 300,
+      titleHeight: () => 36,
+      progress: () => null,
+      title: () => '',
+    });
+    const cell = document.createElement('div');
+    r.render(cell, 0, 0, 'body', {} as AreaModelIf, { kind: 'book', id: b.id, book: b });
+    const title = cell.querySelector<HTMLElement>('.cc-title')!;
+    expect(title.textContent).toBe('<i>Hägar<i> 01 🦸');
+    expect(title.querySelector('i')).toBeNull();
+    expect(title.style.height).toBe('36px');
+    const cover = cell.querySelector<HTMLElement>('.cc-cover')!;
+    expect(cover.style.bottom).toBe('36px');
+    expect(cover.style.height).toBe('300px');
+    // a group names itself on its tile: the room stays empty
+    const g = document.createElement('div');
+    r.render(g, 0, 0, 'body', {} as AreaModelIf, group());
+    expect(g.querySelector('.cc-title')?.textContent).toBe('');
+    // off: no element at all
+    expect(render(b, 'cover:1').cell.querySelector('.cc-title')).toBeNull();
+  });
+
   it('draws nothing for an empty cell and no image without src', () => {
     expect(render(undefined, 'x').cell.childElementCount).toBe(0);
     expect(render(book('a.cbz'), null).cell.querySelector('img')).toBeNull();

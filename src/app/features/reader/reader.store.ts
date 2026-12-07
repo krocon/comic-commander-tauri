@@ -12,7 +12,6 @@ import { FsError, toFsError } from '../../core/errors/fs-error';
 import { ReaderApi } from '../../core/reader/reader-api';
 import { PageInfo, ReaderEvent } from '../../core/reader/reader.models';
 import { BookEntry } from '../../core/scan/scan.models';
-import { VIEW_STATE_STORE } from '../grid/grid.store';
 import {
   clampFactor,
   FitMode,
@@ -25,7 +24,8 @@ import {
   Zoom,
   zoomStep,
 } from './reader-logic';
-import { loadReaderSettings, saveReaderSettings } from './reader-settings';
+import { SettingsStore } from '../../core/settings/settings.store';
+import { readerSettingsOf } from './reader-settings';
 import { READER_TEXTS } from './reader-texts';
 import { ReaderService } from './reader.service';
 
@@ -47,7 +47,7 @@ export type PageSize = { width: number; height: number } | null;
 export class ReaderStore {
   private readonly api = inject(ReaderApi);
   private readonly service = inject(ReaderService);
-  private readonly settingsStore = inject(VIEW_STATE_STORE);
+  private readonly settings = inject(SettingsStore);
   private readonly saveDelay = inject(SAVE_DELAY_MS);
   private readonly announceMs = inject(ANNOUNCE_MS);
   private readonly t = READER_TEXTS;
@@ -69,7 +69,9 @@ export class ReaderStore {
   readonly passError = signal<FsError | null>(null);
   readonly pageCount = computed(() => this.pages().length);
 
-  private readonly initial = loadReaderSettings(this.settingsStore);
+  /** The reader's settings live in the settings (design 009): what is chosen here is the
+   *  default from then on, and the settings dialog changes an open reader. */
+  private readonly initial = readerSettingsOf(this.settings.values());
   readonly mode = signal<ReaderMode>(this.initial.mode);
   readonly zoom = signal<Zoom>(this.initial.zoom);
   /** The setting „right to left“ (all books). */
@@ -82,6 +84,8 @@ export class ReaderStore {
   readonly rtl = computed(() => this.rtlOverride() ?? (this.bookRtl() || this.rtlSetting()));
   readonly zoomSlider = signal(this.initial.zoomSlider);
   readonly toolbarPinned = signal(this.initial.toolbarPinned);
+  /** Pages loaded ahead (setting `reader.preload`). */
+  readonly preload = computed(() => this.settings.values()['reader.preload']);
   /** Rotation of the open book (design 014 E5/E8: per book, in the reading state). */
   readonly rotation = signal<Rotation>(0);
   readonly fullscreen = signal(false);
@@ -115,15 +119,45 @@ export class ReaderStore {
         void this.load(categoryId, book);
       });
     });
+    // reader → settings: what is chosen here is remembered (written debounced by the store)
     effect(() => {
-      const s = {
-        mode: this.mode(),
-        zoom: this.zoom(),
-        rtl: this.rtlSetting(),
-        zoomSlider: this.zoomSlider(),
-        toolbarPinned: this.toolbarPinned(),
-      };
-      untracked(() => saveReaderSettings(s, this.settingsStore));
+      const mode = this.mode();
+      const zoom = this.zoom();
+      const rtl = this.rtlSetting();
+      const zoomSlider = this.zoomSlider();
+      const toolbarPinned = this.toolbarPinned();
+      untracked(() => {
+        const s = this.settings;
+        s.set('reader.mode', mode);
+        s.set('reader.zoom', zoom.mode);
+        // the factor counts only for the free zoom – the fits do not overwrite it
+        if (zoom.mode === 'custom') s.set('reader.zoomPercent', Math.round(zoom.factor * 100));
+        s.set('reader.rtl', rtl);
+        s.set('reader.zoomSlider', zoomSlider);
+        s.set('reader.toolbarPinned', toolbarPinned);
+      });
+    });
+    // settings → reader: a change in the dialog (or the first load of the file) reaches an
+    // open reader; equal values change nothing, so the two effects come to rest
+    effect(() => {
+      const next = readerSettingsOf(this.settings.values());
+      untracked(() => {
+        if (this.mode() !== next.mode) this.mode.set(next.mode);
+        const zoom = this.zoom();
+        const sameFactor =
+          next.zoom.mode !== 'custom' ||
+          Math.round(zoom.factor * 100) === Math.round(next.zoom.factor * 100);
+        if (zoom.mode !== next.zoom.mode || !sameFactor) {
+          this.zoom.set(
+            next.zoom.mode === 'custom' ? next.zoom : { mode: next.zoom.mode, factor: zoom.factor },
+          );
+        }
+        if (this.rtlSetting() !== next.rtl) this.rtlSetting.set(next.rtl);
+        if (this.zoomSlider() !== next.zoomSlider) this.zoomSlider.set(next.zoomSlider);
+        if (this.toolbarPinned() !== next.toolbarPinned) {
+          this.toolbarPinned.set(next.toolbarPinned);
+        }
+      });
     });
     // a browser leaves full screen on `Esc` by itself (design 016 E7): follow it
     const unlisten = this.api.onFullscreenChange((on) => this.fullscreen.set(on));

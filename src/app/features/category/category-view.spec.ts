@@ -1,3 +1,4 @@
+import { SettingsStore } from '../../core/settings/settings.store';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { CategoriesApi } from '../../core/categories/categories-api';
@@ -102,6 +103,35 @@ describe('CategoryView', () => {
     await update();
     const status = el.querySelector('[role=status]')?.textContent ?? '';
     expect(status).toContain('2 books · updated just now · 2 linked folders skipped');
+  });
+
+  it('makes the missing covers after a scan when the setting says so (design 007 E2 → 009)', async () => {
+    const { scan, update } = await render(twoCategories);
+    const jobs = TestBed.inject(JobsApi) as FakeJobsApi;
+    const done = () => scan.last.emit({ kind: 'done', scannedAt: Date.now(), stats: stats() });
+    scan.last.emit({ kind: 'started', firstScan: true });
+    done();
+    await update();
+    expect(jobs.calls).toEqual([]);
+    TestBed.inject(SettingsStore).set('thumbs.auto', true);
+    await update();
+    // the scan that is shown counts at once, and only once
+    expect(jobs.calls).toEqual(['start c1']);
+    done();
+    await update();
+    expect(jobs.calls.filter((c) => c.startsWith('start'))).toEqual(['start c1']);
+  });
+
+  it('points to the settings when their file was broken (design 009)', async () => {
+    const { el, update } = await render(twoCategories);
+    expect(el.textContent).not.toContain('problem with the settings');
+    TestBed.inject(SettingsStore).warnings.set([{ code: 'broken', key: null, file: null }]);
+    await update();
+    const note = [...el.querySelectorAll('.note')].find((n) =>
+      n.textContent?.includes('There is a problem with the settings.'),
+    )!;
+    note.querySelector('button')!.click();
+    expect(TestBed.inject(DialogService).open()).toBe('settings');
   });
 
   it('a changed category starts a new scan', async () => {

@@ -1,0 +1,134 @@
+import schemaJson from './settings-schema.json';
+
+/**
+ * Settings DTOs and schema (design 009 E3). The schema JSON is shared with Rust
+ * (`src-tauri/src/settings-schema.json` is a copy, a Rust test keeps both alike); keep
+ * `SettingsValues` in sync with it (spec). Übernommen aus files-and-folders-tauri
+ * `core/settings/settings.models.ts` (Design 015), gekürzt.
+ */
+export interface SettingsValues {
+  'general.language': 'system' | 'en' | 'de';
+  'appearance.theme': 'dark' | 'light' | 'system' | 'paper' | 'ink';
+  /** The file name under every cover (design 004 E1). */
+  'grid.titles': boolean;
+  /** The look of a category that has no view state of its own yet (design 015 E1). */
+  'grid.look': 'grid' | 'shelf';
+  /** The cover size a category starts with: its own default, its smallest or its largest. */
+  'grid.size': 'category' | 'smallest' | 'largest';
+  'reader.mode': 'single' | 'continuous';
+  'reader.zoom': 'width' | 'height' | 'page' | 'full' | 'custom';
+  /** The free zoom in percent (counts for `custom`). */
+  'reader.zoomPercent': number;
+  'reader.rtl': boolean;
+  /** Pages loaded ahead of the one shown. */
+  'reader.preload': number;
+  'reader.zoomSlider': boolean;
+  'reader.toolbarPinned': boolean;
+  'covers.cacheLimitMb': number;
+  'reader.cacheLimitMb': number;
+  /** Use the thumbnails the old Comic Commander left next to the books (design 003 E5). */
+  'covers.readSidecars': boolean;
+  /** Also write new covers next to the books – the only thing ever written there. */
+  'covers.writeSidecars': boolean;
+  /** Threads of the thumbnail job; 0 = as many as fit the machine. */
+  'thumbs.threads': number;
+  /** Make missing covers after every scan (design 007 E2). */
+  'thumbs.auto': boolean;
+}
+
+export type SettingKey = keyof SettingsValues;
+
+/** `device`: belongs to this screen – in a browser it stays there; `app`: the backend's. */
+export type SettingScope = 'device' | 'app';
+
+interface SpecBase {
+  readonly scope: SettingScope;
+}
+export type SettingSpec = SpecBase &
+  (
+    | { readonly type: 'bool'; readonly default: boolean }
+    | { readonly type: 'enum'; readonly values: readonly string[]; readonly default: string }
+    | { readonly type: 'int'; readonly min: number; readonly max: number; readonly default: number }
+    | {
+        readonly type: 'json';
+        readonly default: unknown;
+        readonly maxItems: number;
+        readonly maxBytes: number;
+      }
+  );
+
+export const SCHEMA = schemaJson as unknown as Readonly<Record<SettingKey, SettingSpec>>;
+export const SETTING_KEYS = Object.keys(SCHEMA) as SettingKey[];
+
+export const DEFAULTS: SettingsValues = Object.fromEntries(
+  SETTING_KEYS.map((k) => [k, SCHEMA[k].default]),
+) as unknown as SettingsValues;
+
+/** Same rules as Rust `Spec::accepts`. */
+export function acceptsValue(spec: SettingSpec, v: unknown): boolean {
+  switch (spec.type) {
+    case 'bool':
+      return typeof v === 'boolean';
+    case 'enum':
+      return typeof v === 'string' && spec.values.includes(v);
+    case 'int':
+      return Number.isInteger(v) && (v as number) >= spec.min && (v as number) <= spec.max;
+    case 'json':
+      return (
+        Array.isArray(v) &&
+        v.length <= spec.maxItems &&
+        new TextEncoder().encode(JSON.stringify(v)).length <= spec.maxBytes
+      );
+  }
+}
+
+export function isSettingKey(key: string): key is SettingKey {
+  return Object.prototype.hasOwnProperty.call(SCHEMA, key);
+}
+
+/** Equal by value (JSON) – a value equal to the default is not stored. */
+export function sameValue(a: unknown, b: unknown): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+export type SettingsWarningCode =
+  'broken' | 'unreadable' | 'newer_version' | 'invalid_value' | 'unknown_dropped';
+
+/** = Rust `settings::SettingsWarning`. */
+export interface SettingsWarning {
+  readonly code: SettingsWarningCode | string;
+  readonly key: string | null;
+  /** A file name (never a path). */
+  readonly file: string | null;
+}
+
+/** = Rust `settings::LoadedSettings`. */
+export interface LoadedSettings {
+  /** Values that differ from the defaults (plus unknown keys of a newer version). */
+  readonly settings: Readonly<Record<string, unknown>>;
+  readonly warnings: readonly SettingsWarning[];
+  readonly persist: boolean;
+}
+
+/** = Rust `settings::ImportReport`. */
+export interface ImportReport {
+  readonly imported: number;
+  readonly warnings: readonly SettingsWarning[];
+}
+
+/** = Rust `model::CacheUsage`. */
+export interface CacheUsage {
+  readonly coverFiles: number;
+  readonly coverBytes: number;
+  readonly pageBooks: number;
+  readonly pageBytes: number;
+}
+
+export type CacheKind = 'covers' | 'pages' | 'all';
+
+/** The export file (= Rust `settings::bundle`). */
+export const BUNDLE_FORMAT = 'comic-commander-settings';
+export const BUNDLE_VERSION = 1;
+export const BUNDLE_FILE_NAME = 'comic-commander-settings.json';
+/** Size limit of an export when reading (= Rust `MAX_FILE_BYTES`). */
+export const MAX_BUNDLE_BYTES = 1024 * 1024;

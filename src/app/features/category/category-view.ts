@@ -22,6 +22,7 @@ import { SORT_MODES, SortMode } from './book-order';
 import { CategoryMenu } from './category-menu';
 import { CategoryStore } from './category.store';
 import { ActionService } from '../../core/actions/action.service';
+import { SettingsStore } from '../../core/settings/settings.store';
 import { BackendStatus } from '../../core/backend/backend-status';
 import { ThumbsJobStore } from '../jobs/thumbs-job.store';
 import { JOBS_TEXTS } from '../jobs/jobs-texts';
@@ -53,6 +54,9 @@ export class CategoryView {
   protected readonly job = inject(ThumbsJobStore);
   /** In a browser: tells when the server was started again (design 016 E11). */
   protected readonly backend = inject(BackendStatus);
+  protected readonly settings = inject(SettingsStore);
+  /** The scan (category + time) the automatic thumbnails ran for – once per scan. */
+  private autoThumbsFor: string | null = null;
   protected readonly jt = JOBS_TEXTS;
   protected readonly t = CATEGORY_TEXTS;
   protected readonly g = GRID_TEXTS;
@@ -130,6 +134,25 @@ export class CategoryView {
     this.registerActions();
     const timer = setInterval(() => this.now.set(Date.now()), 30_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    // setting `thumbs.auto` (design 007 E2 → 009): after a finished scan the missing covers of
+    // that category are made in the background – quietly, the toolbar shows the progress
+    effect(() => {
+      const done = this.store.phase() === 'done' && !this.store.fromCache();
+      const id = this.categories.active()?.id ?? null;
+      const at = this.store.scannedAt();
+      const auto = this.settings.values()['thumbs.auto'];
+      untracked(() => {
+        if (!done || !id || !auto) return;
+        const scan = `${id}@${at}`;
+        if (this.autoThumbsFor === scan || this.job.running()) return;
+        this.autoThumbsFor = scan;
+        void this.job.start([id]);
+      });
+    });
+  }
+
+  protected openSettings(): void {
+    this.dialogs.show('settings');
   }
 
   protected onFilterInput(event: Event): void {

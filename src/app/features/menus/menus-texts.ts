@@ -1,5 +1,8 @@
-/** Texts of the menus (English = source; German follows in prompt 009). */
-export const MENUS_TEXTS = {
+import { translatable } from '../../core/i18n/i18n';
+import { MENUS_TEXTS_DE } from './menus-texts.de';
+
+/** Texts of the menus (English = source; German in `menus-texts.de.ts`). */
+const EN = {
   menuBar: 'Menu',
   file: 'File',
   view: 'View',
@@ -21,3 +24,7 @@ export const MENUS_TEXTS = {
   source: 'Source',
   close: 'Close',
 };
+
+export type MenusTextsEn = typeof EN;
+
+export const MENUS_TEXTS = translatable('menus', EN, { de: MENUS_TEXTS_DE });

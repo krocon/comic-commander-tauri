@@ -32,6 +32,7 @@ pub fn status_of(code: FsErrorCode) -> StatusCode {
         | C::NotADirectory
         | C::InvalidCategories
         | C::InvalidLegacyConfig
+        | C::InvalidSettings
         | C::InvalidMenu
         | C::OutsideLibrary => StatusCode::BAD_REQUEST,
         C::PermissionDenied => StatusCode::FORBIDDEN,
@@ -183,6 +184,16 @@ struct GenerateThumbs {
 }
 
 #[derive(Deserialize)]
+struct SaveSettings {
+    settings: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct What {
+    what: String,
+}
+
+#[derive(Deserialize)]
 struct Kind {
     kind: String,
 }
@@ -310,6 +321,18 @@ pub async fn command(
             .await
         }
         "load_keymap_overrides" => run(move || Ok(core.load_keymap_overrides())).await,
+        // settings of the server and its caches (design 009); what belongs to a device –
+        // language, colours, the reader – stays in that browser
+        "load_settings" => run(move || Ok(core.load_settings())).await,
+        "save_settings" => {
+            let a = args!(SaveSettings);
+            run(move || core.save_settings(a.settings)).await
+        }
+        "cache_usage" => run(move || Ok(core.cache_usage())).await,
+        "clear_cache" => {
+            let a = args!(What);
+            run(move || core.clear_cache(&a.what)).await
+        }
         "list_folders" => {
             let a = args!(ListFolders);
             run(move || core.list_folders(a.path.as_deref())).await
@@ -573,6 +596,9 @@ mod tests {
             "set_app_menu",
             "toggle_fullscreen",
             "import_legacy_config",
+            "export_settings",
+            "import_settings",
+            "set_window_theme",
             "nonsense",
         ] {
             let (status, e) = t.call(desktop, json!({})).await;
@@ -673,6 +699,48 @@ mod tests {
         assert_eq!(
             (status, e["code"].as_str()),
             (StatusCode::BAD_REQUEST, Some("invalid_legacy_config"))
+        );
+    }
+
+    #[tokio::test]
+    async fn settings_and_caches_of_the_server() {
+        let t = server();
+        let (status, loaded) = t.call("load_settings", json!({})).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(loaded["settings"], json!({}));
+        assert_eq!(loaded["persist"], true);
+        let (status, warnings) = t
+            .call(
+                "save_settings",
+                json!({ "settings": {
+                    "covers.cacheLimitMb": 512,
+                    "covers.writeSidecars": true,
+                    "thumbs.threads": 999,
+                } }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{warnings}");
+        assert_eq!(warnings[0]["code"], "invalid_value");
+        assert_eq!(warnings[0]["key"], "thumbs.threads");
+        let (_, loaded) = t.call("load_settings", json!({})).await;
+        assert_eq!(loaded["settings"]["covers.cacheLimitMb"], 512);
+        // not an object: refused before the core sees it
+        let (status, _) = t
+            .fetch(post("save_settings", json!({ "settings": [] })))
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, usage) = t.call("cache_usage", json!({})).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(usage["coverFiles"], 0);
+        let (status, usage) = t.call("clear_cache", json!({ "what": "all" })).await;
+        assert_eq!(
+            (status, usage["pageBytes"].as_u64()),
+            (StatusCode::OK, Some(0))
+        );
+        let (status, e) = t.call("clear_cache", json!({ "what": "/etc" })).await;
+        assert_eq!(
+            (status, e["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("invalid_path"))
         );
     }
 

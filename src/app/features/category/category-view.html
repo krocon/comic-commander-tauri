@@ -172,6 +172,12 @@
   @if (categories.warning()) {
     <p class="note warn">{{ t.configBroken }}</p>
   }
+  @if (settings.warnings().length || settings.saveError()) {
+    <p class="note warn" role="status">
+      {{ t.settingsProblem }}
+      <button type="button" class="btn" (click)="openSettings()">{{ t.openSettings }}</button>
+    </p>
+  }
   @if (grid.message(); as m) {
     <p class="note" [class.warn]="m.error" role="status">{{ m.text }}</p>
   }

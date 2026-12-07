@@ -31,8 +31,7 @@ export class AppActions {
       'app.manageCategories': { run: () => c.openManage(), enabled: idle },
       'app.importConfig': { run: () => void c.startImport(), enabled: idle },
       'app.generateThumbs': { run: () => dialogs.show('thumbs'), enabled: idle },
-      // settings follow with prompt 009
-      'app.settings': { run: () => undefined, enabled: () => false },
+      'app.settings': { run: () => dialogs.show('settings') },
       'app.about': { run: () => dialogs.show('about') },
     });
     // a browser tab is not ours to close (design 016 E7)

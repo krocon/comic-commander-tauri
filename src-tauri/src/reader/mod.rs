@@ -485,6 +485,24 @@ impl ReaderService {
         })
     }
 
+    /// The bound of the page cache follows the settings (design 009).
+    pub fn set_cache_limit(&self, limit: u64) {
+        self.cache.set_limit(limit);
+    }
+
+    /// (books, bytes) of the unpacked pages.
+    pub fn cache_usage(&self) -> (usize, u64) {
+        self.cache.usage()
+    }
+
+    /// Removes the unpacked pages of every book that is not open. Returns (books, bytes freed).
+    pub fn clear_cache(&self) -> (usize, u64) {
+        let mut unpacks = lock(&self.unpacks);
+        unpacks.retain(|_, w| w.strong_count() > 0);
+        let keep: HashSet<String> = unpacks.keys().cloned().collect();
+        self.cache.clear(&keep)
+    }
+
     /// Trims the page cache (books in use stay). Returns (books removed, bytes left).
     pub fn trim_cache(&self) -> (usize, u64) {
         let mut unpacks = lock(&self.unpacks);

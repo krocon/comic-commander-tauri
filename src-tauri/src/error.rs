@@ -47,6 +47,8 @@ pub enum FsErrorCode {
     InvalidMenu,
     /// The folder is not inside the library roots of the server (design 016 E9).
     OutsideLibrary,
+    /// The file chosen for the import is no settings export (design 009).
+    InvalidSettings,
 }
 
 /// The one error type every command returns.

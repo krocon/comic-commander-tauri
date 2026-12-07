@@ -5,6 +5,7 @@ import { ImportDialog } from './features/categories/import-dialog';
 import { CategoryView } from './features/category/category-view';
 import { GenerateThumbsDialog } from './features/jobs/generate-thumbs-dialog';
 import { AboutDialog } from './features/menus/about-dialog';
+import { SettingsDialog } from './features/settings/settings-dialog';
 import { CommandPalette } from './features/menus/command-palette';
 import { MenuBar } from './features/menus/menu-bar';
 import { MenuService } from './features/menus/menu.service';
@@ -12,6 +13,10 @@ import { ActionService } from './core/actions/action.service';
 import { BackendStatus } from './core/backend/backend-status';
 import { ThumbsJobStore } from './features/jobs/thumbs-job.store';
 import { KeyboardDispatcher } from './core/actions/keyboard-dispatcher';
+import { DEVICE_STORE } from './core/settings/device-store';
+import { SettingsStore } from './core/settings/settings.store';
+import { migrateReaderSettings } from './features/reader/reader-settings';
+import { ThemeService } from './core/theme/theme.service';
 import { AppActions } from './features/menus/app-actions';
 import { DOCUMENT } from '@angular/common';
 import { Reader } from './features/reader/reader';
@@ -30,6 +35,7 @@ const WHILE_READING = new Set(['app.palette', 'app.about', 'app.settings', 'app.
     GenerateThumbsDialog,
     CommandPalette,
     AboutDialog,
+    SettingsDialog,
     MenuBar,
     Reader,
   ],
@@ -58,6 +64,9 @@ const WHILE_READING = new Set(['app.palette', 'app.about', 'app.settings', 'app.
       @case ('about') {
         <app-about-dialog />
       }
+      @case ('settings') {
+        <app-settings-dialog />
+      }
     }
   `,
   styleUrl: './app.css',
@@ -73,6 +82,11 @@ export class App {
   protected readonly htmlMenu = inject(MenuService).htmlBar;
 
   constructor() {
+    // language, colours and the defaults of grid and reader (design 009) – the views read them
+    const settings = inject(SettingsStore);
+    const device = inject(DEVICE_STORE);
+    void settings.init().then(() => migrateReaderSettings(device, settings));
+    inject(ThemeService).start();
     void this.categories.load();
     void this.reader.loadPositions();
     // the one keyboard listener (design 008): a dialog owns the keys, else reader / grid / app

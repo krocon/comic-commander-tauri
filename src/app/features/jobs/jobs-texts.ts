@@ -1,9 +1,11 @@
-/**
- * Texts of the jobs (English = source; German follows in prompt 009).
- */
-const n = (v: number) => v.toLocaleString('en');
+import { num as n } from '../../core/i18n/format';
+import { translatable } from '../../core/i18n/i18n';
+import { JOBS_TEXTS_DE } from './jobs-texts.de';
 
-export const JOBS_TEXTS = {
+/**
+ * Texts of the jobs (English = source; German in `jobs-texts.de.ts`).
+ */
+const EN = {
   thumbsTitle: 'Generate thumbnails',
   thumbsIntro:
     'Makes the missing covers in all sizes, so the grid scrolls without waiting. The app stays usable; you may close this dialog.',
@@ -35,3 +37,7 @@ export const JOBS_TEXTS = {
   toolbarCounting: 'Thumbnails: counting…',
   menuItem: 'Generate thumbnails…',
 };
+
+export type JobsTextsEn = typeof EN;
+
+export const JOBS_TEXTS = translatable('jobs', EN, { de: JOBS_TEXTS_DE });

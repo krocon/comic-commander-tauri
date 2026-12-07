@@ -1,66 +1,111 @@
-import { DEFAULT_READER_SETTINGS, loadReaderSettings, saveReaderSettings } from './reader-settings';
+import { TestBed } from '@angular/core/testing';
+import { DEFAULTS } from '../../core/settings/settings.models';
+import { SettingsStore } from '../../core/settings/settings.store';
+import { LEGACY_READER_KEY, migrateReaderSettings, readerSettingsOf } from './reader-settings';
 
-function memory(): Storage {
-  const m = new Map<string, string>();
+function memory(initial: Record<string, string> = {}) {
+  const data = new Map(Object.entries(initial));
   return {
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => void m.set(k, v),
-  } as Storage;
+    data,
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, v),
+  };
 }
 
-describe('reader settings', () => {
-  it('round trip', () => {
-    const s = memory();
-    const all = {
-      mode: 'continuous' as const,
-      zoom: { mode: 'custom' as const, factor: 1.5 },
-      rtl: true,
-      zoomSlider: true,
-      toolbarPinned: true,
+describe('reader settings (design 009: part of the settings)', () => {
+  it("reads the reader's view of the settings", () => {
+    expect(readerSettingsOf(DEFAULTS)).toEqual({
+      mode: 'single',
+      zoom: { mode: 'width', factor: 1 },
+      rtl: false,
+      zoomSlider: false,
+      toolbarPinned: false,
+    });
+    expect(
+      readerSettingsOf({ ...DEFAULTS, 'reader.zoom': 'custom', 'reader.zoomPercent': 250 }).zoom,
+    ).toEqual({ mode: 'custom', factor: 2.5 });
+  });
+
+  describe('taking over `cc.reader` of older versions', () => {
+    const migrated = (legacy: unknown) => {
+      const s = memory({ [LEGACY_READER_KEY]: JSON.stringify(legacy) });
+      const settings = TestBed.inject(SettingsStore);
+      migrateReaderSettings(s, settings);
+      return { s, settings, view: readerSettingsOf(settings.values()) };
     };
-    saveReaderSettings(all, s);
-    expect(loadReaderSettings(s)).toEqual(all);
-  });
 
-  it('takes over the fit of before design 014', () => {
-    const s = memory();
-    s.setItem('cc.reader', JSON.stringify({ v: 1, mode: 'single', fit: 'height', rtl: false }));
-    expect(loadReaderSettings(s).zoom).toEqual({ mode: 'height', factor: 1 });
-    s.setItem('cc.reader', JSON.stringify({ v: 1, fit: 'width' }));
-    expect(loadReaderSettings(s).zoom).toEqual({ mode: 'width', factor: 1 });
-  });
+    it('takes every value over, once', () => {
+      const { s, settings, view } = migrated({
+        v: 1,
+        mode: 'continuous',
+        zoom: { mode: 'custom', factor: 2.5 },
+        rtl: true,
+        zoomSlider: true,
+        toolbarPinned: true,
+      });
+      expect(view).toEqual({
+        mode: 'continuous',
+        zoom: { mode: 'custom', factor: 2.5 },
+        rtl: true,
+        zoomSlider: true,
+        toolbarPinned: true,
+      });
+      // the old entry is marked: a later change in the settings is not overwritten
+      expect(JSON.parse(s.data.get(LEGACY_READER_KEY)!)).toEqual({ v: 0 });
+      settings.set('reader.rtl', false);
+      migrateReaderSettings(s, settings);
+      expect(settings.get('reader.rtl')).toBe(false);
+    });
 
-  it('checks the zoom field by field', () => {
-    const s = memory();
-    const zoomOf = (zoom: unknown) => {
-      s.setItem('cc.reader', JSON.stringify({ v: 1, zoom }));
-      return loadReaderSettings(s).zoom;
-    };
-    expect(zoomOf({ mode: 'page', factor: 3 })).toEqual({ mode: 'page', factor: 3 });
-    expect(zoomOf({ mode: 'custom', factor: 99 })).toEqual({ mode: 'custom', factor: 8 });
-    expect(zoomOf({ mode: 'custom', factor: 'x' })).toEqual({ mode: 'custom', factor: 1 });
-    expect(zoomOf({ mode: 'huge', factor: 2 })).toEqual({ mode: 'width', factor: 1 });
-    expect(zoomOf('page')).toEqual({ mode: 'width', factor: 1 });
-  });
+    it('reads the fit of versions before 014', () => {
+      expect(migrated({ v: 1, mode: 'single', fit: 'height', rtl: false }).view.zoom).toEqual({
+        mode: 'height',
+        factor: 1,
+      });
+    });
 
-  it('defaults for nothing, broken or foreign data', () => {
-    expect(loadReaderSettings(null)).toEqual(DEFAULT_READER_SETTINGS);
-    const s = memory();
-    s.setItem('cc.reader', '{broken');
-    expect(loadReaderSettings(s)).toEqual(DEFAULT_READER_SETTINGS);
-    s.setItem('cc.reader', JSON.stringify({ v: 1, mode: 'x', fit: 7, rtl: 'yes' }));
-    expect(loadReaderSettings(s)).toEqual(DEFAULT_READER_SETTINGS);
-    s.setItem('cc.reader', JSON.stringify({ v: 99, mode: 'continuous' }));
-    expect(loadReaderSettings(s)).toEqual(DEFAULT_READER_SETTINGS);
-    const throwing = {
-      getItem: () => {
-        throw new Error('blocked');
-      },
-      setItem: () => {
-        throw new Error('blocked');
-      },
-    } as unknown as Storage;
-    expect(loadReaderSettings(throwing)).toEqual(DEFAULT_READER_SETTINGS);
-    expect(() => saveReaderSettings(DEFAULT_READER_SETTINGS, throwing)).not.toThrow();
+    it('clamps a wild factor', () => {
+      const wild = migrated({ v: 1, zoom: { mode: 'custom', factor: 9999 } }).view.zoom;
+      expect(wild.mode).toBe('custom');
+      expect(wild.factor).toBeLessThanOrEqual(8);
+    });
+
+    it('leaves settings alone that were changed already', () => {
+      const s = memory({ [LEGACY_READER_KEY]: JSON.stringify({ v: 1, mode: 'continuous' }) });
+      const settings = TestBed.inject(SettingsStore);
+      settings.set('reader.zoom', 'page');
+      migrateReaderSettings(s, settings);
+      expect(settings.get('reader.mode')).toBe('single');
+      expect(settings.get('reader.zoom')).toBe('page');
+    });
+
+    it('ignores nothing, junk, other versions and a storage that throws', () => {
+      const settings = TestBed.inject(SettingsStore);
+      const same = () =>
+        expect(readerSettingsOf(settings.values())).toEqual(readerSettingsOf(DEFAULTS));
+      migrateReaderSettings(null, settings);
+      migrateReaderSettings(memory(), settings);
+      migrateReaderSettings(memory({ [LEGACY_READER_KEY]: '{broken' }), settings);
+      migrateReaderSettings(
+        memory({ [LEGACY_READER_KEY]: JSON.stringify({ v: 99, mode: 'continuous' }) }),
+        settings,
+      );
+      migrateReaderSettings(
+        {
+          getItem: () => {
+            throw new Error('blocked');
+          },
+          setItem: () => undefined,
+        },
+        settings,
+      );
+      same();
+      // junk values fall back to the defaults
+      migrateReaderSettings(
+        memory({ [LEGACY_READER_KEY]: JSON.stringify({ v: 1, mode: 'x', fit: 7, rtl: 'yes' }) }),
+        settings,
+      );
+      same();
+    });
   });
 });

@@ -1,5 +1,6 @@
 import {
   gridLayout,
+  defaultDimIndex,
   loadDimIndex,
   moveCursor,
   pageRows,
@@ -90,5 +91,24 @@ describe('scrolling (E7, E10)', () => {
     expect(topIndex(650, 4, 300)).toBe(8);
     expect(scrollForTop(8, 4, 300)).toBe(600);
     expect(scrollForTop(10, 5, 300)).toBe(600);
+  });
+});
+
+describe('defaultDimIndex (setting `grid.size`, design 009)', () => {
+  const dims = [
+    { width: 400, height: 600 },
+    { width: 100, height: 150 },
+    { width: 800, height: 1200 },
+  ];
+  it('takes the default of the category, its smallest or its largest size', () => {
+    expect(defaultDimIndex(dims, 0, 'category')).toBe(0);
+    expect(defaultDimIndex(dims, 0, 'smallest')).toBe(1);
+    expect(defaultDimIndex(dims, 0, 'largest')).toBe(2);
+  });
+  it('stays inside the list', () => {
+    expect(defaultDimIndex(dims, 9, 'category')).toBe(2);
+    expect(defaultDimIndex(dims, -1, 'category')).toBe(0);
+    expect(defaultDimIndex([], 3, 'largest')).toBe(0);
+    expect(defaultDimIndex([dims[0]], 0, 'smallest')).toBe(0);
   });
 });

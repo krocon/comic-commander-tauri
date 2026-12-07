@@ -370,7 +370,12 @@ export function startPage(lastPage: number | null, pages: number): number {
   return lastPage;
 }
 
-/** Pages to load ahead (design 005 Anforderung 2): the next three, the one before. */
-export function prefetchPages(page: number, pages: number): number[] {
-  return [page + 1, page + 2, page + 3, page - 1].filter((i) => i >= 0 && i < pages);
+/**
+ * Pages to load ahead (design 005 Anforderung 2): the next `ahead` (setting `reader.preload`,
+ * three by default) and the one before; `ahead` 0 loads nothing in advance.
+ */
+export function prefetchPages(page: number, pages: number, ahead = 3): number[] {
+  if (ahead <= 0) return [];
+  const next = Array.from({ length: ahead }, (_, i) => page + 1 + i);
+  return [...next, page - 1].filter((i) => i >= 0 && i < pages);
 }
