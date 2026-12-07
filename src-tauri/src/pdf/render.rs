@@ -174,7 +174,10 @@ mod tests {
         let slow = std::thread::spawn(|| {
             crate::cover::image::set_low_priority(true);
             run(Duration::from_secs(10), || {
-                std::thread::sleep(Duration::from_millis(400));
+                // long enough that other tests rendering at the same time (the pool is one for
+                // the process) cannot make the page below look as if it had waited – on a busy
+                // CI runner 400 ms were not (07.12.2026: 300.05 ms measured against < 300 ms)
+                std::thread::sleep(Duration::from_millis(2500));
                 Ok(Instant::now())
             })
             .unwrap()
@@ -187,12 +190,10 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         let t = Instant::now();
         run(Duration::from_secs(5), || Ok(())).unwrap();
-        assert!(
-            t.elapsed() < Duration::from_millis(300),
-            "{:?}",
-            t.elapsed()
-        );
+        let passed = Instant::now();
         let (a, b) = (slow.join().unwrap(), second.join().unwrap());
+        // the page of the user was through while the background page was still at work
+        assert!(passed < a, "a normal page waited {:?}", passed - t);
         assert!(b >= a, "the second background page waited for the first");
     }
 }
