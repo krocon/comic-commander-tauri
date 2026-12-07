@@ -11,10 +11,10 @@
 |---|---|
 | `package.json` | **Quelle** (`"version"`) |
 | `src-tauri/tauri.conf.json` | `"version": "../package.json"` – Tauri liest sie dort (App, Pakete, About) |
-| `src-tauri/Cargo.toml`, `Cargo.lock` | Kopie, gesetzt von `scripts/version.mjs` |
+| `src-tauri/Cargo.toml`, `src-tauri/server/Cargo.toml`, `Cargo.lock` | Kopie, gesetzt von `scripts/version.mjs` (Desktop-App und Server-Crate, 016) |
 
 ```bash
-pnpm version:set 0.2.0      # schreibt package.json, Cargo.toml, Cargo.lock (kein Commit, kein Tag)
+pnpm version:set 0.2.0      # schreibt package.json, beide Cargo.toml, Cargo.lock (kein Commit, kein Tag)
 pnpm version:check          # Teil von `pnpm check` und beider Workflows
 ```
 
@@ -31,6 +31,7 @@ pnpm version:check          # Teil von `pnpm check` und beider Workflows
    **Entwurf** an (`Comic Commander vX.Y.Z`, Versionen `0.x` als Pre-release).
 5. Pakete aus dem Entwurf installieren und starten (s. „Prüfen“), Notes im Entwurf prüfen (ggf. eine Einleitung
    ergänzen), Entwurf veröffentlichen.
+6. Das **Veröffentlichen** startet den Workflow **Docker**: Image für den Server (s. „Container-Image“).
 
 Dauer: ca. 15–25 min (macOS universal ist der langsamste Runner). Ein fehlgeschlagener Runner lässt die anderen
 weiterlaufen (`fail-fast: false`); erneut starten über „Re-run failed jobs“.
@@ -45,6 +46,22 @@ weiterlaufen (`fail-fast: false`); erneut starten über „Re-run failed jobs“
 
 Lokal: `pnpm tauri:build:mac` (universal, braucht `rustup target add aarch64-apple-darwin x86_64-apple-darwin`),
 `pnpm tauri:build:mac:local` (nur die eigene Architektur), `pnpm tauri:build:linux`, `pnpm tauri:build:win`.
+
+## Container-Image für den Server (016)
+
+`.github/workflows/docker.yml` baut `ghcr.io/krocon/comic-commander` für amd64 und arm64 (je auf einem eigenen
+Runner, ohne Emulation), prüft jedes Image mit `docker/smoke-test.sh` und fügt beide zu einem Manifest zusammen.
+
+| Auslöser | Ergebnis |
+|---|---|
+| Release **veröffentlicht** (nicht der Entwurf) | Tags `X.Y.Z`, `X.Y`, `X`, `latest` (Pre-release: nur `X.Y.Z`) |
+| Actions → **Docker** → Run workflow mit „push“ | Tag `edge` – zum Testen vor einem Release |
+| Pull Request, der Image-Quellen ändert | nur bauen und prüfen, nichts veröffentlichen |
+
+Secrets braucht es nicht (`GITHUB_TOKEN` mit `packages: write`). GHCR legt ein neues Paket **privat** an: nach dem
+ersten Push einmal unter GitHub → Profil → Packages → `comic-commander` → Package settings → „Change visibility“ auf
+**public** stellen und mit dem Repo verknüpfen. Im Image liegt `THIRD-PARTY-NOTICES.txt` (`/app/`). Betrieb:
+[`server.md`](server.md), Unraid: [`unraid.md`](unraid.md). Docker Hub: nicht eingerichtet (016 E13).
 
 ## Lizenzhinweise
 
@@ -111,3 +128,4 @@ Keine Signatur nötig.
 | Linux | `.deb` installieren (`apt install ./…deb`), starten, About zeigt die Version; AppImage starten | im Container gebaut (s. Prompt 012) |
 | macOS | `.dmg` öffnen, App nach Programme ziehen, starten (unsigniert: Rechtsklick → Öffnen) | offen – erster Lauf des Workflows |
 | Windows | `-setup.exe` ohne Admin installieren, starten; `.msi` installieren/deinstallieren | offen – erster Lauf des Workflows |
+| Container | `docker/smoke-test.sh <image>`; auf Unraid die Checkliste in `unraid.md` | arm64 lokal gebaut und geprüft (07.12.2026); amd64 und Unraid offen |

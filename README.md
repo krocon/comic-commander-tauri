@@ -8,8 +8,9 @@ Neuauflage des Comic-Servers *comiccommander* (Angular + NestJS) als Desktop-App
 [files-and-folders-tauri](https://github.com/krocon/files-and-folders-tauri). Das Cover-Raster ist eine
 [GuiExpert Table](https://github.com/guiexperttable/mono) im Cover-Grid-Modus.
 
-> **Stand:** Prompt 014 – Cover-Grid, Leser (auch PDF) mit Zoom und Drehen, Thumbnails im Stapel, Menüleiste,
-> Befehlspalette und Tastaturkürzel. Fahrplan in [`prompts/README.md`](prompts/README.md).
+> **Stand:** Prompt 016 – Cover-Grid und Regal, Serien, Leser (auch PDF) mit Zoom und Drehen, Thumbnails im Stapel,
+> Menüleiste, Befehlspalette und Tastaturkürzel; dazu ein **Server-Modus für NAS und Unraid** (Docker, Oberfläche im
+> Browser). Fahrplan in [`prompts/README.md`](prompts/README.md).
 
 ## Was funktioniert
 
@@ -63,6 +64,8 @@ Neuauflage des Comic-Servers *comiccommander* (Angular + NestJS) als Desktop-App
 - **Eigene Kürzel** in `keymap.json` im App-Config-Ordner (z. B. `~/Library/Application Support/io.github.krocon.comiccommander/` bzw.
   `~/.config/io.github.krocon.comiccommander/`): `{"version": 1, "bindings": {"book.copyPath": ["Mod+Shift+K"], "app.quit": []}}` –
   ersetzt die Kürzel der Aktion (`[]` entfernt sie; `Mod` = ⌘ bzw. Ctrl). Ein Editor folgt mit den Einstellungen.
+- **Server-Modus** (Docker, Unraid): dieselbe Oberfläche im Browser, die Sammlung liegt auf dem NAS – s. unten
+  „Auf dem NAS“.
 - Natürliche Reihenfolge (`Band 2` vor `Band 10`), Umlaute in beiden Unicode-Formen gleich behandelt.
 - Hell/Dunkel folgt dem System.
 
@@ -116,6 +119,34 @@ Windows in SmartScreen „Weitere Informationen“ → „Trotzdem ausführen“
 Bitte Comic Commander nur mit Comics nutzen, die man haben darf: selbst gescannte eigene Bücher, DRM-frei gekaufte
 oder frei lizenzierte Comics.
 
+## Auf dem NAS (Docker, Unraid)
+
+Comic Commander läuft auch **ohne Fenster** als Dienst: ein Container (ein Prozess, kein WebKit) liefert dieselbe
+Oberfläche im Browser – auf dem PC und auf dem Tablet. Derselbe Rust-Kern, dasselbe Frontend; nur der Weg dazwischen
+ist HTTP statt Tauri-IPC.
+
+```bash
+docker run -d --name comic-commander -p 8080:8080 \
+  -e PUID=1000 -e PGID=1000 \
+  -v /pfad/zu/comics:/comics:ro \
+  -v /pfad/zu/appdata:/config \
+  ghcr.io/krocon/comic-commander:latest
+```
+
+Dann `http://<server>:8080` öffnen – der erste Start bietet `/comics` als Kategorie an. Das Image (amd64 + arm64)
+entsteht mit dem nächsten veröffentlichten Release; bis dahin selbst bauen: `docker build -t comic-commander:dev .`
+
+- **Unraid** Schritt für Schritt (Vorlage für „Add Container“, appdata, Update): [`docs/unraid.md`](docs/unraid.md).
+  Auf einem echten Unraid-Server ist das noch nicht abgenommen.
+- **Betrieb** (Einstellungen, Passwort, Reverse Proxy, mehrere Geräte): [`docs/server.md`](docs/server.md).
+- Die Sammlung wird nie beschrieben (`:ro` genügt); Kategorien, Lesestand und Cache liegen unter `/config`.
+- Gedacht für das **eigene Netz**: ohne `CC_PASSWORD` darf jeder lesen, der den Server erreicht. Von außen nur
+  hinter einem Reverse Proxy mit HTTPS.
+- Im Browser anders: Ordner wählt man aus einer Liste des Servers; statt „Mit Standard-App öffnen“, „Im Finder
+  zeigen“ und „Pfad kopieren“ gibt es **Download**; die Menüleiste steht auf jedem System im Fenster (`F10`); der
+  Lesestand gilt für alle Geräte, der Ansichtszustand je Browser. Kürzel wie `Ctrl/⌘ + W`, `T`, `N`, `Q` behält der
+  Browser für sich.
+
 ## Entwickeln
 
 Voraussetzungen: Node ≥ 22.22.3, pnpm 10, Rust stable ≥ 1.93, Tauri-Voraussetzungen des OS
@@ -126,6 +157,10 @@ pnpm install
 pnpm tauri dev      # App mit Dev-Server (Port 1430)
 pnpm check          # Version, Skript-Tests, Format, Lint, Tests, Build, cargo fmt/clippy/test, Lizenzhinweise
 ```
+
+Server ohne Docker: `pnpm build && pnpm server:build`, dann die Binary mit `CC_CONFIG_DIR`, `CC_WEB_DIR` und
+`CC_LIBRARY_ROOTS` starten ([`docs/server.md`](docs/server.md#ohne-docker)). Image prüfen:
+`docker/smoke-test.sh comic-commander:dev`.
 
 Weitere Befehle, Architekturregeln und Projektaufbau: [`CLAUDE.md`](CLAUDE.md),
 [`docs/architecture.md`](docs/architecture.md).

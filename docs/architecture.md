@@ -32,8 +32,21 @@
            <app config>/reading-state.json                                              (005)
 ```
 
-- **Kein HTTP-Server** wie in der Vorlage (legacy §1): Daten über Tauri-Commands, lange Läufe mit
-  `tauri::ipc::Channel`, Bilder (Cover, Seiten) über ein eigenes, asynchrones URI-Schema mit Tokens (ab Prompt 003).
+- **Die Desktop-App hat keinen HTTP-Server** (anders als die Vorlage, legacy §1): Daten über Tauri-Commands, lange
+  Läufe mit `tauri::ipc::Channel`, Bilder (Cover, Seiten) über ein eigenes, asynchrones URI-Schema mit Tokens (ab
+  Prompt 003).
+- **Ein Kern, zwei Hüllen** (016): was die App tut, steht in `app.rs` (`AppCore`, ohne Tauri). Darum liegen die
+  Tauri-Commands der Desktop-App (`commands.rs`, Feature `desktop`) und der fensterlose HTTP-Server für ein NAS
+  (Crate `src-tauri/server/`, Docker/Unraid) – dieselben Commands, dasselbe Frontend im Browser. Betrieb:
+  `docs/server.md`, `docs/unraid.md`.
+
+```
+ Desktop-App (Feature `desktop`)                     Server (Crate comic-commander-server, ohne Tauri/WebKit)
+ WebView ── invoke / Channel ──▶ commands.rs ─┐   ┌─ api.rs ◀── POST /api/<command> (+ Ereignisstrom) ── Browser
+ <img cccover:// ccpage://> ──▶ URI-Schemata ─┤   ├─ images.rs ◀── GET /cover/… /page/… /download/…
+                                              ▼   ▼     guard.rs: Host · Herkunft · Passwort · CSP
+                                      app.rs  AppCore  (Kategorien, ScanHub, Registry, Cover, Leser, Jobs)
+```
 - Das Frontend kennt **keine Dateisystemlogik**: Pfade sind opake Strings aus Rust.
 - **Nichts in den Comic-Ordnern**: Konfiguration im App-Config-, Scan-Ergebnisse im App-Cache-Ordner
   (macOS `~/Library/Application Support/…` bzw. `~/Library/Caches/io.github.krocon.comiccommander`).
@@ -97,6 +110,16 @@
 | A54 | **Darstellung Regal** (`look: 'grid' \| 'shelf'`, je Kategorie im Ansichtszustand v3) im selben Cover-Grid: Modell-„Cover“ = Zelle (`floor(B / Spalten)` × `20 + Cover + 6 + 16`), das Buch im echten Seitenverhältnis an der Foto-Position in seiner Zelle (`shelf-math.ts`); Maße und Farben aus den iBooks-Fotos, Holz eigene Texturen, Vorlage für Aufbau und Anmutung: Tutorial von Naldz Graphics (<https://naldzgraphics.net/how-to-create-an-ibook/>, Quellen in `src/assets/shelf/README.md`) | Zielbild Marc (Prompt 015); Abgleich `scripts/shelf-compare.py` (ΔE00 ≤ 8, Kanten ± 2 px) | 015 E1, E6–E8 |
 | A55 | **Holz unter der Table** (`ShelfBackdrop`, reines DOM) im Scroll-Viewport der Table (öffentlich `getTableScope().scrollViewport`), so hoch wie die Reihen (`shelfHeight`, nie aus `scrollHeight`); scrollt nativ mit, nur Böden am Rand des sichtbaren Teils werden umgesetzt | eine Ebene außerhalb des Viewports lief bei schnellem Mausrad hinterher bzw. ließ unter Software-Rendering Bilder ausfallen (gemessen, Design 015 E2) | 015 E2 |
 | A56 | **Holz-Fragmente erzeugt** (`scripts/shelf-slices.py`): Maserung aus der rohen Textur der PSD (Detail/weiches Mittel, Kontrast wie die Fotos) auf den gemessenen Farben, nahtlos überblendet, WebP 2x (≈ 41 KiB); Licht und Schatten als CSS-Verläufe in px (`shelf.css`, Tokens `--shelf-*` für hell und dunkel gleich) | Farben exakt, Maserung echt, jede Breite/Zeilenhöhe | 015 E3, E10 |
+| A57 | **Ein Kern, zwei Hüllen**: `app.rs` (`AppCore { Dirs, Options }`) enthält alle Abläufe, die vorher in `commands.rs` standen (Kategorien laden/speichern, Registry, Scan, Leser, Lesestand, Jobs, Cover/Seiten ausliefern) – getestet ohne Tauri; `commands.rs` und der Server übersetzen nur (Channel bzw. Ereignisstrom → Sink, `AppHandle` bzw. Umgebung → Ordner) | beide Hüllen verhalten sich gleich; die Abläufe waren ohne Tauri-App nicht testbar | 016 E3 |
+| A58 | **Feature `desktop`** (Default): `tauri`, `tauri-plugin-dialog`, `tauri-build`, `open` sind optional; `src-tauri/Cargo.toml` ist Wurzel eines Workspace mit der Crate `server/` (`comic-commander-server`), die `cc_lib` ohne das Feature nutzt. `opener::open_with_default_app`, `platform/`, `app_menu::apply`, `commands` gibt es nur mit `desktop` | Server ohne WebKit/GTK (142 statt 263 Crates auf macOS); Lockfile, `target/` und Pfade bleiben; die Tauri-CLI baut unverändert nur die Wurzel-Crate | 016 E2 |
+| A59 | **HTTP mit `axum` 0.8** auf `tokio`; eigene Annahmeschleife statt `axum::serve` (`hyper` HTTP/1 mit Timer → ein Anfragekopf, der nie endet, fliegt nach 30 s; ≤ 512 Verbindungen; nach SIGTERM höchstens 2 s Geduld). Blockierende Arbeit wie bei Tauri nur auf `spawn_blocking` | hyper/tokio/tower stehen schon im Lockfile; `tiny_http` ist seit 2022 ohne Release | 016 E4 |
+| A60 | **Transport**: `POST /api/<command>` mit den Namen und Argumenten der Tauri-Commands; Commands mit Ereignissen antworten als `text/event-stream` (`result` → `message`* → `end`; Ereignisse werden im Lauf-Thread serialisiert, Warteschlange ≤ 512, voller oder verschwundener Client wird losgelassen – der Lauf wartet nie; ≤ 32 Ströme). Ein Strom ohne `end` gilt im Frontend als verloren. Frontend: `core/backend/` wählt den Transport (`call`, `callStream`, `imageUrl`, Token `HOST`), `fetch` nur in `http.ts` | ein Build und eine Fassaden-Familie für beide Hüllen; kein WebSocket nötig | 016 E5, E6 |
+| A61 | **Zugangsschutz des Servers** (`guard.rs`): Host-Header nur IP, `localhost`, Name ohne Punkt, private Endungen, `CC_ALLOWED_HOSTS` (sonst 403 mit Hinweis); `/api`, `/cover`, `/page`, `/download` nur same-origin (`Sec-Fetch-Site`, `Origin` = `Host`, Commands zusätzlich `X-CC-Request: 1` + JSON); Passwort optional (`CC_PASSWORD`, HTTP Basic, Vergleich in konstanter Zeit, 1 s Pause nach falschem); CSP wie im Desktop mit den Hashes der Inline-Skripte von `index.html` (Angular legt eines an – Tauri rechnet sie beim Build, der Server beim Start), `nosniff`, `frame-ancestors 'none'`, CORP `same-origin`; kein CORS, kein TLS (Reverse Proxy) | Heimnetz ohne TLS und meist ohne Login: DNS-Rebinding und fremde Seiten sind die realen Angriffe | 016 E10 |
+| A62 | **Bibliothekswurzeln** (`Options.library_roots`, `CC_LIBRARY_ROOTS`): neue oder verschobene Kategorien, jeder Scan, der Thumbnail-Job und die Ordnerliste bleiben darunter – textlich (ganze Komponenten, kein `..`) und nach `canonicalize` (ein Link führt nicht hinaus); Fehler `outside_library`. Ohne Wurzeln startet der Server nur an Loopback. Desktop: keine Wurzeln | über die Oberfläche wäre sonst jedes Archiv/PDF des Rechners lesbar | 016 E9 |
+| A63 | **Ordnerliste statt Ordnerdialog** im Browser: `list_folders` (`folders.rs`, ≤ 2000 Ordner, versteckte aus, natürliche Reihenfolge), `FolderPicker` (APG-Listbox mit Tippen-zum-Springen) im Kategorien-Formular – kein zweiter Dialog | getippte Umlaute (NFC) treffen NFD-Ordner auf Linux nicht; Pfade bleiben opake Strings aus Rust | 016 E8 |
+| A64 | **Mehrere Clients**: Leser-Grenze als Parameter (`ReaderService::with_sessions`, Server 8, Desktop 4), verdrängt wird das am längsten **ungenutzte** Buch; Tabs schließen ihre Bücher beim Verlassen (`pagehide`, `keepalive`). Jobs: `jobs::Broadcast` – mehrere Empfänger, später Empfänger bekommt den letzten Stand (`attach_job`). Lesestand: eine Datei für alle. `GET /api/health` trägt eine Kennung je Prozessstart → Hinweis „Server neu gestartet“ | ein NAS hat mehrere Leser und Tabs, die neu geladen werden; ein offenes PDF hält seine Datei im Speicher | 016 E11 |
+| A65 | **Im Browser anders** (`HOST = 'web'`): „Download“ (`GET /download/<cat>.<book>`, `attachment`, immer `application/octet-stream`) statt Standard-App/Dateimanager/Pfad kopieren; Vollbild über die Fullscreen-API (der Store folgt `fullscreenchange`); HTML-Menüleiste auf jedem OS, `F10` auch auf dem Mac (`keymap.web.json`); kein „Beenden“; Import liest die Datei im Browser (`import_legacy_text`) | ein Browser hat weder die Programme noch die Dialoge des Servers | 016 E7 |
+| A66 | **Container**: Multi-Stage (Node 24 → Rust → `debian:trixie-slim`), `docker/entrypoint.sh` startet als root nur für `chown /config`, dann `setpriv` auf `PUID:PGID` (99:100) ohne neue Privilegien; `/config` (+ `cache/`), `/comics` (ro), Port 8080; `HEALTHCHECK` über `comic-commander-server --healthcheck`; `.gz` neben JS/CSS/HTML statt Kompression zur Laufzeit. Image `ghcr.io/krocon/comic-commander` (amd64 + arm64) erst, wenn ein Release **veröffentlicht** wird | Unraid-Konventionen (appdata, nobody:users, nichts in `docker.img`); glibc wie in der CI; kein curl im Image | 016 E12, E13 |
 | A27 | Scan-Ereignisse mit Büchern in Teilen ≤ 2000 (`cached` + `cachedMore`, große `diff`, späte Öffner); Frontend zeigt Cache-Teile sofort (außer beim Neu-Scan derselben Kategorie), sammelt Diff-Teile bis `done` und sortiert einmal | 11 MB in einer Nachricht ~20 s im Debug-Build; erste Cover nach ~2 s | 004 |
 
 ## DTO-Vertrag
@@ -117,7 +140,9 @@
 | `app_menu::{MenuSpec, TopMenu, MenuItemSpec}` (`tag = "kind"`) | `MenuSpec` in `core/menu/menu-api.ts` | Eintrag `action` (`id`, `label`, `accelerator?`, `enabled`, `checked?`), `separator`, `submenu` |
 | `keymap_file::KeymapOverrides` | `KeymapOverrides` in `core/menu/menu-api.ts` | `{ bindings: Record<actionId, chord[]>, warning }` |
 | `jobs::thumbs::{JobEvent, ThumbsProgress, ThumbError, ReadyBook}` | `core/jobs/jobs.models.ts` | `JobEvent` `tag = "kind"`: `counting`, `progress`, `done` (`cancelled`, `errorList` ≤ 1 000), `failed` |
-| `FsError { code, message, path }` | `FsError` in `fs-error.ts` | Codes `snake_case`; UI-Text nur aus `describeFsError()` |
+| `folders::{FolderListing, FolderEntry}` | `categories.models.ts` | Ordnerliste des Servers (016): `path` opak, `''` = Liste der Wurzeln; `parent: null` = oben |
+| `server::api::health` | `ServerHealth` in `core/backend/http.ts` | `{ status, version, instance }` – nur Server |
+| `FsError { code, message, path }` | `FsError` in `fs-error.ts` | Codes `snake_case` (016: `outside_library`); UI-Text nur aus `describeFsError()`; `fs-error.spec.ts` vergleicht die Codes mit `error.rs` |
 
 Die Listen `SUPPORTED_EXTENSIONS`, `DEFAULT_EXTENSIONS`, `ICONS` stehen in `categories.rs` und `category-form.ts`;
 `category-form.spec.ts` vergleicht sie mit der Rust-Quelle.
@@ -158,6 +183,30 @@ oder Status nach A22.
 **URI-Schema `ccpage`** (005, A29): `convertFileSrc('<token>.<seite>.<breite>', 'ccpage')` → Bild oder 404 (Token/Seite
 unbekannt), 415 (kein Bild), 422, 503. CSP: `img-src 'self' data: cccover: http://cccover.localhost ccpage:
 http://ccpage.localhost`.
+
+## HTTP (Server, 016)
+
+Der Server bietet die Commands der Tabelle oben unter `POST /api/<command>` an (Argumente als JSON-Objekt, Header
+`Content-Type: application/json` und `X-CC-Request: 1`) – außer denen, die ein Fenster oder einen Desktop brauchen:
+`pick_folder`, `import_legacy_config`, `open_book_external`, `reveal_book`, `toggle_fullscreen`, `set_app_menu`,
+`quit_app`. `default_comics_dir` liefert dort die erste vorhandene Bibliothekswurzel. Nur über HTTP (die Tauri-App
+bekommt sie nicht – keine neue Fläche in der WebView):
+
+| Command | Parameter | Rückgabe | Fehler |
+|---|---|---|---|
+| `list_folders` | `path: string \| null` (`null` = Start) | `FolderListing` | `outside_library`, `invalid_path`, `not_found`, `not_a_directory`, `permission_denied` |
+| `import_legacy_text` | `text` (≤ 1 MiB), `name?` (nur Anzeige) | `LegacyImport` | `invalid_legacy_config` |
+| `attach_job` | `kind: 'thumbs'` + Ereignisstrom | `string \| null` (Job-Id; `null` = läuft nichts) | – |
+
+| Weg | Antwort |
+|---|---|
+| `POST /api/<command>` | `200` + JSON; Fehler: Status + `FsError` (404 `unknown_*`/`not_found`, 400 `invalid_*`/`not_a_directory`/`outside_library`, 403 `permission_denied`, 409 `job_running`, 422 Archiv/Bild, 503 `busy`, 504 `timeout`, sonst 500); unbekannter Command 404, unpassende Argumente 400 |
+| … `open_category`, `open_book`, `start_generate_thumbs`, `attach_job` | `text/event-stream`: `event: result` (Rückgabewert), `event: message` je Ereignis, `: ping` alle 15 s, `event: end` |
+| `GET /cover/<cat>.<book>.<dim>?v=<mtime>` | wie `cccover` (A17, A22); `private, immutable` |
+| `GET /page/<token>.<seite>.<breite>` | wie `ccpage` (A29) |
+| `GET /download/<cat>.<book>` | das Buch als Anhang (RFC 6266/5987), ≤ 16 gleichzeitig |
+| `GET /api/health` | `{ status, version, instance }`, ohne Passwort |
+| `GET /…` | das Frontend aus `CC_WEB_DIR`: `index.html` `no-cache`, Dateien mit Hash `immutable`, `.gz` für Browser mit gzip |
 
 ## Messungen
 
@@ -230,6 +279,13 @@ Marcs „Make“-Hefte (Zeitschriften-PDFs) auf dem Mac abnehmen.
 Akzeptanz „erste Seite < 500 ms“ erfüllt. Im Debug-Build dauert das Skalieren großer Seiten (6000 × 9000) mehrere
 Sekunden – nur Release messen. Echte CBR (RAR5, solide, komprimiert) aus Marcs Sammlung: auf dem Mac nachmessen.
 
+**Server und Image (Design 016, 07.12.2026)** – Mac (Apple Silicon), Docker Desktop, Image für arm64: 157 MB
+entpackt (Basis `debian:trixie-slim`), davon Server-Binary 9,3 MB (gestrippt), Frontend 1,7 MB (JS 853 KB,
+gzip 244 KB); der Server hängt nur an `libc`, `libm`, `libgcc_s`, `libstdc++`. Start bis „healthy“ 2,2 s,
+`docker stop` 0,1 s. `docker/smoke-test.sh` (Start als root mit PUID/PGID, Scan, Cover, Seite, Download,
+Zugangsschutz, Neustart, Passwort): 11 Schritte in etwa 3 s. Erstscan über `/mnt/user` (FUSE), Thumbnail-Job über die echte
+Sammlung und das amd64-Image: auf Marcs Unraid messen (`docs/unraid.md`).
+
 ## Abhängigkeiten
 
 Neue npm-Pakete oder Crates nur mit Begründung in dieser Tabelle (CLAUDE.md §4).
@@ -253,6 +309,11 @@ Neue npm-Pakete oder Crates nur mit Begründung in dieser Tabelle (CLAUDE.md §4
 | `quick-xml` 0.42 (`default-features = false`, über `plist` schon im Baum) | Rust | `ComicInfo.xml` lesen (A47) | 011 |
 | `open` 5 (wie fnf) | Rust | Buch mit der Standard-App öffnen (`that_detached`, ohne Shell) | 004 |
 | `vitest`, `jsdom`, `eslint`, `angular-eslint`, `typescript-eslint`, `prettier` | dev | Tests, Lint, Format | 001 |
+| `axum` 0.8 (`http1`, `json`, `tokio`; ohne Default-Features), `tokio` 1 (direkt) | Server | HTTP-Routen, Extraktoren, SSE; Laufzeit (A59) | 016 |
+| `hyper` 1 (`http1`, `server`), `hyper-util` (`tokio`), `tower` 0.5 (`util`) | Server | eigene Annahmeschleife mit Timer und Verbindungsgrenze; Router als Dienst je Verbindung, in Tests ohne Socket (`oneshot`) | 016 |
+| `futures-core`, `tokio-util` (`io`) | Server | Ereignisstrom und Download sind ein `Stream` | 016 |
+| `base64` 0.22, `percent-encoding` 2, `sha2` 0.10 | Server | `Authorization: Basic`, Dateiname in `Content-Disposition`, CSP-Hash des Inline-Skripts (wie `tauri-codegen`) – alle schon im Lockfile der Desktop-App | 016 |
+| `http-body-util`, `zip`, `image` (dev, Server) | Server | Antworten lesen, Testbücher schreiben | 016 |
 
 Übernommen aus files-and-folders-tauri (MIT, gleicher Autor): `opener.rs`, `platform/desktop.rs` (nur `reveal`, 004),
 `config_file.rs`, `fs_atomic.rs` (ohne `backup_copy`),
