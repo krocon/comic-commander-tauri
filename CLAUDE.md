@@ -419,3 +419,12 @@ prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbei
 
 **Sparsam lesen** – Einstieg: `docs/architecture.md` (Entscheidungen, Commands), dann der Prompt und das Design-Dokument
 des Vorgängers. Aus `docs/legacy-analysis.md` nur die im Prompt genannten Abschnitte.
+
+## 10. Promo-Webseite (`site/`) synchronisieren
+
+- Die Promo-Webseite liegt in diesem Repo unter `site/` und wird auf `krocon.de` über das lokale Astro-CV-Projekt unter
+  `/Users/marckronberg/dev.nosync/astro-krocon-de/public/products/comiccommander/` ausgeliefert (Achtung: Ziel-Slug ohne Bindestrich).
+- **Pflicht bei jeder Änderung an `site/`:** Nach Änderungen an der Webseite in diesem Repo den Inhalt von `site/`
+  als Kopie nach `/Users/marckronberg/dev.nosync/astro-krocon-de/public/products/comiccommander/` synchronisieren (sofern der
+  Zielpfad lokal vorhanden ist), z. B. mit
+  `rsync -a --delete site/ /Users/marckronberg/dev.nosync/astro-krocon-de/public/products/comiccommander/`.
