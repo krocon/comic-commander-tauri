@@ -12,6 +12,7 @@ export const ACTION_LABELS_DE: Record<string, string> = {
   'app.findDuplicates': 'Duplikate finden …',
   'app.showDuplicates': 'Duplikate zeigen',
   'app.settings': 'Einstellungen …',
+  'app.defaultApp': 'Als Standard-App für Comics festlegen …',
   'app.about': 'Über Comic Commander',
   'app.quit': 'Beenden',
   'app.rescan': 'Kategorie neu einlesen',

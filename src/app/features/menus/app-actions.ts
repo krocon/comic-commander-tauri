@@ -47,8 +47,11 @@ export class AppActions {
       },
       'app.about': { run: () => dialogs.show('about') },
     });
-    // a browser tab is not ours to close (design 016 E7)
+    // desktop-only actions: OS file associations and closing the window (design 016 E7)
     if (this.actions.host === 'desktop') {
+      this.actions.register('app.defaultApp', {
+        run: () => dialogs.show('settings', { settingsAnchor: 'default-app' }),
+      });
       this.actions.register('app.quit', {
         run: () => void this.menu.quit().catch(() => undefined),
       });

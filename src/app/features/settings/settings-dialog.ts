@@ -1,8 +1,10 @@
 import { DOCUMENT } from '@angular/common';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   inject,
   signal,
@@ -16,6 +18,8 @@ import {
   BUNDLE_FILE_NAME,
   CacheKind,
   CacheUsage,
+  COMIC_ASSOCIATION_FORMATS,
+  DefaultAppStatus,
   MAX_BUNDLE_BYTES,
   SCHEMA,
   SettingKey,
@@ -51,9 +55,13 @@ export class SettingsDialog {
   protected readonly store = inject(SettingsStore);
   private readonly api = inject(SettingsApi);
   private readonly doc = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly host = inject(HOST);
   protected readonly t = SETTINGS_TEXTS;
   protected readonly sections = SECTIONS;
+  /** Opened from the „Set as default app“ menu item: land directly on that section. */
+  protected readonly focusDefaultApp =
+    this.host === 'desktop' && this.dialogs.settingsAnchor() === 'default-app';
 
   protected readonly section = signal<Section>('general');
   protected readonly query = signal('');
@@ -62,7 +70,14 @@ export class SettingsDialog {
   protected readonly usage = signal<CacheUsage | null>(null);
   protected readonly busy = signal(false);
   protected readonly confirmReset = signal(false);
+  protected readonly defaultApp = signal<DefaultAppStatus | null>(null);
+  protected readonly defaultAppError = signal('');
+  protected readonly defaultAppBusy = signal(false);
+  protected readonly selectedFormats = signal<ReadonlySet<string>>(
+    new Set(COMIC_ASSOCIATION_FORMATS),
+  );
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('file');
+  private readonly defaultAppSection = viewChild<ElementRef<HTMLElement>>('defaultAppSection');
 
   private readonly allRows = computed<Row[]>(() =>
     SECTIONS.flatMap((section) =>
@@ -79,10 +94,61 @@ export class SettingsDialog {
     return this.allRows().filter((r) => matches(q, this.haystack(r)));
   });
 
+  protected readonly defaultAppMatchesSearch = computed(() => {
+    if (this.host !== 'desktop' || !this.searching()) return false;
+    return matches(this.query(), this.defaultAppHaystack());
+  });
+
+  protected readonly showDefaultApp = computed(
+    () =>
+      this.host === 'desktop' &&
+      ((!this.searching() && this.section() === 'general') || this.defaultAppMatchesSearch()),
+  );
+
+  protected readonly searchResultCount = computed(
+    () => this.rows().length + (this.defaultAppMatchesSearch() ? 1 : 0),
+  );
+
+  protected readonly allFormatsSelected = computed(() => {
+    const da = this.defaultApp();
+    if (!da || da.formats.length === 0) return true;
+    const sel = this.selectedFormats();
+    return da.formats.every((f) => sel.has(f.ext));
+  });
+
+  protected readonly allFormatsDefault = computed(() => {
+    const da = this.defaultApp();
+    return !!da && da.formats.length > 0 && da.formats.every((f) => f.state === 'default');
+  });
+
+  protected readonly selectedAlreadyDefault = computed(() => {
+    const da = this.defaultApp();
+    if (!da || da.mode !== 'direct') return false;
+    const sel = this.selectedFormats();
+    if (sel.size === 0) return false;
+    return da.formats.filter((f) => sel.has(f.ext)).every((f) => f.state === 'default');
+  });
+
   protected readonly warningTexts = computed(() => this.store.warnings().map((w) => this.warn(w)));
 
   constructor() {
     void this.measure();
+    if (this.host === 'desktop') {
+      void this.refreshDefaultApp();
+      const view = this.doc.defaultView;
+      if (view) {
+        const onFocus = () => {
+          if (!this.defaultAppBusy()) void this.refreshDefaultApp();
+        };
+        view.addEventListener('focus', onFocus);
+        this.destroyRef.onDestroy(() => view.removeEventListener('focus', onFocus));
+      }
+      if (this.focusDefaultApp) {
+        afterNextRender(() => {
+          this.defaultAppSection()?.nativeElement.scrollIntoView?.({ block: 'nearest' });
+        });
+      }
+    }
   }
 
   // --- rows ---------------------------------------------------------------------------------
@@ -145,6 +211,10 @@ export class SettingsDialog {
     return `${this.label(row.key)} ${this.hint(row)} ${options} ${this.t.sections[row.section]}`;
   }
 
+  private defaultAppHaystack(): string {
+    return `${this.t.defaultAppTitle} ${this.defaultAppIntro()} cbz cbr cb7 cbt ${this.t.sections.general}`;
+  }
+
   // --- tabs (APG: vertical, the selection follows the focus) -----------------------------------
 
   protected onTabKey(event: KeyboardEvent): void {
@@ -176,13 +246,8 @@ export class SettingsDialog {
 
   protected onSearch(event: Event): void {
     this.query.set((event.target as HTMLInputElement).value);
-    this.message.set(
-      this.searching()
-        ? this.rows().length
-          ? this.t.results(this.rows().length)
-          : this.t.noResults
-        : '',
-    );
+    const count = this.searchResultCount();
+    this.message.set(this.searching() ? (count ? this.t.results(count) : this.t.noResults) : '');
   }
 
   /** `Esc` in a filled search field empties it first (the next one closes the dialog). */
@@ -209,6 +274,81 @@ export class SettingsDialog {
   protected resetAll(): void {
     this.store.resetAll();
     this.confirmReset.set(false);
+  }
+
+  // --- default app (desktop only) -------------------------------------------------------------
+
+  protected defaultAppIntro(): string {
+    return this.defaultApp()?.mode === 'system_settings'
+      ? this.t.defaultAppIntroWindows
+      : this.t.defaultAppIntroDirect;
+  }
+
+  protected applyDefaultAppLabel(): string {
+    if (this.defaultApp()?.mode === 'system_settings') return this.t.defaultAppOpenSettings;
+    return this.allFormatsSelected()
+      ? this.t.defaultAppApplyAll
+      : this.t.defaultAppApplySelected(this.selectedFormats().size);
+  }
+
+  protected toggleFormat(ext: string, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.selectedFormats.update((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(ext);
+      else next.delete(ext);
+      return next;
+    });
+  }
+
+  protected selectAllFormats(): void {
+    const exts = this.defaultApp()?.formats.map((f) => f.ext) ?? COMIC_ASSOCIATION_FORMATS;
+    this.selectedFormats.set(new Set(exts));
+  }
+
+  protected async refreshDefaultApp(): Promise<void> {
+    if (this.host !== 'desktop') return;
+    try {
+      const status = await this.api.defaultAppStatus();
+      this.defaultApp.set(status);
+      this.defaultAppError.set('');
+    } catch {
+      this.defaultApp.set(null);
+      this.defaultAppError.set(this.t.defaultAppLoadFailed);
+    }
+  }
+
+  protected async applyDefaultApp(): Promise<void> {
+    if (this.defaultAppBusy() || this.host !== 'desktop') return;
+    const da = this.defaultApp();
+    if (!da || da.mode === 'unavailable') return;
+    const sel = this.selectedFormats();
+    const chosen = da.formats.map((f) => f.ext).filter((ext) => sel.has(ext));
+    if (chosen.length === 0) return;
+    this.defaultAppBusy.set(true);
+    try {
+      const res = await this.api.setDefaultApp(chosen);
+      this.defaultApp.set(res.status);
+      this.defaultAppError.set('');
+      switch (res.outcome) {
+        case 'applied':
+          this.message.set(this.t.defaultAppApplied);
+          break;
+        case 'opened_system_settings':
+          this.message.set(this.t.defaultAppOpenedSettings);
+          break;
+        case 'cancelled':
+          this.message.set(this.t.defaultAppCancelled);
+          break;
+        case 'partial':
+          this.message.set(this.t.defaultAppPartial(res.failed.map((e) => `.${e}`).join(', ')));
+          break;
+      }
+    } catch (err) {
+      this.message.set(this.t.defaultAppFailed(describeFsError(toFsError(err))));
+    } finally {
+      this.defaultAppBusy.set(false);
+    }
   }
 
   // --- cache ----------------------------------------------------------------------------------

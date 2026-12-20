@@ -124,6 +124,11 @@ hat jedes System schon sein Programm, die App soll sich dort nicht vordrängen. 
   Argumente des Programms (`commands::files_of_args`). Die Hülle merkt sich die Pfade, das Fenster holt sie mit
   `take_opened_books` – als Bücher mit Ids in der Pseudo-Kategorie `app::OPENED_CATEGORY`. Das Frontend nennt auch
   hier nie einen Pfad.
+- **Als Standard-App festlegen** direkt in der App: über **Datei → „Als Standard-App für Comics festlegen …“**, die
+  Befehlspalette oder **Einstellungen → Allgemein** (alle vier Formate zusammen oder einzeln wählbar, mit Status je
+  Format). Auf macOS nutzt das `NSWorkspace` + `UTType` (`src-tauri/Info.plist` ergänzt `UTImportedTypeDeclarations`
+  für Systeme ohne andere Comic-App; greift im installierten `.app`-Bundle), auf Windows HKCU-Registrierung +
+  `ms-settings:defaultapps` (wenn Windows eine bestehende Zuordnung schützt), auf Linux XDG `mimeapps.list`.
 - Unter Windows und Linux startet ein zweiter Aufruf ein **zweites Fenster** (kein Single-Instance-Plugin: es
   bräuchte unter Linux D-Bus als weitere Abhängigkeit). Zwei laufende Fenster schreiben beide den Lesestand –
   das zuletzt geschlossene gewinnt.

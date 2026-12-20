@@ -43,6 +43,7 @@ export function buildMenuModel(
     a('app.findDuplicates'),
     a('app.showDuplicates'),
     a('app.importConfig'),
+    ...(web ? [] : [a('app.defaultApp')]),
     ...(appMenu ? [] : [sep, a('app.settings')]),
     ...(appMenu || web ? [] : [sep, a('app.quit')]),
   ];

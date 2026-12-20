@@ -4,8 +4,11 @@ import { HOST } from '../backend/host';
 import {
   CacheKind,
   CacheUsage,
+  COMIC_ASSOCIATION_FORMATS,
+  DefaultAppStatus,
   ImportReport,
   LoadedSettings,
+  SetDefaultAppResult,
   SettingsWarning,
 } from './settings.models';
 
@@ -32,6 +35,10 @@ export abstract class SettingsApi {
   abstract clearCache(what: CacheKind): Promise<CacheUsage>;
   /** Desktop: the title bar follows the scheme (`light`, `dark`, else the system's). */
   abstract setWindowTheme(theme: 'light' | 'dark' | 'system'): Promise<void>;
+  /** Desktop: which comic formats currently open in Comic Commander by default. */
+  abstract defaultAppStatus(): Promise<DefaultAppStatus>;
+  /** Desktop: sets Comic Commander as default app for the chosen comic formats. */
+  abstract setDefaultApp(extensions: readonly string[]): Promise<SetDefaultAppResult>;
 }
 
 @Injectable()
@@ -66,6 +73,24 @@ export class BackendSettingsApi extends SettingsApi {
     // a browser has no title bar of ours
     return this.host === 'desktop' ? call<void>('set_window_theme', { theme }) : Promise.resolve();
   }
+
+  defaultAppStatus(): Promise<DefaultAppStatus> {
+    if (this.host !== 'desktop') {
+      return Promise.resolve({
+        mode: 'unavailable',
+        formats: COMIC_ASSOCIATION_FORMATS.map((ext) => ({
+          ext,
+          state: 'unknown',
+          currentApp: null,
+        })),
+      });
+    }
+    return call<DefaultAppStatus>('get_default_app_status');
+  }
+
+  setDefaultApp(extensions: readonly string[]): Promise<SetDefaultAppResult> {
+    return call<SetDefaultAppResult>('set_default_app', { extensions: [...extensions] });
+  }
 }
 
 /** No persistence: the defaults, changes until the page is closed. */
@@ -99,5 +124,31 @@ export class MemorySettingsApi extends SettingsApi {
 
   setWindowTheme(): Promise<void> {
     return Promise.resolve();
+  }
+
+  defaultAppStatus(): Promise<DefaultAppStatus> {
+    return Promise.resolve({
+      mode: 'direct',
+      formats: COMIC_ASSOCIATION_FORMATS.map((ext) => ({
+        ext,
+        state: 'other',
+        currentApp: null,
+      })),
+    });
+  }
+
+  setDefaultApp(extensions: readonly string[]): Promise<SetDefaultAppResult> {
+    return Promise.resolve({
+      status: {
+        mode: 'direct',
+        formats: COMIC_ASSOCIATION_FORMATS.map((ext) => ({
+          ext,
+          state: extensions.includes(ext) ? 'default' : 'other',
+          currentApp: null,
+        })),
+      },
+      outcome: 'applied',
+      failed: [],
+    });
   }
 }

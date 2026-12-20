@@ -10,6 +10,8 @@
 //! Dateien als Bücher (Design 002 E2), also zählt die Datei, aus der die Bytes kommen.
 
 #[cfg(feature = "desktop")]
+pub mod default_app;
+#[cfg(feature = "desktop")]
 pub mod desktop;
 #[cfg(feature = "desktop")]
 pub mod trash;

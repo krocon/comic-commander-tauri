@@ -16,7 +16,16 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 default = ["desktop"]
 # The desktop app (design 016 E2): Tauri, the native dialogs, "open with the default app" and the file manager.
 # The server crate (`server/`) uses this library without it – no window, no WebKit.
-desktop = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-build", "dep:open", "dep:trash"]
+desktop = [
+    "dep:tauri",
+    "dep:tauri-plugin-dialog",
+    "dep:tauri-build",
+    "dep:open",
+    "dep:trash",
+    "dep:objc2",
+    "dep:objc2-foundation",
+    "dep:block2",
+]
 
 # The windowless server for a NAS (design 016): `cargo build -p comic-commander-server`.
 [workspace]
@@ -56,9 +65,16 @@ unicode-normalization = "0.1"
 trash = { version = "5.4", default-features = false, features = ["coinit_apartmentthreaded", "freedesktop"], optional = true }
 
 # design 010 E5: volume serial number + file index (hard links are one file) and the drive type
-# (a Recycle Bin?) – std has neither; the crate is in the tree already through Tauri
+# (a Recycle Bin?); default app registration and query (HKCU registry + AssocQueryStringW) –
+# std has none of these; the crate is in the tree already through Tauri
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_Shell"] }
+
+# macOS default app status & registration via NSWorkspace/UTType (already in the tree through Tauri)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSBundle", "NSError", "NSString", "NSURL"], optional = true }
+block2 = { version = "0.6", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

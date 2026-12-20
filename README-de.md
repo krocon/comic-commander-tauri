@@ -81,8 +81,10 @@ Neuauflage des Comic-Servers *comiccommander* (Angular + NestJS) als Desktop-App
   Vorschläge, die du je Gruppe bestätigst. Überzählige Exemplare gehen nach einer Rückfrage in den **Papierkorb**; jede Datei
   wird unmittelbar davor noch einmal geprüft, das behaltene Exemplar wird nie angefasst. Im Browser (Server-Modus)
   werden die Gruppen nur gezeigt – der Server löscht nie ein Buch.
-- **„Öffnen mit Comic Commander“**: die Pakete melden die App für `.cbz`, `.cbr`, `.cb7`, `.cbt` an; ein so
-  geöffnetes Buch erscheint direkt im Leser.
+- **„Öffnen mit Comic Commander“ & Standard-App**: die Pakete melden die App für `.cbz`, `.cbr`, `.cb7`, `.cbt` an,
+  und unter **Einstellungen → Allgemein** (oder über Datei → „Als Standard-App für Comics festlegen …“ sowie die
+  Befehlspalette) lässt sich der aktuelle Stand prüfen und Comic Commander für alle vier Comic-Formate oder einzelne
+  Formate als Standard-App einrichten. Ein so geöffnetes Buch erscheint direkt im Leser.
 - **Einstellungen** (`Ctrl/⌘ + ,`): Sprache, Farbschema, Dateiname unter den Covern, Darstellung und Cover-Größe neuer
   Kategorien, Leser (Modus, Zoom, Leserichtung, Vorausladen), Thumbnails (automatisch nach dem Scan, Threads, alte
   Thumbnails neben den Büchern nutzen bzw. – nur auf Wunsch – neue dort ablegen), Cache-Grenzen samt „Cache leeren“,

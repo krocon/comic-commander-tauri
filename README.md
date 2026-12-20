@@ -76,8 +76,10 @@ A new edition of the comic server *comiccommander* (Angular + NestJS) as a deskt
   reordered). Only byte-identical copies are marked on their own; the others are suggestions you confirm per group.
   Spare copies go to the **trash** after a question; every file is checked again right before, the copy that stays
   is never touched. In the browser (server mode) the groups are only shown – the server never deletes a book.
-- **“Open with Comic Commander”**: the packages register the app for `.cbz`, `.cbr`, `.cb7`, `.cbt`; a book opened
-  that way appears right in the reader.
+- **“Open with Comic Commander” & default app**: the packages register the app for `.cbz`, `.cbr`, `.cb7`, `.cbt`,
+  and in **Settings → General** (or File → “Set as default app for comics…”, also in the command palette) you can
+  check and set Comic Commander as the default app for all four comic formats or individual ones. A book opened that
+  way appears right in the reader.
 - **Settings** (`Ctrl/⌘ + ,`): language, colour scheme, file name under the covers, look and cover size of new
   categories, reader (mode, zoom, reading direction, pages loaded ahead), thumbnails (automatically after the scan,
   threads, use old thumbnails next to the books or – only if you ask for it – put new ones there), cache limits and

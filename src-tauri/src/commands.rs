@@ -415,6 +415,21 @@ pub async fn set_window_theme(window: tauri::WebviewWindow, theme: String) -> Re
     window.set_theme(theme).map_err(|e| io_error(e.to_string()))
 }
 
+/// Which comic formats (`.cbz`, `.cbr`, `.cb7`, `.cbt`) currently open in Comic Commander by
+/// default (desktop only).
+#[tauri::command]
+pub async fn get_default_app_status() -> Result<platform::default_app::DefaultAppStatus, FsError> {
+    blocking(|| Ok(platform::default_app::status())).await
+}
+
+/// Sets Comic Commander as the default app for the requested comic formats (desktop only).
+#[tauri::command]
+pub async fn set_default_app(
+    extensions: Vec<String>,
+) -> Result<platform::default_app::SetDefaultAppResult, FsError> {
+    blocking(move || platform::default_app::set_default(&extensions)).await
+}
+
 /// Handler of the `ccpage` scheme (design 005 E7): runs on a blocking thread.
 pub fn serve_page(app: &AppHandle, url_path: &str) -> Reply {
     match core(app) {

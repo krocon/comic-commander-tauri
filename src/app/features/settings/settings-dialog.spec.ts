@@ -293,4 +293,131 @@ describe('SettingsDialog', () => {
     button('Close')!.click();
     expect(dialogs.open()).toBeNull();
   });
+
+  it('desktop: shows default-app status, sets all or selected comic formats, and handles outcomes', async () => {
+    const { api, el, button, status, update } = await render('desktop', (a) => {
+      a.defaultApp = {
+        mode: 'direct',
+        formats: [
+          { ext: 'cbz', state: 'default', currentApp: null },
+          { ext: 'cbr', state: 'other', currentApp: 'Simple Comic' },
+          { ext: 'cb7', state: 'other', currentApp: null },
+          { ext: 'cbt', state: 'unknown', currentApp: null },
+        ],
+      };
+    });
+    const section = el.querySelector('.default-app')!;
+    expect(section).not.toBeNull();
+    expect(section.textContent).toContain('.cbz');
+    expect(section.textContent).toContain('Default app');
+    expect(section.textContent).toContain('Currently: Simple Comic');
+    expect(section.textContent).toContain('Not set');
+    expect(section.textContent).toContain('Unknown');
+
+    // Uncheck .cb7 and .cbt → only .cbz and .cbr remain selected
+    const cb7 = el.querySelector<HTMLInputElement>('#cc-set-fmt-cb7')!;
+    const cbt = el.querySelector<HTMLInputElement>('#cc-set-fmt-cbt')!;
+    cb7.click();
+    cbt.click();
+    await update();
+    expect(button('Set for 2 selected formats')).toBeTruthy();
+    expect(button('Select all')).toBeTruthy();
+
+    button('Set for 2 selected formats')!.click();
+    await update();
+    expect(api.calls).toContain('setDefaultApp cbz,cbr');
+    expect(status()).toBe('Comic Commander is now the default app for the selected comic formats.');
+    // Both selected formats are now default → button disabled until another format is selected
+    expect(button('Set for 2 selected formats')!.disabled).toBe(true);
+
+    // Select all again and test cancelled + partial outcomes
+    button('Select all')!.click();
+    await update();
+    expect(button('Set for all comic formats')!.disabled).toBe(false);
+
+    api.setDefaultOutcome = 'cancelled';
+    api.setDefaultFailed = ['cb7', 'cbt'];
+    button('Set for all comic formats')!.click();
+    await update();
+    expect(status()).toBe('Cancelled – the default app was not changed.');
+
+    api.setDefaultOutcome = 'partial';
+    api.setDefaultFailed = ['cbt'];
+    button('Set for all comic formats')!.click();
+    await update();
+    expect(status()).toBe('Some formats could not be changed (.cbt).');
+
+    // Finish setting all formats → shows all-set hint
+    api.setDefaultOutcome = 'applied';
+    api.setDefaultFailed = [];
+    button('Set for all comic formats')!.click();
+    await update();
+    expect(section.textContent).toContain(
+      'Comic Commander is the default app for all comic formats.',
+    );
+  });
+
+  it('desktop: Windows system-settings mode, unavailable dev mode, focus anchor, and search', async () => {
+    const { api, el, button, status, update } = await render('desktop', (a) => {
+      a.defaultApp = {
+        mode: 'system_settings',
+        formats: [
+          { ext: 'cbz', state: 'other', currentApp: 'CDisplayEx' },
+          { ext: 'cbr', state: 'other', currentApp: 'CDisplayEx' },
+          { ext: 'cb7', state: 'other', currentApp: null },
+          { ext: 'cbt', state: 'other', currentApp: null },
+        ],
+      };
+      a.setDefaultOutcome = 'opened_system_settings';
+    });
+    expect(button('Set in Windows Settings…')).toBeTruthy();
+    button('Set in Windows Settings…')!.click();
+    await update();
+    expect(status()).toContain('Confirm the comic formats in Windows Settings');
+
+    // Window regaining focus re-checks the status automatically
+    const callsBefore = api.calls.filter((c) => c === 'defaultAppStatus').length;
+    window.dispatchEvent(new Event('focus'));
+    await update();
+    expect(api.calls.filter((c) => c === 'defaultAppStatus').length).toBeGreaterThan(callsBefore);
+
+    // Searching for "cbr" finds the Default App section
+    const search = el.querySelector<HTMLInputElement>('input[type=search]')!;
+    search.value = 'cbr';
+    search.dispatchEvent(new Event('input'));
+    await update();
+    expect(el.querySelector('.default-app')).not.toBeNull();
+    expect(status()).toBe('1 setting found');
+  });
+
+  it('desktop: unavailable mode disables selection and menu anchor focuses heading', async () => {
+    const api = new FakeSettingsApi();
+    api.defaultApp = {
+      mode: 'unavailable',
+      formats: [{ ext: 'cbz', state: 'other', currentApp: 'Simple Comic' }],
+    };
+    TestBed.configureTestingModule({
+      imports: [SettingsDialog],
+      providers: [
+        { provide: SettingsApi, useValue: api },
+        { provide: HOST, useValue: 'desktop' },
+        { provide: DEVICE_STORE, useValue: null },
+      ],
+    });
+    await TestBed.inject(SettingsStore).init();
+    TestBed.inject(DialogService).show('settings', { settingsAnchor: 'default-app' });
+    const fixture = TestBed.createComponent(SettingsDialog);
+    await flush();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.default-app')?.textContent).toContain('installed app package');
+    expect(el.querySelector<HTMLFieldSetElement>('.format-list')?.disabled).toBe(true);
+    expect(document.activeElement?.id).toBe('cc-set-default-app-title');
+  });
+
+  it('browser: hides the default-app section and never queries it', async () => {
+    const { api, el } = await render('web');
+    expect(el.querySelector('.default-app')).toBeNull();
+    expect(api.calls).not.toContain('defaultAppStatus');
+  });
 });

@@ -21,7 +21,7 @@
 //! - [`book_registry`] which books the scans listed – the only ones covers are served for
 //! - [`opener`]        a listed book as a file; with `desktop`: open it with the default app (design 004 E5)
 //! - [`platform`]      OS functions with one signature each: file identity (design 010 E5); with `desktop`:
-//!   `desktop::reveal` (design 004 E5), `trash::move_to_trash` (design 010 E9)
+//!   `desktop::reveal` (design 004 E5), `trash::move_to_trash` (design 010 E9), `default_app`
 //! - [`duplicates`]    duplicates of a category: identical, similar, same name (design 010)
 //! - [`pdf`]           PDF books: pages, sizes, fast way for scans, rendering with hayro (design 006)
 //! - [`reader`]        open books, pages in reading order, page cache, scheme `ccpage` (design 005)
@@ -177,6 +177,8 @@ pub fn run() {
             commands::cache_usage,
             commands::clear_cache,
             commands::set_window_theme,
+            commands::get_default_app_status,
+            commands::set_default_app,
             commands::take_opened_books,
         ])
         .build(tauri::generate_context!())

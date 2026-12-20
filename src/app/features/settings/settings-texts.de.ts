@@ -103,6 +103,35 @@ export const SETTINGS_TEXTS_DE: Translation<SettingsTextsEn> = {
   cleared: 'Der Cache wurde geleert.',
   clearFailed: 'Der Cache konnte nicht geleert werden.',
   clearWhileJob: 'Jetzt nicht – es werden gerade Thumbnails erzeugt.',
+  defaultAppTitle: 'Standard-App für Comics',
+  defaultAppIntroDirect:
+    'Comic-Dateien (.cbz, .cbr, .cb7, .cbt) per Doppelklick direkt im Comic Commander öffnen.',
+  defaultAppIntroWindows:
+    'Comic Commander für Comic-Dateien (.cbz, .cbr, .cb7, .cbt) registrieren. Wenn ein Format unter Windows bereits einer anderen App zugeordnet ist, öffnen sich die Windows-Einstellungen zur Bestätigung.',
+  defaultAppUnavailable:
+    'Das Festlegen als Standard-App ist nur in der installierten App verfügbar (nicht in einem lokalen Entwicklungs-Build).',
+  defaultAppFormatsLabel: 'Comic-Formate',
+  defaultAppLoading: 'Aktuelle Standard-App wird geprüft …',
+  defaultAppLoadFailed: 'Die aktuelle Standard-App konnte nicht geprüft werden.',
+  defaultAppIsDefault: 'Standard-App',
+  defaultAppOther: (app: string) => `Aktuell: ${app}`,
+  defaultAppNotDefault: 'Nicht festgelegt',
+  defaultAppUnknown: 'Unbekannt',
+  defaultAppAllSet: 'Comic Commander ist bereits die Standard-App für alle Comic-Formate.',
+  defaultAppApplyAll: 'Für alle Comic-Formate festlegen',
+  defaultAppApplySelected: (n: number) =>
+    n === 1 ? 'Für 1 gewähltes Format festlegen' : `Für ${num(n)} gewählte Formate festlegen`,
+  defaultAppOpenSettings: 'In Windows-Einstellungen festlegen …',
+  defaultAppSelectAll: 'Alle auswählen',
+  defaultAppRefresh: 'Neu prüfen',
+  defaultAppApplied: 'Comic Commander ist jetzt die Standard-App für die gewählten Comic-Formate.',
+  defaultAppOpenedSettings:
+    'Registriert. Bestätige die Comic-Formate in den Windows-Einstellungen – der Status aktualisiert sich bei Rückkehr.',
+  defaultAppCancelled: 'Abgebrochen – die Standard-App wurde nicht geändert.',
+  defaultAppPartial: (failed: string) =>
+    `Einige Formate konnten nicht geändert werden (${failed}).`,
+  defaultAppFailed: (reason: string) =>
+    `Die Standard-App konnte nicht festgelegt werden: ${reason}`,
   fileIntro:
     'Alle Einstellungen als eine Datei – zum Aufheben oder für einen anderen Rechner. Kategorien und Lesestände gehören nicht dazu.',
   fileIntroWeb:

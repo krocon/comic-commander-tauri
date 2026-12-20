@@ -107,6 +107,34 @@ const EN = {
   cleared: 'The cache was cleared.',
   clearFailed: 'The cache could not be cleared.',
   clearWhileJob: 'Not now – thumbnails are being generated.',
+  // default app (desktop only)
+  defaultAppTitle: 'Default app for comics',
+  defaultAppIntroDirect:
+    'Open comic files (.cbz, .cbr, .cb7, .cbt) directly in Comic Commander when double-clicked.',
+  defaultAppIntroWindows:
+    'Register Comic Commander for comic files (.cbz, .cbr, .cb7, .cbt). If Windows already assigns a format to another app, Windows Settings will open so you can confirm it.',
+  defaultAppUnavailable:
+    'Setting the default app is only available in the installed app package (not in a local development build).',
+  defaultAppFormatsLabel: 'Comic formats',
+  defaultAppLoading: 'Checking current default app…',
+  defaultAppLoadFailed: 'Could not check the current default app.',
+  defaultAppIsDefault: 'Default app',
+  defaultAppOther: (app: string) => `Currently: ${app}`,
+  defaultAppNotDefault: 'Not set',
+  defaultAppUnknown: 'Unknown',
+  defaultAppAllSet: 'Comic Commander is the default app for all comic formats.',
+  defaultAppApplyAll: 'Set for all comic formats',
+  defaultAppApplySelected: (n: number) =>
+    n === 1 ? 'Set for 1 selected format' : `Set for ${num(n)} selected formats`,
+  defaultAppOpenSettings: 'Set in Windows Settings…',
+  defaultAppSelectAll: 'Select all',
+  defaultAppRefresh: 'Check again',
+  defaultAppApplied: 'Comic Commander is now the default app for the selected comic formats.',
+  defaultAppOpenedSettings:
+    'Registered. Confirm the comic formats in Windows Settings – status updates when you return.',
+  defaultAppCancelled: 'Cancelled – the default app was not changed.',
+  defaultAppPartial: (failed: string) => `Some formats could not be changed (${failed}).`,
+  defaultAppFailed: (reason: string) => `Could not set the default app: ${reason}`,
   // export / import
   fileIntro:
     'All settings as one file – to keep them, or to take them to another computer. Categories and reading positions are not part of it.',

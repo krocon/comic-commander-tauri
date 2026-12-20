@@ -248,20 +248,26 @@ describe('menus in a browser (design 016 E7)', () => {
     await flush(200);
     expect(api.specs).toEqual([]);
     expect(menus.menus().map((m) => m.label)).toEqual(['File', 'View', 'Category', 'Read', 'Help']);
-    // nothing to quit: the action is not offered – not by a key, the palette or a menu
+    // nothing to quit or register as OS default: neither action is offered in a browser
     TestBed.inject(AppActions).register();
     expect(actions.available('app.quit')).toBe(false);
+    expect(actions.available('app.defaultApp')).toBe(false);
     expect(actions.available('app.about')).toBe(true);
     expect(JSON.stringify(menus.menus())).not.toContain('app.quit');
+    expect(JSON.stringify(menus.menus())).not.toContain('app.defaultApp');
     // the key of the menu bar exists on a Mac here
     expect(actions.chords('app.focusMenu')).toEqual(['F10']);
   });
 
-  it('the desktop app keeps its menus: native on macOS, HTML elsewhere, with Quit', async () => {
+  it('the desktop app keeps its menus: native on macOS, HTML elsewhere, with Quit and default-app', async () => {
     const { actions } = await setup();
     expect(TestBed.inject(MenuService).htmlBar).toBe(true);
     TestBed.inject(AppActions).register();
     expect(actions.available('app.quit')).toBe(true);
+    expect(actions.available('app.defaultApp')).toBe(true);
+    actions.run('app.defaultApp');
+    expect(TestBed.inject(DialogService).open()).toBe('settings');
+    expect(TestBed.inject(DialogService).settingsAnchor()).toBe('default-app');
     TestBed.resetTestingModule();
     TestBed.overrideProvider(OS, { useValue: 'mac' });
     await setup();

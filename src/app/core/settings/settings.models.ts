@@ -145,6 +145,39 @@ export interface CacheUsage {
 
 export type CacheKind = 'covers' | 'pages' | 'all';
 
+/** Comic extensions that can be associated with Comic Commander (= Rust `COMIC_FORMATS`). */
+export const COMIC_ASSOCIATION_FORMATS = ['cbz', 'cbr', 'cb7', 'cbt'] as const;
+export type ComicAssociationFormat = (typeof COMIC_ASSOCIATION_FORMATS)[number];
+
+/** = Rust `platform::default_app::DefaultState`. */
+export type DefaultAppState = 'default' | 'other' | 'unknown';
+
+/** = Rust `platform::default_app::FormatDefaultStatus`. */
+export interface FormatDefaultStatus {
+  readonly ext: ComicAssociationFormat | string;
+  readonly state: DefaultAppState;
+  readonly currentApp: string | null;
+}
+
+/** = Rust `platform::default_app::DefaultAppMode`. */
+export type DefaultAppMode = 'direct' | 'system_settings' | 'unavailable';
+
+/** = Rust `platform::default_app::DefaultAppStatus`. */
+export interface DefaultAppStatus {
+  readonly mode: DefaultAppMode;
+  readonly formats: readonly FormatDefaultStatus[];
+}
+
+/** = Rust `platform::default_app::SetDefaultOutcome`. */
+export type SetDefaultOutcome = 'applied' | 'partial' | 'opened_system_settings' | 'cancelled';
+
+/** = Rust `platform::default_app::SetDefaultAppResult`. */
+export interface SetDefaultAppResult {
+  readonly status: DefaultAppStatus;
+  readonly outcome: SetDefaultOutcome;
+  readonly failed: readonly string[];
+}
+
 /** The export file (= Rust `settings::bundle`). */
 export const BUNDLE_FORMAT = 'comic-commander-settings';
 export const BUNDLE_VERSION = 1;

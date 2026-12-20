@@ -15,7 +15,7 @@
   <input
     class="input search"
     type="search"
-    data-autofocus
+    [attr.data-autofocus]="focusDefaultApp ? null : ''"
     [attr.aria-label]="t.search"
     [placeholder]="t.searchPlaceholder"
     [value]="query()"
@@ -52,10 +52,10 @@
       id="cc-set-panel"
       [attr.role]="searching() ? 'region' : 'tabpanel'"
       [attr.aria-labelledby]="searching() ? null : 'cc-set-tab-' + section()"
-      [attr.aria-label]="searching() ? t.results(rows().length) : null"
+      [attr.aria-label]="searching() ? t.results(searchResultCount()) : null"
       tabindex="-1"
     >
-      @if (searching() && rows().length === 0) {
+      @if (searching() && searchResultCount() === 0) {
         <p class="muted">{{ t.noResults }}</p>
       }
       @for (row of rows(); track row.key) {
@@ -177,6 +177,95 @@
             </button>
           </div>
         }
+      }
+      @if (showDefaultApp()) {
+        <section class="extra default-app" #defaultAppSection>
+          <h3
+            id="cc-set-default-app-title"
+            tabindex="-1"
+            [attr.data-autofocus]="focusDefaultApp ? '' : null"
+          >
+            {{ t.defaultAppTitle }}
+          </h3>
+          <p class="hint-text">{{ defaultAppIntro() }}</p>
+          @if (defaultApp(); as da) {
+            <fieldset
+              class="format-list"
+              [disabled]="defaultAppBusy() || da.mode === 'unavailable'"
+            >
+              <legend class="visually-hidden">{{ t.defaultAppFormatsLabel }}</legend>
+              @for (f of da.formats; track f.ext) {
+                <div class="format-row">
+                  <input
+                    type="checkbox"
+                    [id]="'cc-set-fmt-' + f.ext"
+                    [checked]="selectedFormats().has(f.ext)"
+                    [attr.aria-describedby]="'cc-set-fmt-state-' + f.ext"
+                    (change)="toggleFormat(f.ext, $event)"
+                  />
+                  <label class="format-name" [for]="'cc-set-fmt-' + f.ext">.{{ f.ext }}</label>
+                  <span
+                    class="format-state"
+                    [class.is-default]="f.state === 'default'"
+                    [id]="'cc-set-fmt-state-' + f.ext"
+                  >
+                    @if (f.state === 'default') {
+                      <i class="fa fa-check" aria-hidden="true"></i>
+                      {{ t.defaultAppIsDefault }}
+                    } @else if (f.state === 'other' && f.currentApp) {
+                      {{ t.defaultAppOther(f.currentApp) }}
+                    } @else if (f.state === 'other') {
+                      {{ t.defaultAppNotDefault }}
+                    } @else {
+                      {{ t.defaultAppUnknown }}
+                    }
+                  </span>
+                </div>
+              }
+            </fieldset>
+            @if (da.mode === 'unavailable') {
+              <p class="muted">{{ t.defaultAppUnavailable }}</p>
+            } @else if (allFormatsDefault()) {
+              <p class="hint-text">{{ t.defaultAppAllSet }}</p>
+            }
+            <div class="buttons">
+              @if (da.mode !== 'unavailable') {
+                <button
+                  type="button"
+                  class="btn primary"
+                  [disabled]="
+                    defaultAppBusy() || selectedFormats().size === 0 || selectedAlreadyDefault()
+                  "
+                  (click)="applyDefaultApp()"
+                >
+                  {{ applyDefaultAppLabel() }}
+                </button>
+                @if (!allFormatsSelected()) {
+                  <button
+                    type="button"
+                    class="btn"
+                    [disabled]="defaultAppBusy()"
+                    (click)="selectAllFormats()"
+                  >
+                    {{ t.defaultAppSelectAll }}
+                  </button>
+                }
+              }
+              <button
+                type="button"
+                class="btn"
+                [disabled]="defaultAppBusy()"
+                (click)="refreshDefaultApp()"
+              >
+                {{ t.defaultAppRefresh }}
+              </button>
+            </div>
+          } @else if (defaultAppError()) {
+            <p class="muted">{{ defaultAppError() }}</p>
+          } @else {
+            <p class="muted">{{ t.defaultAppLoading }}</p>
+          }
+        </section>
       }
     </div>
   </div>

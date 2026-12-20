@@ -4,8 +4,12 @@ import { SettingsApi } from '../app/core/settings/settings-api';
 import {
   CacheKind,
   CacheUsage,
+  COMIC_ASSOCIATION_FORMATS,
+  DefaultAppStatus,
   ImportReport,
   LoadedSettings,
+  SetDefaultAppResult,
+  SetDefaultOutcome,
   SettingsWarning,
 } from '../app/core/settings/settings.models';
 
@@ -24,6 +28,18 @@ export class FakeSettingsApi extends SettingsApi {
   usage: CacheUsage = { coverFiles: 0, coverBytes: 0, pageBooks: 0, pageBytes: 0 };
   exportName: string | null = 'comic-commander-settings.json';
   importReport: ImportReport | null = { imported: 0, warnings: [] };
+  defaultApp: DefaultAppStatus = {
+    mode: 'direct',
+    formats: COMIC_ASSOCIATION_FORMATS.map((ext) => ({
+      ext,
+      state: 'other',
+      currentApp: null,
+    })),
+  };
+  setDefaultOutcome: SetDefaultOutcome = 'applied';
+  setDefaultFailed: string[] = [];
+  failDefaultStatus: FsError | null = null;
+  failDefaultSet: FsError | null = null;
 
   load(): Promise<LoadedSettings> {
     this.calls.push('load');
@@ -68,5 +84,37 @@ export class FakeSettingsApi extends SettingsApi {
   setWindowTheme(theme: 'light' | 'dark' | 'system'): Promise<void> {
     this.calls.push(`window ${theme}`);
     return Promise.resolve();
+  }
+
+  defaultAppStatus(): Promise<DefaultAppStatus> {
+    this.calls.push('defaultAppStatus');
+    if (this.failDefaultStatus) return Promise.reject(this.failDefaultStatus);
+    return Promise.resolve({
+      mode: this.defaultApp.mode,
+      formats: this.defaultApp.formats.map((f) => ({ ...f })),
+    });
+  }
+
+  setDefaultApp(extensions: readonly string[]): Promise<SetDefaultAppResult> {
+    this.calls.push(`setDefaultApp ${extensions.join(',')}`);
+    if (this.failDefaultSet) return Promise.reject(this.failDefaultSet);
+    if (this.setDefaultOutcome === 'applied' || this.setDefaultOutcome === 'partial') {
+      this.defaultApp = {
+        mode: this.defaultApp.mode,
+        formats: this.defaultApp.formats.map((f) =>
+          extensions.includes(f.ext) && !this.setDefaultFailed.includes(f.ext)
+            ? { ...f, state: 'default', currentApp: null }
+            : { ...f },
+        ),
+      };
+    }
+    return Promise.resolve({
+      status: {
+        mode: this.defaultApp.mode,
+        formats: this.defaultApp.formats.map((f) => ({ ...f })),
+      },
+      outcome: this.setDefaultOutcome,
+      failed: [...this.setDefaultFailed],
+    });
   }
 }

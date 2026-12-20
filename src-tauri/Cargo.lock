@@ -505,11 +505,14 @@ dependencies = [
 name = "comic-commander-tauri"
 version = "1.0.1"
 dependencies = [
+ "block2",
  "crc32fast",
  "flate2",
  "hayro",
  "image",
  "lzma-rust2",
+ "objc2",
+ "objc2-foundation",
  "open",
  "quick-xml",
  "serde",

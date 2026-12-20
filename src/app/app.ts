@@ -29,7 +29,13 @@ import { ReaderService } from './features/reader/reader.service';
 import { DialogService } from './shared/dialog/dialog.service';
 
 /** App actions that stay while the reader is open. */
-const WHILE_READING = new Set(['app.palette', 'app.about', 'app.settings', 'app.quit']);
+const WHILE_READING = new Set([
+  'app.palette',
+  'app.about',
+  'app.settings',
+  'app.defaultApp',
+  'app.quit',
+]);
 
 @Component({
   selector: 'app-root',

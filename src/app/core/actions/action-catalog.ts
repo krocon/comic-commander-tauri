@@ -64,6 +64,7 @@ export const ACTIONS: readonly ActionDef[] = [
   G('app.findDuplicates', 'Find duplicates…'),
   G('app.showDuplicates', 'Show duplicates'),
   G('app.settings', 'Settings…'),
+  G('app.defaultApp', 'Set as default app for comics…'),
   G('app.about', 'About Comic Commander'),
   G('app.quit', 'Quit'),
   G('app.rescan', 'Scan category again'),
