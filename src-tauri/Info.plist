@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>UTImportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.krocon.comiccommander.cbz</string>
+      <key>UTTypeDescription</key>
+      <string>Comic Book Archive (ZIP)</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.archive</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>cbz</string>
+        </array>
+        <key>public.mime-type</key>
+        <array>
+          <string>application/vnd.comicbook+zip</string>
+        </array>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.krocon.comiccommander.cbr</string>
+      <key>UTTypeDescription</key>
+      <string>Comic Book Archive (RAR)</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.archive</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>cbr</string>
+        </array>
+        <key>public.mime-type</key>
+        <array>
+          <string>application/vnd.comicbook-rar</string>
+        </array>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.krocon.comiccommander.cb7</string>
+      <key>UTTypeDescription</key>
+      <string>Comic Book Archive (7z)</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.archive</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>cb7</string>
+        </array>
+        <key>public.mime-type</key>
+        <array>
+          <string>application/x-cb7</string>
+        </array>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.krocon.comiccommander.cbt</string>
+      <key>UTTypeDescription</key>
+      <string>Comic Book Archive (TAR)</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.archive</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>cbt</string>
+        </array>
+        <key>public.mime-type</key>
+        <array>
+          <string>application/x-cbt</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>

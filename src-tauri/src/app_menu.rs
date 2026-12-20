@@ -274,7 +274,6 @@ pub fn apply(app: &tauri::AppHandle, spec: &MenuSpec) -> tauri::Result<()> {
         .item(
             &MenuItemBuilder::with_id("app.settings", "Settings…")
                 .accelerator("CmdOrCtrl+,")
-                .enabled(false)
                 .build(app)?,
         )
         .separator()
