@@ -408,13 +408,11 @@ pub(crate) mod xdg {
     }
 
     /// Builds a user `.desktop` file for an AppImage path (Freedesktop Desktop Entry spec).
-    /// Returns `None` if the path is not absolute, not UTF-8, or contains control characters.
+    /// Returns `None` if the path is not an absolute Unix path, not UTF-8, or contains control
+    /// characters.
     pub fn appimage_desktop_entry(appimage_path: &Path) -> Option<(&'static str, String)> {
-        if !appimage_path.is_absolute() {
-            return None;
-        }
         let raw = appimage_path.to_str()?;
-        if raw.is_empty() || raw.chars().any(char::is_control) {
+        if !raw.starts_with('/') || raw.chars().any(char::is_control) {
             return None;
         }
         // Desktop Entry Exec quoting: escape \, ", `, $, and double %

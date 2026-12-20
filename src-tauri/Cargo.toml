@@ -68,7 +68,7 @@ trash = { version = "5.4", default-features = false, features = ["coinit_apartme
 # (a Recycle Bin?); default app registration and query (HKCU registry + AssocQueryStringW) –
 # std has none of these; the crate is in the tree already through Tauri
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_Shell"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_Shell"] }
 
 # macOS default app status & registration via NSWorkspace/UTType (already in the tree through Tauri)
 [target.'cfg(target_os = "macos")'.dependencies]
