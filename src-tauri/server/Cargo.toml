@@ -1,6 +1,6 @@
 [package]
 name = "comic-commander-server"
-version = "1.0.1"
+version = "1.1.0"
 description = "Comic Commander without a window: the comic browser as an HTTP server for a NAS (Docker, Unraid)"
 authors = ["krocon"]
 license = "MIT"
