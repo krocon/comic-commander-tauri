@@ -157,11 +157,11 @@ docker run -d --name comic-commander -p 8080:8080 \
   ghcr.io/krocon/comic-commander:latest
 ```
 
-Then open `http://<server>:8080` – the first start offers `/comics` as a category. The image (amd64 + arm64) is
-published with the next release; until then build it yourself: `docker build -t comic-commander:dev .`
+Then open `http://<server>:8080` – the first start offers `/comics` as a category. The image
+(amd64 + arm64) is published with every release.
 
 - **Unraid** step by step (template for “Add Container”, appdata, updates): [`docs/unraid.md`](docs/unraid.md).
-  This has not been accepted on a real Unraid server yet.
+  This has not been fully accepted on a real Unraid server yet.
 - **Operation** (settings, password, reverse proxy, several devices): [`docs/server.md`](docs/server.md).
 - The collection is never written to (`:ro` is enough); categories, reading positions and the cache live under
   `/config`.

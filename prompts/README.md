@@ -36,7 +36,7 @@ in beliebiger Reihenfolge, 008 → 009, dann 010–013.
 | 013 | [013-feature-paritaet.md](done/013-feature-paritaet.md) | Matrix gegen comiccommander mit Testbelegen, Lücken → neue Prompts | 002–010 | S–M | ✅ 07.12.2026: [`docs/feature-parity.md`](../docs/feature-parity.md) – keine Lücke; Messung mit der echten Sammlung offen (nicht eingehängt) |
 | 014 | [014-zoom-modi.md](done/014-zoom-modi.md) | Leser: Zoom-Modi (Fit width/height/page, Full size), Zoom-Regler, Drehen links/rechts, dezente Toolbar mit sanftem Aus-/Einblenden | 005, 006, 008 | M | ✅ 23.10.2026 |
 | 015 | [015-regalansicht.md](done/015-regalansicht.md) | Darstellung „Regal“ wie die iBooks-Fotos (`img*.png`): Holzrückwand, Seitenwände, Böden mit Schatten, Bildfragmente; umschaltbar zum Raster | 004, 008, 011 | M–L | ✅ 24.10.2026 |
-| 016 | [016-unraid-docker.design.md](done/016-unraid-docker.design.md) | Unraid/Docker: Server-Modus (HTTP statt Tauri-IPC, Oberfläche im Browser), Container-Image, Unraid-Vorlage – Auftrag steht im Design-Dokument | 002–008, 011, 014, 015 | L | ✅ 07.12.2026 (Abnahme auf Unraid offen: `docs/unraid.md`) |
+| 016 | [016-unraid-docker.design.md](done/016-unraid-docker.design.md) | Unraid/Docker: Server-Modus (HTTP statt Tauri-IPC, Oberfläche im Browser), Container-Image, Unraid-Vorlage – Auftrag steht im Design-Dokument | 002–008, 011, 014, 015 | L | ✅ 07.12.2026 (Abnahme auf Unraid teilweise offen: `docs/unraid.md`) |
 
 Alle Prompts dieser Liste sind umgesetzt (Stand 07.12.2026); in `prompts/` liegen nur noch die Regeln.
 
@@ -46,6 +46,7 @@ Alle Prompts dieser Liste sind umgesetzt (Stand 07.12.2026); in `prompts/` liege
 |---|---|---|
 | [014-distribution.md](done/014-distribution.md) | Meta-Prompt für einen Browser-Agenten: Comic Commander bei Paketmanagern und Verzeichnissen eintragen | ✅ `distribution/` (`browser-agent-prompt.md`, Manifeste, `listing.md`, Bericht) |
 | [015-comic-commander-youtube-trailer-prompt.md](done/015-comic-commander-youtube-trailer-prompt.md) | 60-Sekunden-Trailer für YouTube | ✅ außerhalb dieses Repos (`videoserien/series/comiccommander`); das Titelbild im README stammt daher |
+| [017-unraid-community-apps.md](done/017-unraid-community-apps.md) | Eintrag in Unraids Community Apps vorbereiten: Vorlagen-Repo, Screenshots, Doku auf den Stand des veröffentlichten Images | ✅ 23.12.2026: [`krocon/unraid-templates`](https://github.com/krocon/unraid-templates); offen: Einreichung durch Marc, Rest der Abnahme (`docs/unraid.md`) |
 
 ## Folge-Ideen (noch ohne Prompt)
 
@@ -57,8 +58,7 @@ Alle Prompts dieser Liste sind umgesetzt (Stand 07.12.2026); in `prompts/` liege
 - Regal: Hefte ohne Buchrücken wie die Zeitschriften in `view.png` (015 E5).
 - Lesefortschritt synchronisieren (z. B. über eine Datei im Kategorie-Ordner) – nur nach Entscheidung zu legacy §10.2.
 - Server (016, aus dem Review): Zeitlimit für hängende Downloads und Ereignisströme, Anteil je Client an den
-  Grenzen, Sperre nach falschen Passwörtern, Warteschlange der Ströme nach Bytes; außerdem Benutzerkonten, OPDS,
-  Eintrag in Unraids Community Apps (vorbereitet in `distribution/manifests/unraid/`).
+  Grenzen, Sperre nach falschen Passwörtern, Warteschlange der Ströme nach Bytes; außerdem Benutzerkonten, OPDS.
 - Dialog „Generate thumbnails“: Fokus geht nach dem Ende des Laufs verloren, `Esc` schließt dann nicht (auch Desktop).
 - Einstellungen (009): eigene Farbschemata bearbeiten (E2), Ansichtszustand je Kategorie zwischen Geräten teilen.
 - Duplikate (010): endgültig löschen oder in einen Ordner verschieben (E9), Suche über mehrere Kategorien (E4),

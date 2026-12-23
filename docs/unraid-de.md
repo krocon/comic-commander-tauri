@@ -4,26 +4,26 @@
 
 > Comic Commander als Docker-Container auf Unraid: die Sammlung liegt auf einem Share, gelesen wird im Browser.
 > Alles zum Server selbst (Einstellungen, Sicherheit, Reverse Proxy): [`server-de.md`](server-de.md).
-> Auf einem echten Unraid-Server ist das noch **nicht abgenommen** – Checkliste unten.
+> Auf einem echten Unraid-Server ist das noch **nicht vollständig abgenommen** – was offen ist, zeigt die Checkliste
+> am Ende.
 
 ## Was du brauchst
 
 - Unraid mit eingeschaltetem Docker-Dienst (das Image ist für amd64 und arm64 gebaut),
 - einen Share mit den Comics, z. B. `/mnt/user/Media/comics`,
-- das Image `ghcr.io/krocon/comic-commander` (entsteht mit dem nächsten veröffentlichten Release; zum Testen vorher:
-  Abschnitt „Vor dem ersten Release testen“).
+- das Image `ghcr.io/krocon/comic-commander` – öffentlich, erscheint mit jedem Release, ohne Anmeldung abrufbar.
 
 ## Installieren (ohne Community Apps)
 
 Unraid merkt sich jeden Container als XML-Vorlage auf dem Stick und bietet eigene Vorlagen unter
-„Add Container“ an. Die Vorlage für Comic Commander liegt im Repo:
-[`distribution/manifests/unraid/comic-commander.xml`](../distribution/manifests/unraid/comic-commander.xml).
+„Add Container“ an. Die Vorlage für Comic Commander liegt im Vorlagen-Repository `krocon/unraid-templates`:
+[`templates/comic-commander.xml`](https://github.com/krocon/unraid-templates/blob/main/templates/comic-commander.xml).
 
 1. Im Unraid-Terminal (oder per SSH) die Vorlage auf den Stick legen:
 
    ```bash
    wget -O /boot/config/plugins/dockerMan/templates-user/my-comic-commander.xml \
-     https://raw.githubusercontent.com/krocon/comic-commander-tauri/main/distribution/manifests/unraid/comic-commander.xml
+     https://raw.githubusercontent.com/krocon/unraid-templates/main/templates/comic-commander.xml
    ```
 
 2. Docker-Tab → **Add Container** → oben im Auswahlfeld **Template** unter den eigenen Vorlagen
@@ -92,13 +92,14 @@ Comic Commander schreibt nur nach `/config` – deshalb liegt auch der Cache dor
 Log des Containers: Docker-Tab → Icon → **Logs**. Dort steht beim Start, was der Server benutzt (Ordner, Passwort
 an/aus, erlaubte Namen); Zugriffe und Dateinamen werden nicht protokolliert.
 
-## Vor dem ersten Release testen
+## Einen Stand vor dem Release testen
 
-Das Image wird veröffentlicht, wenn ein GitHub-Release veröffentlicht wird (`docs/release.md`). Vorher:
+`latest` und die Versions-Tags erscheinen zusammen mit einem GitHub-Release ([`release.md`](release.md)). Wer etwas
+Neueres ausprobieren will:
 
-- **Über GitHub**: Actions → **Docker** → „Run workflow“ mit „push“ → Tag `edge`. In der Vorlage als Repository
-  `ghcr.io/krocon/comic-commander:edge` eintragen. (Das Paket nach dem ersten Push einmal auf „public“ stellen.)
-- **Vom Mac**: Image für amd64 bauen, als Datei übertragen und auf Unraid laden:
+- **Über GitHub**: Actions → **Docker** → „Run workflow“ mit „push“ → Tag `edge`. Im Container als Repository
+  `ghcr.io/krocon/comic-commander:edge` eintragen, danach wieder `:latest`.
+- **Ein eigenes Image, vom Mac**: für amd64 bauen, als Datei übertragen und auf Unraid laden:
 
   ```bash
   docker buildx build --platform linux/amd64 -t comic-commander:test --load .
@@ -107,26 +108,33 @@ Das Image wird veröffentlicht, wenn ein GitHub-Release veröffentlicht wird (`d
   docker load < /mnt/user/…/comic-commander-test.tar.gz                     # Repository: comic-commander:test
   ```
 
-## Abnahme auf Unraid (offen)
+## Abnahme auf Unraid (teilweise offen)
+
+Stand 23.12.2026: Unraid 7.3.1, Image 1.1.0 (`latest`), Container von Hand über „Add Container“ angelegt, ein Share
+mit 40 Büchern nur lesend als `/comics` eingehängt.
 
 - [ ] Vorlage erscheint unter „Add Container“ → Template; alle Felder sind da, „Comics“ ist Pflicht.
-- [ ] Container startet, Status „healthy“, der WebUI-Knopf öffnet die Oberfläche.
-- [ ] Erststart bietet `/comics` an; Cover erscheinen; CBZ, CBR, PDF lassen sich lesen.
-- [ ] `appdata/comic-commander/` enthält `categories.json` und `cache/`, Besitzer `nobody:users`; im Share der
-      Comics ist nichts Neues entstanden.
+- [x] Container startet, Status „healthy“, die Oberfläche öffnet sich unter `http://<IP>:8080`.
+- [ ] Der **WebUI**-Knopf im Docker-Tab öffnet die Oberfläche.
+- [x] Erststart bietet `/comics` an; Cover erscheinen; CBR lässt sich lesen.
+- [ ] CBZ und PDF lassen sich lesen.
+- [x] `appdata/comic-commander/` enthält `categories.json` und `cache/`, Besitzer `nobody`; in den Share der Comics
+      kann nichts geschrieben werden (nur lesend eingehängt).
+- [ ] Die Gruppe der Dateien in appdata ist `users`.
 - [ ] Zweites Gerät (Tablet) liest gleichzeitig; der Lesestand vom PC ist dort sichtbar.
-- [ ] „Generate thumbnails…“ über die ganze Sammlung: Dauer notieren, Seite neu laden – der Job ist wieder da.
+- [ ] „Generate thumbnails…“ über die ganze Sammlung: Dauer notieren, Seite neu laden – der Job ist wieder da. (Bisher
+      nur probiert, als alle Cover schon da waren: der Dialog sagt das und hat nichts zu tun.)
+- [x] Neustart des Containers: Kategorien und Lesestand bleiben.
 - [ ] Update des Containers: Kategorien und Lesestand bleiben; die offene Seite meldet den Neustart.
-- [ ] Erstscan der echten Sammlung über `/mnt/user/…` (FUSE): Dauer notieren (`docs/architecture.md`, Messungen).
-- [ ] Tastenkürzel in dem Browser, den du benutzt (`server-de.md`, Abschnitt Tastatur).
+- [ ] Erstscan einer großen Sammlung über `/mnt/user/…` (FUSE): Dauer notieren (`docs/architecture.md`, Messungen).
+      40 Bücher dauerten wenige Sekunden, nicht genau gemessen.
+- [ ] Tastenkürzel in dem Browser, den du benutzt (`server-de.md`, Abschnitt Tastatur). Bisher in Chrome: `n`, `3`,
+      `Esc`.
 
-## Community Apps (später)
+## Community Apps
 
-Für den Eintrag im Unraid-App-Store verlangt Unraid ein öffentliches Vorlagen-Repository mit OSI-Lizenz,
-`ca_profile.xml` im Wurzelverzeichnis und einer XML je App unter `templates/`
-([Starter](https://github.com/unraid/unraid-community-apps-starter),
-[Einreichen](https://ca.unraid.net/submit/help)). Vorbereitet ist beides unter `distribution/manifests/unraid/`:
-`comic-commander.xml` und der Entwurf `ca_profile.xml`. Schritte: Repo aus dem Starter anlegen (z. B.
-`krocon/unraid-templates`), beide Dateien hineinkopieren, in der Vorlage `TemplateURL` auf die neue Adresse setzen,
-auf `ca.unraid.net/submit` „Validate“ und „Scan“ ausführen und einreichen. Ein zweites Repo ist nur dafür nötig –
-der Betrieb kommt ohne aus.
+Comic Commander steht **noch nicht im App-Store von Unraid**. Das öffentliche Vorlagen-Repository, das Unraid dafür
+verlangt, gibt es: [`krocon/unraid-templates`](https://github.com/krocon/unraid-templates), mit `ca_profile.xml` im
+Wurzelverzeichnis und der Vorlage unter `templates/`. Nur dort liegt die Vorlage – Änderungen gehören dorthin. Offen
+ist die Einreichung auf `ca.unraid.net/submit/new` ([Hilfe](https://ca.unraid.net/submit/help)). Bis der Eintrag da
+ist, wie oben beschrieben installieren; der Container ist derselbe.

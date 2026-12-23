@@ -429,7 +429,6 @@
             <li><b>On your NAS</b>The same app as a small server in a Docker container, also on Unraid: the collection stays on the NAS, you read in the browser of any device.</li>
             <li><b>Open with Comic Commander</b>Double-click a CBZ, CBR, CB7 or CBT in your file manager and it opens right in the reader.</li>
           </ul>
-          <p class="note">Duplicates, settings, German, the colour schemes, the server for a NAS and “Open with” are in the source code now and reach the download packages with the next release after 1.0.1.</p>
         </div>
       </section>
 
@@ -480,7 +479,7 @@
                 <tr><td>macOS</td><td>12 Monterey or later, Apple Silicon and Intel</td><td>.dmg</td></tr>
                 <tr><td>Windows</td><td>10 or 11, x64</td><td>Installer or .msi</td></tr>
                 <tr><td>Linux</td><td>WebKitGTK 4.1 – Ubuntu 22.04, Debian 12, Fedora 36 or later</td><td>.deb, .rpm, AppImage</td></tr>
-                <tr><td>NAS, Unraid</td><td>Docker on amd64 or arm64; read in any current browser</td><td>Container image – built from the source for now, a ready image comes with the next release</td></tr>
+                <tr><td>NAS, Unraid</td><td>Docker on amd64 or arm64; read in any current browser</td><td>Container image <code>ghcr.io/krocon/comic-commander</code></td></tr>
               </tbody>
             </table>
           </div>
@@ -521,11 +520,11 @@
           </details>
           <details>
             <summary>Which languages?</summary>
-            <p>English and German, switchable while the app runs. German is in the source code now and reaches the download packages with the next release after 1.0.1 – until then the packages speak English.</p>
+            <p>English and German, switchable while the app runs.</p>
           </details>
           <details>
             <summary>Can it run on my NAS?</summary>
-            <p>Yes – as a server in a Docker container, for example on Unraid. The collection is mounted read-only, you browse and read in the browser of a PC, tablet or phone. The server never deletes or changes a book; duplicates are only shown there, removing them is left to the desktop app. A ready-made image follows with the next release; until then you build it from the source (one command, see the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">server guide</a>).</p>
+            <p>Yes – as a server in a Docker container, for example on Unraid. The collection is mounted read-only, you browse and read in the browser of a PC, tablet or phone. The server never deletes or changes a book; duplicates are only shown there, removing them is left to the desktop app. The ready-made image is <code>ghcr.io/krocon/comic-commander</code>; one command starts it (see the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">server guide</a>).</p>
           </details>
           <details>
             <summary>How does it find duplicates?</summary>

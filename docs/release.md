@@ -158,4 +158,4 @@ enthalten muss. Die vollständigen Texte erzeugt `pnpm notices`.
 | Linux | `.deb` installieren (`apt install ./…deb`), starten, About zeigt die Version; AppImage starten | im Container gebaut (s. Prompt 012) |
 | macOS | `.dmg` öffnen, App nach Programme ziehen, starten (unsigniert: Rechtsklick → Öffnen) | offen – erster Lauf des Workflows |
 | Windows | `-setup.exe` ohne Admin installieren, starten; `.msi` installieren/deinstallieren | offen – erster Lauf des Workflows |
-| Container | `docker/smoke-test.sh <image>`; auf Unraid die Checkliste in `unraid.md` | arm64 lokal gebaut und geprüft (07.12.2026); amd64 und Unraid offen |
+| Container | `docker/smoke-test.sh <image>`; auf Unraid die Checkliste in `unraid.md` | 1.1.0 für amd64 und arm64 vom Workflow gebaut und geprüft (20.12.2026); auf Unraid teilweise abgenommen (23.12.2026) |

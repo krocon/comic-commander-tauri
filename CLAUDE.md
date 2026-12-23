@@ -58,8 +58,10 @@
   `src-tauri/server/` (`comic-commander-server`, axum: `POST /api/<command>`, Ereignisse als Antwort-Strom, Bilder
   über `/cover` und `/page`, Download, Zugangsschutz). Das Frontend wählt den Transport in `core/backend/` (`HOST` =
   `'desktop' | 'web'`); im Browser: Ordnerliste statt Dialog, Download statt Finder, HTML-Menüleiste, Job wieder
-  anhängen. Container (`Dockerfile`, `docker/`), Unraid-Vorlage, Workflow `docker.yml`. Betrieb: `docs/server.md`,
-  `docs/unraid.md`; Design: `prompts/done/016-unraid-docker.design.md`. Offen: Abnahme auf einem echten Unraid.
+  anhängen. Container (`Dockerfile`, `docker/`), Workflow `docker.yml`. Betrieb: `docs/server.md`,
+  `docs/unraid.md`; Design: `prompts/done/016-unraid-docker.design.md`. Die Unraid-Vorlage liegt nur im Repo
+  `krocon/unraid-templates` (017). Offen: Rest der Abnahme auf Unraid (Checkliste in `docs/unraid.md`), Einreichung
+  bei Community Apps.
 - **Prompt 009 (Einstellungen, Schemata, i18n)** ist fertig: `settings.json` mit einem Schema für Rust und TS
   (`settings.rs`, `core/settings/`), im Browser bleiben Geräte-Einstellungen im Browser; Dialog mit vertikalen Tabs
   und Suche; Farbschemata `dark`/`light`/`system`/`paper`/`ink` mit Kontrast-Spec; alle Texte in Katalogen
@@ -235,7 +237,6 @@ docs/                         architecture.md (Entscheidungen, DTOs, Commands, M
 Dockerfile, .dockerignore     Image des Servers (016): Stufen web (Node) → server (Rust) → debian:trixie-slim
 docker/                       entrypoint.sh (root → chown /config → setpriv auf PUID:PGID), docker-compose.yml
                               (Beispiel), smoke-test.sh (Prüfung eines gebauten Images)
-distribution/manifests/unraid/  Unraid-Vorlage comic-commander.xml + Entwurf ca_profile.xml (016)
 scripts/                      shelf-slices.py (Holz-Fragmente aus der PSD), shelf-compare.py (Abgleich mit Fotos) – 015;
                               version.mjs, release-notes.mjs, notices.mjs (+ notices/, Tests *.test.mjs) – 012
 .github/workflows/            ci.yml (Checks, Rust auf 3 OS, Server ohne WebKit), release.yml (Pakete je OS →
