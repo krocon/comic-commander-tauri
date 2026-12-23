@@ -18,6 +18,8 @@ Neuauflage des Comic-Servers *comiccommander* (Angular + NestJS) als Desktop-App
 > Browser). Übersicht in [`prompts/README.md`](prompts/README.md), Abgleich mit dem alten Comic Commander in
 > [`docs/feature-parity.md`](docs/feature-parity.md).
 
+Unraid® is a registered trademark of Lime Technology, Inc. This application is not affiliated with, endorsed, or sponsored by Lime Technology, Inc.
+
 ## Was funktioniert
 
 - **Kategorien** wie im alten Comic Commander: je Kategorie ein Ordner (`baseDir`), die Dateitypen

@@ -2,6 +2,8 @@
 
 **English** · [Deutsch](unraid-de.md)
 
+Unraid® is a registered trademark of Lime Technology, Inc. This application is not affiliated with, endorsed, or sponsored by Lime Technology, Inc.
+
 > Comic Commander as a Docker container on Unraid: the collection lives on a share, you read in the browser.
 > Everything about the server itself (settings, security, reverse proxy): [`server.md`](server.md).
 > This has **not been fully accepted** on a real Unraid server yet – the checklist at the end shows what is open.
