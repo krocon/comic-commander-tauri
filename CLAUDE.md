@@ -60,8 +60,8 @@
   `'desktop' | 'web'`); im Browser: Ordnerliste statt Dialog, Download statt Finder, HTML-Menüleiste, Job wieder
   anhängen. Container (`Dockerfile`, `docker/`), Workflow `docker.yml`. Betrieb: `docs/server.md`,
   `docs/unraid.md`; Design: `prompts/done/016-unraid-docker.design.md`. Die Unraid-Vorlage liegt nur im Repo
-  `krocon/unraid-templates` (017). Offen: Rest der Abnahme auf Unraid (Checkliste in `docs/unraid.md`), Einreichung
-  bei Community Apps.
+  `krocon/unraid-templates` (017). Bei Community Apps eingereicht und angenommen (23.12.2026). Offen: Rest der
+  Abnahme auf Unraid (Checkliste in `docs/unraid.md`).
 - **Prompt 009 (Einstellungen, Schemata, i18n)** ist fertig: `settings.json` mit einem Schema für Rust und TS
   (`settings.rs`, `core/settings/`), im Browser bleiben Geräte-Einstellungen im Browser; Dialog mit vertikalen Tabs
   und Suche; Farbschemata `dark`/`light`/`system`/`paper`/`ink` mit Kontrast-Spec; alle Texte in Katalogen

@@ -310,8 +310,9 @@ Sekunden – nur Release messen. Echte CBR (RAR5, solide, komprimiert) aus Marcs
 entpackt (Basis `debian:trixie-slim`), davon Server-Binary 9,3 MB (gestrippt), Frontend 1,7 MB (JS 853 KB,
 gzip 244 KB); der Server hängt nur an `libc`, `libm`, `libgcc_s`, `libstdc++`. Start bis „healthy“ 2,2 s,
 `docker stop` 0,1 s. `docker/smoke-test.sh` (Start als root mit PUID/PGID, Scan, Cover, Seite, Download,
-Zugangsschutz, Neustart, Passwort): 11 Schritte in etwa 3 s. Erstscan über `/mnt/user` (FUSE), Thumbnail-Job über die echte
-Sammlung und das amd64-Image: auf Marcs Unraid messen (`docs/unraid.md`).
+Zugangsschutz, Neustart, Passwort): 11 Schritte in etwa 3 s. Auf Marcs Unraid 7.3.1 (Image 1.1.0,
+23.12.2026): Erstscan über `/mnt/user` (FUSE) 48 Bücher in etwa 0,1 s, 24 fehlende Cover in etwa 1,1 s, „healthy“ nach
+höchstens 13 s; eine große Sammlung ist noch nicht gemessen (`docs/unraid.md`).
 
 ## Abhängigkeiten
 
