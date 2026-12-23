@@ -327,10 +327,11 @@ prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbei
   firstRowPaddingTop)` → `CoverGridTableModel<T>`; Breite ändern: `setParentWidth(w)` + `recalcHeightAndPadding()` +
   `tableApi.repaintHard()`; Cover-Größe: `bodyModel.coverWidth/coverHeight` + `recalcHeightAndPadding()`. Wir
   filtern im `GridStore` und setzen `bodyModel.items = filteredItems = Liste` (004). Vorlage: legacy §6.
-- Erfahrungen aus 004: Cover-Grid hat kein Fokusmodell (eigener Cursor, Live-Region), die Table setzt `role="grid"`
-  und entfernt `aria-activedescendant` je Durchgang; ihr Fokus-Zellrahmen umfasst die ganze Zeile 0 → CSS-Variablen
-  `--ge-table-focus-*` transparent; Renderer-DOM global stylen (`::ng-deep` + Nesting greift nicht);
-  `shortcutActionsDisabled`, `overlayOptions.autoNoRows: false`, `overflowY: 'scroll'`.
+- Erfahrungen aus 004: eigener Cursor + Live-Region statt des Fokusmodells der Table – das folgt nur Klick und Tab und
+  nannte in `aria-activedescendant` die falsche Zelle, darum `getFocusModel: () => undefined`; die Table setzt
+  `role="grid"`; ihr Fokus-Zellrahmen umfasst die ganze Zeile 0 → CSS-Variablen `--ge-table-focus-*` transparent;
+  Renderer-DOM global stylen (`::ng-deep` + Nesting greift nicht); `shortcutActionsDisabled`,
+  `overlayOptions.autoNoRows: false`, `overflowY: 'scroll'`.
 - Renderer ohne Angular (`CellRendererIf`) sind schneller als Angular-Komponenten; Dateinamen nie unescaped in
   `innerHTML` (Nutzerdaten!). Host braucht eine feste Höhe (Flex-Kind mit `min-height: 0`).
 - **Referenz für jede API-Aussage**: das Mono-Repo (lokal `~/WebstormProjects/video/2026/guiexpert-table/mono`, sonst

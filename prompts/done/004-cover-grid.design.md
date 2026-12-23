@@ -137,8 +137,13 @@ Neuer Code `unknown_book` (Buch nicht in der Registry, z. B. nach Neu-Scan gelö
 
 ## Abweichungen bei der Umsetzung
 
-- **E8 ARIA:** kein `role="listbox"` + `aria-activedescendant` – die Table setzt in jedem Zeichendurchgang
-  `role="grid"` auf ihren Host und entfernt `aria-activedescendant` (der Cover-Grid-Modus hat kein Fokusmodell).
+- **E8 ARIA:** kein `role="listbox"` + `aria-activedescendant` – die Table setzt auf ihren Host `role="grid"` und
+  verwaltet `aria-activedescendant` selbst.
+  *Korrigiert am 23.12.2026 (Abnahme auf Unraid):* Hier stand, die Table entferne das Attribut in jedem Durchgang, der
+  Cover-Grid-Modus habe kein Fokusmodell. Das stimmt nicht: ohne die Option `getFocusModel` legt jede Table ein eigenes
+  `FocusModel` an; ein Klick oder Tab setzt dort eine Zelle, und `updateHostAria()` nennt sie, solange sie gezeichnet
+  ist – unser Cursor war längst woanders. Jetzt `getFocusModel: () => undefined` (öffentliche Option): kein
+  Fokusmodell, das Attribut fehlt immer.
   Stattdessen sagt eine Live-Region (`aria-live="polite"`) das Fokus-Buch an („Name, 3 of 584“); der Host trägt
   `aria-label`. → Vorschlag für `mono/TODO.md`: Fokusmodell/ARIA im Cover-Grid.
 - **Filter:** Der `GridStore` filtert selbst (Zähler, Cursor und Serie brauchen die Liste ohnehin) und gibt dem Modell
@@ -152,7 +157,13 @@ Neuer Code `unknown_book` (Buch nicht in der Registry, z. B. nach Neu-Scan gelö
   Fokusrahmen der Table auf `transparent` (der Fokus-Zellrahmen der Table reichte über die ganze Zeile 0 bis in die
   Toolbar). Renderer-Stile (`.cc-cover`) stehen global in `styles.css` – verschachtelte Regeln unter `::ng-deep`
   bekommen sonst wieder das Komponenten-Attribut.
-- **Nach Größen-/Breitenwechsel** bleibt das Fokus-Buch (sonst das oberste) im Blick (E10 erweitert).
+- **Nach Größen-/Breitenwechsel** bleibt das Fokus-Buch im Blick, sonst das oberste (E10 erweitert) – das oberste auch,
+  wenn das Fokus-Buch weggescrollt war (23.12.2026: der Cursor steht jetzt schon nach dem Laden).
+- **Fokus beim Laden (23.12.2026, Abnahme auf Unraid):** Erscheinen die Bücher einer Kategorie, bekommt das Raster den
+  Fokus – einmal je Raster, nur wenn nichts anderes ihn hat, unter Dialog, Leser und Duplikaten erst danach, nie bei
+  einem Neu-Scan. Der Cursor ist sofort sichtbar (der Fokus zeigt sich nur am Cover) und ändert die Position nicht:
+  gemerkter Cursor, sonst das oberste sichtbare Buch; solange beides noch unterwegs ist (Cache in Teilen, Scan), wird
+  gewartet. `focus()` (Buch 0 + Hinscrollen) wäre hier falsch – es überschriebe den gemerkten Stand.
 - **Scan-Ereignisse in Teilen (Fund im E2E-Test):** Bei 50 000 Büchern brauchte das eine `cached`-Ereignis (11 MB)
   im Container rund 20 s durch die IPC (Debug-Build: Rust 0,7 s, Frontend 40 ms – der Rest ist Transport, ~0,5 MB/s;
   im Release-Build sind alle 50 000 nach 2,6 s da).

@@ -128,7 +128,7 @@ from the template; a share with 48 books mapped to `/comics` read-only.
 - [x] First scan over `/mnt/user/…` (FUSE): 48 books in about 0.1 s.
 - [ ] First scan and thumbnails of a large collection: note the time (`docs/architecture.md`, “Messungen”).
 - [x] Keyboard shortcuts in Chrome 159 (macOS): arrows and `Enter` in the grid, `n`, `1`, `2`, `3`, `+` and `Esc` in the
-      reader. After the page has loaded, the arrows work only once the grid has the focus (click a cover, then `Esc`).
+      reader.
 
 ## Community Apps
 

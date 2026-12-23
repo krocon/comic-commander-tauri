@@ -128,8 +128,7 @@ der Vorlage installiert; ein Share mit 48 Büchern nur lesend als `/comics` eing
 - [ ] Update des Containers: Kategorien und Lesestand bleiben; die offene Seite meldet den Neustart.
 - [x] Erstscan über `/mnt/user/…` (FUSE): 48 Bücher in etwa 0,1 s.
 - [ ] Erstscan und Thumbnails einer großen Sammlung: Dauer notieren (`docs/architecture.md`, Messungen).
-- [x] Tastenkürzel in Chrome 159 (macOS): Pfeile und `Enter` im Raster, `n`, `1`, `2`, `3`, `+` und `Esc` im Leser. Nach
-      dem Laden der Seite wirken die Pfeile erst, wenn das Raster den Fokus hat (ein Cover anklicken, dann `Esc`).
+- [x] Tastenkürzel in Chrome 159 (macOS): Pfeile und `Enter` im Raster, `n`, `1`, `2`, `3`, `+` und `Esc` im Leser.
 
 ## Community Apps
 
