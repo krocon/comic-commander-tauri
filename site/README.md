@@ -32,9 +32,6 @@ kopieren (z. B. per FTP mit FnF: `Ctrl+K` / `⌘K`). Danach ist die Seite unter
   englisch, die deutschen Fassungen heißen `…-de.md`; der Abschnitt zum Selberbauen ist `#development`.
 - **Texte ändern:** direkt in `index.html`. Was die Seite verspricht, muss der Stand halten (Formate, Plattformen,
   Sprachen, Signierung) – gleiche Aussagen wie in der README der App.
-- **Stand 07.12.2026:** Duplikate, Einstellungen, Deutsch, Farbschemata, Server für NAS/Unraid und „Öffnen mit“
-  stehen auf der Seite, sind aber erst im Quelltext (`main`), nicht in den Paketen 1.0.1 – die Seite sagt das an
-  drei Stellen (Hinweis unter den Karten, Tabelle „Platforms“, FAQ „Which languages?“ und „Can it run on my
-  NAS?“). **Nach dem nächsten Release** diese Hinweise streichen und in der Tabelle das Image
-  `ghcr.io/krocon/comic-commander` nennen.
+- **Stand 23.12.2026:** Die Seite beschreibt Release 1.1.0; Duplikate, Einstellungen, Deutsch, Farbschemata, „Öffnen
+  mit“ und das Image `ghcr.io/krocon/comic-commander` sind darin enthalten.
 - Lokal ansehen: `site/index.html` im Browser öffnen.

@@ -159,10 +159,10 @@ docker run -d --name comic-commander -p 8080:8080 \
 ```
 
 Dann `http://<server>:8080` öffnen – der erste Start bietet `/comics` als Kategorie an. Das Image (amd64 + arm64)
-entsteht mit dem nächsten veröffentlichten Release; bis dahin selbst bauen: `docker build -t comic-commander:dev .`
+erscheint mit jedem Release.
 
 - **Unraid** Schritt für Schritt (Vorlage für „Add Container“, appdata, Update): [`docs/unraid-de.md`](docs/unraid-de.md).
-  Auf einem echten Unraid-Server ist das noch nicht abgenommen.
+  Auf einem echten Unraid-Server ist das noch nicht vollständig abgenommen.
 - **Betrieb** (Einstellungen, Passwort, Reverse Proxy, mehrere Geräte): [`docs/server-de.md`](docs/server-de.md).
 - Die Sammlung wird nie beschrieben (`:ro` genügt); Kategorien, Lesestand und Cache liegen unter `/config`.
 - Gedacht für das **eigene Netz**: ohne `CC_PASSWORD` darf jeder lesen, der den Server erreicht. Von außen nur
