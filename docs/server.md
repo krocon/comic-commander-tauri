@@ -145,8 +145,10 @@ choose. The setting “write new covers next to the books” does not exist in t
 `⌘ + R` (scan again instead of reloading), `⌘ + F` (filter), `⌘ + Plus/Minus` (cover size), `⌘ + Shift + B`,
 `⌘ + Shift + P`, arrows, `Enter`, `Esc`, letters in the reader. What a browser keeps for itself never reaches the
 page – certainly `Ctrl/⌘ + W`, `T`, `N`, `Q`; depending on the browser also `Ctrl/⌘ + 1…9`, `Ctrl/⌘ + ,` and `F11`
-(everything is also in the menu bar and the command palette). Not yet tried in Chrome, Firefox and Safari. Your own
-shortcuts: `keymap.json` in `/config` (as in the desktop app, applies to all devices).
+(everything is also in the menu bar and the command palette). In Chrome 159 (macOS)
+arrows, `Enter`, `Esc` and `n`, `1`, `2`, `3`, `+` in the reader work; the combinations with `⌘` have not been tried
+there, Firefox and Safari not at all. Your own shortcuts: `keymap.json` in `/config` (as in the desktop app, applies to
+all devices).
 
 ## Several devices
 

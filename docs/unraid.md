@@ -111,31 +111,30 @@ try something newer:
 
 ## Acceptance on Unraid (partly open)
 
-As of 23 December 2026: Unraid 7.3.1, image 1.1.0 (`latest`), container created by hand with “Add Container”, a share
-with 40 books mapped to `/comics` read-only.
+As of 23 December 2026: Unraid 7.3.1, image 1.1.0 (`latest`), once with a container created by hand and once installed
+from the template; a share with 48 books mapped to `/comics` read-only.
 
-- [ ] The template appears under “Add Container” → Template; all fields are there, “Comics” is required.
-- [x] The container starts, status “healthy”, the interface opens at `http://<IP>:8080`.
-- [ ] The **WebUI** button in the Docker tab opens the interface.
+- [x] The template appears under “Add Container” → Template; all fields are there, “Comics” is required.
+- [x] The container starts, status “healthy” (after 13 s at most), the **WebUI** button opens the interface.
 - [x] The first start offers `/comics`; covers appear; CBR can be read.
-- [ ] CBZ and PDF can be read.
-- [x] `appdata/comic-commander/` holds `categories.json` and `cache/`, owner `nobody`; nothing can be written to the
-      share with the comics (mapped read-only).
-- [ ] The group of the files in appdata is `users`.
+- [ ] CBZ and PDF can be read (the collection has none).
+- [x] `appdata/comic-commander/` holds `categories.json` and `cache/`, owner `nobody:users`; nothing can be written to
+      the share with the comics (mapped read-only).
 - [ ] A second device (tablet) reads at the same time; the reading position from the PC is visible there.
-- [ ] “Generate thumbnails…” over the whole collection: note the time, reload the page – the job is there again. (So
-      far only tried with all covers already made: it says so and has nothing to do.)
+- [x] “Generate thumbnails…” over the whole collection: 24 missing covers in about 1.1 s; after reloading the page the
+      job is there again.
 - [x] Restart of the container: categories and reading positions stay.
 - [ ] Update of the container: categories and reading positions stay; the open page reports the restart.
-- [ ] First scan of a large collection over `/mnt/user/…` (FUSE): note the time (`docs/architecture.md`,
-      “Messungen”). 40 books took a few seconds, not measured exactly.
-- [ ] Keyboard shortcuts in the browser you use (`server.md`, section on the keyboard). So far in Chrome: `n`, `3`,
-      `Esc`.
+- [x] First scan over `/mnt/user/…` (FUSE): 48 books in about 0.1 s.
+- [ ] First scan and thumbnails of a large collection: note the time (`docs/architecture.md`, “Messungen”).
+- [x] Keyboard shortcuts in Chrome 159 (macOS): arrows and `Enter` in the grid, `n`, `1`, `2`, `3`, `+` and `Esc` in the
+      reader. After the page has loaded, the arrows work only once the grid has the focus (click a cover, then `Esc`).
 
 ## Community Apps
 
-Comic Commander is **not in Unraid's app store yet**. The public template repository Unraid asks for exists:
-[`krocon/unraid-templates`](https://github.com/krocon/unraid-templates), with `ca_profile.xml` in its root and the
-template under `templates/`. It is the only place of the template – changes are made there. What is open is the
-submission on `ca.unraid.net/submit/new` ([help](https://ca.unraid.net/submit/help)). Until the entry is there,
-install as described above; the container is the same.
+Comic Commander was submitted to Unraid's app store on 23 December 2026 and approved. It appears there after the next
+build of Community Apps; until you find it under **Apps**, install as described above – the container is the same.
+
+The template lives only in the repository [`krocon/unraid-templates`](https://github.com/krocon/unraid-templates), with
+`ca_profile.xml` in its root and the template under `templates/`. Changes are made there; Community Apps reads the
+repository again by itself, a new submission is not needed ([help](https://ca.unraid.net/submit/help)).

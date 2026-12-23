@@ -46,7 +46,7 @@ Alle Prompts dieser Liste sind umgesetzt (Stand 07.12.2026); in `prompts/` liege
 |---|---|---|
 | [014-distribution.md](done/014-distribution.md) | Meta-Prompt für einen Browser-Agenten: Comic Commander bei Paketmanagern und Verzeichnissen eintragen | ✅ `distribution/` (`browser-agent-prompt.md`, Manifeste, `listing.md`, Bericht) |
 | [015-comic-commander-youtube-trailer-prompt.md](done/015-comic-commander-youtube-trailer-prompt.md) | 60-Sekunden-Trailer für YouTube | ✅ außerhalb dieses Repos (`videoserien/series/comiccommander`); das Titelbild im README stammt daher |
-| [017-unraid-community-apps.md](done/017-unraid-community-apps.md) | Eintrag in Unraids Community Apps vorbereiten: Vorlagen-Repo, Screenshots, Doku auf den Stand des veröffentlichten Images | ✅ 23.12.2026: [`krocon/unraid-templates`](https://github.com/krocon/unraid-templates); offen: Einreichung durch Marc, Rest der Abnahme (`docs/unraid.md`) |
+| [017-unraid-community-apps.md](done/017-unraid-community-apps.md) | Eintrag in Unraids Community Apps vorbereiten: Vorlagen-Repo, Screenshots, Doku auf den Stand des veröffentlichten Images | ✅ 23.12.2026: [`krocon/unraid-templates`](https://github.com/krocon/unraid-templates); von Marc eingereicht und angenommen; offen: Rest der Abnahme (`docs/unraid.md`) |
 
 ## Folge-Ideen (noch ohne Prompt)
 

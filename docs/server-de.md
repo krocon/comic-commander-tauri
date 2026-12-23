@@ -145,7 +145,9 @@ gewählte Datei. Die Einstellung „neue Cover neben die Bücher schreiben“ gi
 (neu scannen statt neu laden), `⌘ + F` (Filter), `⌘ + Plus/Minus` (Cover-Größe), `⌘ + Shift + B`, `⌘ + Shift + P`,
 Pfeile, `Enter`, `Esc`, Buchstaben im Leser. Was ein Browser für sich behält, kommt nie bei der Seite an – sicher
 `Ctrl/⌘ + W`, `T`, `N`, `Q`; je nach Browser auch `Ctrl/⌘ + 1…9`, `Ctrl/⌘ + ,` und `F11` (alles steht auch in der
-Menüleiste und der Befehlspalette). In Chrome, Firefox und Safari noch nicht durchprobiert. Eigene Kürzel: `keymap.json` in `/config` (wie in der Desktop-App, gilt für alle Geräte).
+Menüleiste und der Befehlspalette). In Chrome 159 (macOS) gehen Pfeile, `Enter`, `Esc` und im
+Leser `n`, `1`, `2`, `3`, `+`; die Kombinationen mit `⌘` sind dort nicht probiert, Firefox und Safari noch gar nicht. Eigene Kürzel: `keymap.json` in
+`/config` (wie in der Desktop-App, gilt für alle Geräte).
 
 ## Mehrere Geräte
 
