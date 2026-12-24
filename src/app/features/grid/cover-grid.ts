@@ -42,9 +42,11 @@ import { TITLE_HEIGHT, Geometry, geometry, shelfHeight } from './shelf-math';
 import { ShelfBackdrop } from './shelf-backdrop';
 import { GridStore } from './grid.store';
 import { ReaderService } from '../reader/reader.service';
+import { DuplicatesStore } from '../duplicates/duplicates.store';
 import { ThumbsJobStore } from '../jobs/thumbs-job.store';
 import { ActionService } from '../../core/actions/action.service';
 import { KeyboardDispatcher } from '../../core/actions/keyboard-dispatcher';
+import { DialogService } from '../../shared/dialog/dialog.service';
 
 /** Height of the floating toolbar = padding above the first row (design 004 „Zielbild“). */
 export const GRID_TOP = 56;
@@ -73,9 +75,12 @@ function scrollbarWidth(doc: Document): number {
  * is built once, new books (background scan, filter) go into it without a new table.
  *
  * Keyboard (E7): arrows, Home/End, PgUp/PgDn move the cursor, Enter reads, Space/Shift+F10/context key open the actions, typing goes to the filter
- * (`typed`), Esc clears the filter. The table's own shortcuts are off. Screen readers hear the
- * focused book through a live region (the table resets `aria-activedescendant` in every pass –
- * the cover grid has no focus model, see design 004 E8).
+ * (`typed`), Esc clears the filter. The table's own shortcuts are off, and so is its focus model:
+ * it would keep the cell of the last click or Tab and name it in `aria-activedescendant` while
+ * the cursor of the `GridStore` moves on. Without it the table never sets the attribute; screen
+ * readers hear the focused book through a live region (design 004 E8).
+ *
+ * Focus: when the books of a category appear the grid takes the focus, if nothing else has it.
  */
 @Component({
   selector: 'app-cover-grid',
@@ -90,6 +95,8 @@ export class CoverGrid {
   private readonly covers = inject(CoversApi);
   private readonly reader = inject(ReaderService);
   private readonly job = inject(ThumbsJobStore);
+  private readonly dialogs = inject(DialogService);
+  private readonly dup = inject(DuplicatesStore);
   private readonly actions = inject(ActionService);
   private readonly dispatcher = inject(KeyboardDispatcher);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -174,6 +181,8 @@ export class CoverGrid {
     overflowX: 'auto',
     defaultRowHeights: { header: 0, body: 300, footer: 0 },
     shortcutActionsDisabled: true,
+    // no focus model: the cursor is ours (see the class comment)
+    getFocusModel: () => undefined,
     // the view shows its own notes (no books, nothing matches)
     overlayOptions: { autoNoRows: false },
     ariaLabel: GRID_TEXTS.gridLabel,
@@ -197,6 +206,15 @@ export class CoverGrid {
 
   private repaintPending = false;
   private lastLayoutKey = '';
+  private lastLayout: Geometry | null = null;
+  /** Something lies over the grid: a dialog, the reader, the result of the duplicate search. */
+  private readonly covered = computed(
+    () => this.dialogs.open() !== null || this.reader.session() !== null || this.dup.viewOpen(),
+  );
+  /** The books appeared and nobody got the focus yet – once per grid, never on a rescan. */
+  private firstFocus = true;
+  /** The grid took the first focus, its cursor waits for the restored position. */
+  private cursorPending = false;
 
   constructor() {
     const el = this.host.nativeElement;
@@ -248,6 +266,12 @@ export class CoverGrid {
     effect(() => {
       if (!this.reader.closedOn()) return;
       untracked(() => setTimeout(() => this.focus()));
+    });
+    // the books appeared (the view makes this grid only then): the first focus
+    effect(() => {
+      if (!this.api() || this.covered() || !this.firstFocus) return;
+      // after a closing dialog gave the focus back (a task of its own)
+      untracked(() => setTimeout(() => this.takeFirstFocus()));
     });
     // the window's height: more or fewer boards (design 015)
     effect(() => {
@@ -328,6 +352,8 @@ export class CoverGrid {
     this.model.recalcHeightAndPadding();
     this.syncBackdrop();
     if (!api || this.hostWidth() === 0) return;
+    // the repaint reports the old scroll position with the new layout (`onScroll`): read it before
+    const topId = this.store.topId();
     // TODO(guiexpert): CoverGridBodyModel.getRowCount() adds an empty row when the last row is full
     api.repaintHard();
 
@@ -342,12 +368,24 @@ export class CoverGrid {
         if (i >= 0) this.scrollTo(scrollForTop(i, layout.cols, layout.rowHeight));
       }
     } else if (key !== this.lastLayoutKey && this.lastLayoutKey !== '') {
-      // other size or width: the book with the cursor (else the top one) stays in view
-      const anchor = this.store.focusId() ?? this.store.topId();
-      const i = anchor === null ? -1 : list.findIndex((b) => b.id === anchor);
+      // other size or width: the book with the cursor stays in view – else, or when it was
+      // scrolled away (the first focus sets a cursor nobody asked for), the top one
+      const top = list.findIndex((b) => b.id === topId);
+      const cursor = this.store.cursor();
+      const i = cursor >= 0 && this.wasInView(cursor, top) ? cursor : top;
       if (i >= 0) this.scrollTo(scrollForTop(i, layout.cols, layout.rowHeight));
     }
     this.lastLayoutKey = key;
+    this.lastLayout = layout;
+    this.placeFirstCursor();
+  }
+
+  /** Was book `index` on the screen in the last layout, with book `top` in the top row? */
+  private wasInView(index: number, top: number): boolean {
+    const l = this.lastLayout;
+    if (!l) return true;
+    const row = Math.floor(index / l.cols) - Math.floor(Math.max(0, top) / l.cols);
+    return row >= 0 && row * l.rowHeight < this.viewHeight();
   }
 
   /**
@@ -435,6 +473,37 @@ export class CoverGrid {
     const target = this.api()?.getTableScope().hostElement ?? this.host.nativeElement;
     target.focus({ preventScroll: true });
     if (this.store.cursor() < 0) this.store.focusIndex(0);
+  }
+
+  /** Never takes the focus away: only when nothing has it. */
+  private takeFirstFocus(): void {
+    const host = this.api()?.getTableScope().hostElement;
+    // covered again meanwhile: the effect comes back
+    if (!host || !this.firstFocus || this.covered()) return;
+    this.firstFocus = false;
+    const active = host.ownerDocument.activeElement;
+    if (active && active !== host.ownerDocument.body) return;
+    host.focus({ preventScroll: true });
+    this.cursorPending = true;
+    this.placeFirstCursor();
+  }
+
+  /**
+   * The cursor for the first focus: the focus is only visible on a cover. Unlike `focus()` it
+   * keeps the restored position (E10): the remembered cursor and top book may still be on their
+   * way (parts of the cache, a scan), and without a cursor the top book shown gets it – no scroll.
+   */
+  private placeFirstCursor(): void {
+    if (!this.cursorPending) return;
+    const list = this.store.items();
+    if (this.store.cursor() < 0) {
+      const waiting = this.store.focusId() !== null && this.scan.phase() === 'scanning';
+      if (!list.length || waiting || this.store.restoreTopId() !== null) return;
+      const l = this.layout();
+      const i = Math.min(list.length - 1, topIndex(this.scrollTop, l.cols, l.rowHeight));
+      this.store.focusId.set(list[i].id);
+    }
+    this.cursorPending = false;
   }
 
   private bookAt(e: GeMouseEvent): number {
