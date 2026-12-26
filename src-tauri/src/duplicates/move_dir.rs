@@ -1,0 +1,349 @@
+//! The duplicates folder (design 018 E7): copies the user does not want in the library any more
+//! are moved there instead of into the trash – with their path below the category. The folder
+//! carries a marker ([`MARKER`]); every scan leaves a marked folder out, on every device, so a
+//! copy that was moved aside is not found again.
+//!
+//! - **Rename only.** Never copy and delete: another drive (or another mount of a container)
+//!   is an error and the file stays.
+//! - **Never over a file that is there.**
+//! - The folder must be marked already or be empty: marking a folder that holds books would
+//!   make them vanish from the library.
+
+use crate::error::{FsError, FsErrorCode};
+use crate::fs_atomic::is_real_dir;
+use crate::platform::rename_noreplace;
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Component, Path, PathBuf};
+
+/// The file that marks the duplicates folder.
+pub const MARKER: &str = ".cc-duplicates";
+pub const MARKER_TEXT: &str =
+    "Comic Commander moves duplicates here. Its scans leave this folder out.\n";
+
+fn refused(message: &str, path: &Path) -> FsError {
+    FsError::new(FsErrorCode::InvalidMoveDir, message, Some(path))
+}
+
+/// The code of a failed move or a folder that could not be made.
+fn code_of(e: &io::Error) -> FsErrorCode {
+    match e.kind() {
+        io::ErrorKind::AlreadyExists => FsErrorCode::AlreadyExists,
+        io::ErrorKind::CrossesDevices => FsErrorCode::OtherDrive,
+        io::ErrorKind::ReadOnlyFilesystem => FsErrorCode::ReadOnly,
+        io::ErrorKind::PermissionDenied => FsErrorCode::PermissionDenied,
+        io::ErrorKind::NotFound => FsErrorCode::NotFound,
+        _ => FsErrorCode::MoveFailed,
+    }
+}
+
+fn failed(e: &io::Error, path: &Path) -> FsError {
+    FsError::new(code_of(e), e.to_string(), Some(path))
+}
+
+/// Holds the marker: a regular file, not a link.
+fn is_marked(dir: &Path) -> bool {
+    fs::symlink_metadata(dir.join(MARKER)).is_ok_and(|m| m.is_file())
+}
+
+/// Nothing in it but hidden entries (`.DS_Store`).
+fn is_empty(dir: &Path) -> io::Result<bool> {
+    for entry in fs::read_dir(dir)? {
+        if !entry?.file_name().to_string_lossy().starts_with('.') {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Checks the folder `target` and marks it. `create`: make it when it is missing (the desktop
+/// app; a server wants it to be there). `categories`: the folders of the categories – the
+/// duplicates folder is none of them and holds none. `own`: folders of the app itself (config,
+/// cache) – no overlap in either direction. Returns the real place of the folder.
+pub fn prepare(
+    target: &Path,
+    create: bool,
+    categories: &[PathBuf],
+    own: &[&Path],
+) -> Result<PathBuf, FsError> {
+    let plain = |c: Component| !matches!(c, Component::ParentDir | Component::CurDir);
+    if !target.is_absolute() || !target.components().all(plain) {
+        return Err(refused("not an absolute path", target));
+    }
+    if create && fs::symlink_metadata(target).is_err() {
+        // only the folder itself: a missing parent is more likely an unplugged drive
+        fs::create_dir(target).map_err(|e| failed(&e, target))?;
+    }
+    if !is_real_dir(target) {
+        return Err(refused("not a folder (or a link to one)", target));
+    }
+    let real = fs::canonicalize(target).map_err(|e| failed(&e, target))?;
+    // both by their text and by where they really are
+    let real_of = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    for category in categories {
+        if real_of(category).starts_with(&real) || category.starts_with(target) {
+            return Err(refused("a category lies in this folder", target));
+        }
+    }
+    for dir in own {
+        let dir = real_of(dir);
+        if dir.starts_with(&real) || real.starts_with(&dir) {
+            return Err(refused("this folder belongs to the app", target));
+        }
+    }
+    if !is_marked(&real) {
+        if !is_empty(&real).map_err(|e| failed(&e, target))? {
+            return Err(refused("the folder is not empty", target));
+        }
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(real.join(MARKER))
+            .and_then(|mut f| f.write_all(MARKER_TEXT.as_bytes()))
+            .map_err(|e| failed(&e, target))?;
+    }
+    Ok(real)
+}
+
+/// Makes the folders of `rel` (folders only) below `target`, one by one: none of them may be a
+/// link. The ones it made go to `made`.
+fn folders_below(target: &Path, rel: &Path, made: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
+    let mut dir = target.to_path_buf();
+    for part in rel.components() {
+        let Component::Normal(name) = part else {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+        };
+        dir.push(name);
+        match fs::create_dir(&dir) {
+            Ok(()) => made.push(dir.clone()),
+            Err(_) if is_real_dir(&dir) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(dir)
+}
+
+/// Moves the regular file `from` to `target`/`rel`. `target` was checked by [`prepare`]. On any
+/// error the file is where it was, and folders made for it are gone again.
+pub fn move_into(target: &Path, rel: &Path, from: &Path) -> Result<(), FsError> {
+    // the marker is gone: an unmounted drive, another folder – nothing is moved blindly
+    if !is_marked(target) {
+        return Err(refused("the folder lost its marker", target));
+    }
+    let meta = fs::symlink_metadata(from).map_err(|e| failed(&e, from))?;
+    if !meta.is_file() {
+        // a link moved elsewhere may lead nowhere
+        return Err(FsError::new(
+            FsErrorCode::MoveFailed,
+            "not a regular file",
+            Some(from),
+        ));
+    }
+    let Some(name) = rel.file_name() else {
+        return Err(refused("no file name", from));
+    };
+    let mut made = Vec::new();
+    let moved = folders_below(target, rel.parent().unwrap_or(Path::new("")), &mut made)
+        .and_then(|dir| rename_noreplace(from, &dir.join(name)));
+    if let Err(e) = moved {
+        for dir in made.iter().rev() {
+            // only empty ones: `remove_dir` takes nothing with it
+            let _ = fs::remove_dir(dir);
+        }
+        return Err(failed(&e, from));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Place {
+        _tmp: tempfile::TempDir,
+        base: PathBuf,
+        lib: PathBuf,
+    }
+
+    fn place() -> Place {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = fs::canonicalize(tmp.path()).unwrap();
+        let lib = base.join("Größe 🦸");
+        fs::create_dir(&lib).unwrap();
+        Place {
+            _tmp: tmp,
+            base,
+            lib,
+        }
+    }
+
+    fn code(r: Result<PathBuf, FsError>) -> FsErrorCode {
+        r.unwrap_err().code
+    }
+
+    #[test]
+    fn a_folder_is_made_marked_and_taken_again() {
+        let p = place();
+        let dir = p.base.join("Dubletten");
+        let own = p.base.join("config");
+        let cats = [p.lib.clone()];
+        assert_eq!(
+            code(prepare(&dir, false, &cats, &[&own])),
+            FsErrorCode::InvalidMoveDir,
+            "a server wants it to be there"
+        );
+        assert_eq!(prepare(&dir, true, &cats, &[&own]).unwrap(), dir);
+        assert_eq!(
+            fs::read_to_string(dir.join(MARKER)).unwrap(),
+            MARKER_TEXT,
+            "marked"
+        );
+        // marked: it may hold books now
+        fs::write(dir.join("x.cbz"), "x").unwrap();
+        assert!(prepare(&dir, false, &cats, &[&own]).is_ok());
+        // inside a category it works the same
+        assert!(prepare(&p.lib.join("_Dubletten"), true, &cats, &[&own]).is_ok());
+    }
+
+    #[test]
+    fn folders_that_hold_something_else_are_refused() {
+        let p = place();
+        let cats = [p.lib.clone()];
+        let bad = |dir: &Path, own: &[&Path]| code(prepare(dir, false, &cats, own));
+        // books would vanish from the library
+        let full = p.lib.join("Serie");
+        fs::create_dir(&full).unwrap();
+        fs::write(full.join("1.cbz"), "x").unwrap();
+        assert_eq!(bad(&full, &[]), FsErrorCode::InvalidMoveDir);
+        assert!(!full.join(MARKER).exists());
+        // the category itself, a folder around it
+        assert_eq!(bad(&p.lib, &[]), FsErrorCode::InvalidMoveDir);
+        assert_eq!(bad(&p.base, &[]), FsErrorCode::InvalidMoveDir);
+        // the folders of the app, in both directions
+        let own = p.base.join("config");
+        fs::create_dir_all(own.join("cache")).unwrap();
+        assert_eq!(
+            bad(&own.join("cache"), &[&own]),
+            FsErrorCode::InvalidMoveDir
+        );
+        assert_eq!(
+            bad(&own, &[&own.join("cache")]),
+            FsErrorCode::InvalidMoveDir
+        );
+        // no absolute path, a way up, a file
+        assert_eq!(bad(Path::new("x"), &[]), FsErrorCode::InvalidMoveDir);
+        assert_eq!(
+            bad(&p.base.join("a").join("..").join("b"), &[]),
+            FsErrorCode::InvalidMoveDir
+        );
+        assert_eq!(bad(&full.join("1.cbz"), &[]), FsErrorCode::InvalidMoveDir);
+        // `.DS_Store` is nothing
+        let nearly = p.base.join("leer");
+        fs::create_dir(&nearly).unwrap();
+        fs::write(nearly.join(".DS_Store"), "x").unwrap();
+        assert!(prepare(&nearly, false, &cats, &[]).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_are_no_duplicates_folder_and_no_folder_in_it() {
+        let p = place();
+        let real = p.base.join("real");
+        fs::create_dir(&real).unwrap();
+        let link = p.base.join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert_eq!(
+            code(prepare(&link, true, &[], &[])),
+            FsErrorCode::InvalidMoveDir
+        );
+        // a link planted below the folder leads nowhere
+        let dir = prepare(&real, false, &[], &[]).unwrap();
+        let outside = p.base.join("outside");
+        fs::create_dir(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, dir.join("sub")).unwrap();
+        let book = p.lib.join("a.cbz");
+        fs::write(&book, "x").unwrap();
+        assert!(move_into(&dir, Path::new("sub/a.cbz"), &book).is_err());
+        assert!(book.is_file());
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+        // a book that is a link stays
+        let linked = p.lib.join("b.cbz");
+        std::os::unix::fs::symlink("a.cbz", &linked).unwrap();
+        assert_eq!(
+            move_into(&dir, Path::new("b.cbz"), &linked)
+                .unwrap_err()
+                .code,
+            FsErrorCode::MoveFailed
+        );
+        assert!(fs::symlink_metadata(&linked).is_ok());
+    }
+
+    #[test]
+    fn a_book_moves_with_its_folders_and_never_over_another() {
+        let p = place();
+        let dir = prepare(&p.base.join("Dubletten"), true, &[], &[]).unwrap();
+        let book = p.lib.join("Bänd 1.cbz");
+        fs::write(&book, "one").unwrap();
+        let rel = Path::new("Serie ä").join("Bänd 1.cbz");
+        move_into(&dir, &rel, &book).unwrap();
+        assert!(!book.exists());
+        assert_eq!(fs::read_to_string(dir.join(&rel)).unwrap(), "one");
+        // taken
+        fs::write(&book, "two").unwrap();
+        assert_eq!(
+            move_into(&dir, &rel, &book).unwrap_err().code,
+            FsErrorCode::AlreadyExists
+        );
+        assert_eq!(fs::read_to_string(&book).unwrap(), "two");
+        assert_eq!(fs::read_to_string(dir.join(&rel)).unwrap(), "one");
+        // a name that leads out
+        for bad in ["../x.cbz", "a/../../x.cbz"] {
+            assert!(move_into(&dir, Path::new(bad), &book).is_err(), "{bad}");
+        }
+        // missing: no empty folders are left behind
+        assert_eq!(
+            move_into(&dir, Path::new("neu/x.cbz"), &p.lib.join("weg.cbz"))
+                .unwrap_err()
+                .code,
+            FsErrorCode::NotFound
+        );
+        assert!(!dir.join("neu").exists());
+        // without its marker the folder takes nothing
+        fs::remove_file(dir.join(MARKER)).unwrap();
+        assert_eq!(
+            move_into(&dir, Path::new("neu/x.cbz"), &book)
+                .unwrap_err()
+                .code,
+            FsErrorCode::InvalidMoveDir
+        );
+        assert!(book.is_file());
+    }
+
+    #[test]
+    fn the_reason_of_a_failed_move_has_a_code_of_its_own() {
+        let of = |k: io::ErrorKind| code_of(&io::Error::from(k));
+        assert_eq!(of(io::ErrorKind::CrossesDevices), FsErrorCode::OtherDrive);
+        assert_eq!(of(io::ErrorKind::ReadOnlyFilesystem), FsErrorCode::ReadOnly);
+        assert_eq!(of(io::ErrorKind::AlreadyExists), FsErrorCode::AlreadyExists);
+        assert_eq!(of(io::ErrorKind::Other), FsErrorCode::MoveFailed);
+    }
+
+    /// Another drive for real: needs a second file system, given as `CC_TEST_OTHER_DRIVE`
+    /// (a mounted disk image): `cargo test --lib other_drive -- --ignored`.
+    #[test]
+    #[ignore]
+    fn another_drive_is_refused_and_the_file_stays() {
+        let other = PathBuf::from(std::env::var("CC_TEST_OTHER_DRIVE").unwrap());
+        let p = place();
+        let dir = prepare(&other.join("cc-dubletten"), true, &[], &[]).unwrap();
+        let book = p.lib.join("a.cbz");
+        fs::write(&book, "x").unwrap();
+        assert_eq!(
+            move_into(&dir, Path::new("sub/a.cbz"), &book)
+                .unwrap_err()
+                .code,
+            FsErrorCode::OtherDrive
+        );
+        assert!(book.is_file() && !dir.join("sub").exists());
+    }
+}

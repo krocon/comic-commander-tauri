@@ -240,5 +240,11 @@
     ],
     "default": "underscores",
     "scope": "app"
+  },
+  "duplicates.moveDir": {
+    "type": "path",
+    "default": "",
+    "maxLength": 4096,
+    "scope": "app"
   }
 }

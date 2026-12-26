@@ -24,14 +24,17 @@
 pub mod align;
 pub mod cache;
 pub mod candidates;
+pub mod covers;
 pub mod fingerprint;
 pub mod grouping;
 pub mod hash;
 pub mod model;
+pub mod move_dir;
 pub mod name_key;
 pub mod pace;
 pub mod pages;
 pub mod phash;
+pub mod script;
 
 use crate::comic_info::BookMeta;
 use crate::error::{FsError, FsErrorCode};

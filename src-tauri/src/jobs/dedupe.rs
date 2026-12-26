@@ -1,5 +1,6 @@
 //! Removing duplicates (design 010 E9): job `dedupe`. The user decided which book of each group
-//! stays; the copies go to the **trash** – nothing else, there is no deleting for good here.
+//! stays; the copies go to the **trash** or into the **duplicates folder** (design 018 C) –
+//! there is no deleting for good here. Their cover images go along ([`crate::duplicates::covers`]).
 //!
 //! The frontend names books only by id; the paths come from the registry of scanned books
 //! (through `resolve`, with its guard against links out of the library). Right before a copy
@@ -15,7 +16,7 @@
 //!    are within the threshold; `scan` → all pages of both are read again and aligned;
 //!    `contained` and `partial` are never accepted; `name` → the name keys are equal; for `similar` and `name` the
 //!    `ComicInfo.xml` of both must not name another series or number;
-//! 5. the book to keep is still unchanged, and so is the copy → trash.
+//! 5. the book to keep is still unchanged, and so is the copy → away with it ([`Away`]).
 //!
 //! Whatever fails a check stays where it is and is reported (`duplicate_changed`, `not_found`,
 //! `unknown_book`, `trash_failed` …); the rest goes on. The book to keep is never touched, so a
@@ -95,9 +96,12 @@ pub enum DedupeEvent {
         paused: bool,
     },
     /// `removed`/`skipped`: book ids, in the order of the request.
+    #[serde(rename_all = "camelCase")]
     Done {
         removed: Vec<String>,
         skipped: Vec<Skipped>,
+        /// Cover images next to removed books that could not go along (a note, no error).
+        covers_left: usize,
         cancelled: bool,
     },
     Failed {
@@ -110,6 +114,26 @@ pub type Sink = std::sync::Arc<dyn Fn(DedupeEvent) + Send + Sync>;
 /// Moves a file to the trash – or fails and leaves it. The desktop app passes
 /// `platform::trash::move_to_trash`; the core itself cannot delete anything.
 pub type Trash = std::sync::Arc<dyn Fn(&Path) -> Result<(), FsError> + Send + Sync>;
+
+/// How a checked copy leaves its place (design 018 C): into the trash or into the duplicates
+/// folder. This job never deletes for good.
+pub struct Away<'a> {
+    /// Takes the book away – or fails and leaves it.
+    pub book: &'a (dyn Fn(&Path) -> Result<(), FsError> + Sync),
+    /// Then its cover images; how many could not go.
+    pub covers: &'a (dyn Fn(&Path) -> usize + Sync),
+}
+
+/// What a server moves (design 018 C.3): only copies with the same bytes and other scans that
+/// all pages vouch for – never a name or the first pages.
+pub fn only_certain(groups: &[DedupeGroup]) -> Result<(), FsError> {
+    let certain = |r: &RemoveCopy| matches!(r.relation, Relation::Identical | Relation::Scan);
+    if groups.iter().flat_map(|g| &g.remove).all(certain) {
+        Ok(())
+    } else {
+        Err(refused("not a certain copy"))
+    }
+}
 
 fn refused(message: &str) -> FsError {
     FsError::new(FsErrorCode::DuplicateChanged, message, None)
@@ -254,6 +278,7 @@ struct Run<'a> {
     bytes_freed: u64,
     removed: Vec<String>,
     skipped: Vec<Skipped>,
+    covers_left: usize,
 }
 
 impl Run<'_> {
@@ -387,13 +412,13 @@ fn check_copy(
 }
 
 /// Runs the job (blocking); every event goes to `sink`. `resolve` turns a book id into the
-/// path of a listed book (asked right before every use); `trash` moves a file to the trash or
-/// fails and leaves it. The request passed [`validate`].
+/// path of a listed book (asked right before every use); `away` takes a file away or fails and
+/// leaves it. The request passed [`validate`].
 pub fn run(
     groups: &[DedupeGroup],
     threshold: u8,
     resolve: &(dyn Fn(&str) -> Option<PathBuf> + Sync),
-    trash: &(dyn Fn(&Path) -> Result<(), FsError> + Sync),
+    away: &Away<'_>,
     control: &Control,
     sink: &(dyn Fn(DedupeEvent) + Sync),
 ) {
@@ -413,6 +438,7 @@ pub fn run(
         bytes_freed: 0,
         removed: Vec::new(),
         skipped: Vec::new(),
+        covers_left: 0,
     };
     run.progress(true);
     let cancelled = 'groups: {
@@ -487,7 +513,7 @@ pub fn run(
                 }
                 // a trash that panics has not removed anything we know of
                 let trashed =
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| trash(&path)))
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (away.book)(&path)))
                         .unwrap_or_else(|_| {
                             Err(FsError::new(
                                 FsErrorCode::TrashFailed,
@@ -510,14 +536,20 @@ pub fn run(
                             return sink(DedupeEvent::Failed {
                                 error: FsError::new(
                                     FsErrorCode::DuplicateChanged,
-                                    "the book to keep is gone after its copy went to the trash",
+                                    "the book to keep is gone after its copy went away",
                                     None,
                                 ),
                             });
                         }
+                        // the book is away whatever happens to its images
+                        run.covers_left +=
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                (away.covers)(&path)
+                            }))
+                            .unwrap_or(1);
                     }
-                    // whatever the trash says: the copy is still there, that is what counts
-                    Err(_) => run.skip(r, FsErrorCode::TrashFailed),
+                    // the copy is still there; the code says why
+                    Err(e) => run.skip(r, e.code),
                 }
             }
         }
@@ -528,6 +560,7 @@ pub fn run(
     sink(DedupeEvent::Done {
         removed: run.removed,
         skipped: run.skipped,
+        covers_left: run.covers_left,
         cancelled: cancelled || control.cancelled(),
     });
 }

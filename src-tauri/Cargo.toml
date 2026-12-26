@@ -70,6 +70,10 @@ trash = { version = "5.4", default-features = false, features = ["coinit_apartme
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_Shell"] }
 
+# design 018 E7: a rename that never replaces (`renameat2`, `renamex_np`) – std has none; in the tree already
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # macOS default app status & registration via NSWorkspace/UTType (already in the tree through Tauri)
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", optional = true }

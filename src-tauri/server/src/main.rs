@@ -12,7 +12,8 @@
 //! - [`web`]     the built frontend
 //!
 //! Rules as in the desktop app: blocking work only on blocking threads, no logic in this host,
-//! no shell, no external programs; nothing is written into the comic folders.
+//! no shell, no external programs; nothing is written into the comic folders – except that
+//! copies of books move into a duplicates folder when the operator named one (design 018 C.3).
 
 mod api;
 mod config;
@@ -44,6 +45,9 @@ Settings come from the environment:
   CC_PASSWORD        ask for this password (HTTP Basic, any user name)
   CC_ALLOWED_HOSTS   further host names to answer to (a reverse proxy's domain), * = any
   CC_MAX_OPEN_BOOKS  books the reader keeps open at once (default: 8)
+  CC_DUPLICATES_MOVE_DIR
+                     lets browsers move duplicates into this folder (default: off; needs
+                     CC_PASSWORD, an empty folder and a library that can be written to)
 ";
 
 fn main() -> ExitCode {
@@ -125,8 +129,12 @@ fn run() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        announce(&config, addr);
         let server = server::Server::new(config);
+        if let Err(e) = server.check_move_dir() {
+            eprintln!("Comic Commander cannot start: {e}");
+            return ExitCode::from(2);
+        }
+        announce(&server.config, addr);
         // old covers and pages of earlier runs, in the background
         let core = server.core.clone();
         std::thread::spawn(move || core.trim_caches());
@@ -165,6 +173,9 @@ fn announce(config: &Config, addr: SocketAddr) {
             "off"
         }
     );
+    if let Some(dir) = &config.duplicates_move_dir {
+        println!("  moving:   duplicates may be moved to {}", dir.display());
+    }
     match &config.allowed_hosts {
         AllowedHosts::Any => println!("  hosts:    any (CC_ALLOWED_HOSTS=*)"),
         AllowedHosts::Private(extra) if extra.is_empty() => {

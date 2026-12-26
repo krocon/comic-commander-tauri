@@ -54,6 +54,24 @@ pub enum FsErrorCode {
     DuplicateChanged,
     /// The trash of the OS refused the file – it stays where it is (design 010 E9).
     TrashFailed,
+    /// Something with that name is in the duplicates folder already – nothing is replaced
+    /// (design 018 E7).
+    AlreadyExists,
+    /// The duplicates folder is on another drive (or another mount): moving would mean copying
+    /// and deleting – the file stays where it is (design 018 E7).
+    OtherDrive,
+    /// The drive is read-only (a library mounted with `:ro`).
+    ReadOnly,
+    /// The file could not be moved for another reason – it stays where it is.
+    MoveFailed,
+    /// The duplicates folder is not set or cannot be used: a category, not empty, a link …
+    InvalidMoveDir,
+    /// The folder for scripts on the server is full (design 018 E15).
+    ExportsFull,
+    /// The clean-up script would be larger than allowed (design 018 E15).
+    ExportTooLarge,
+    /// The target or the replaced beginning of the paths makes no sense in a script.
+    InvalidExport,
 }
 
 /// The one error type every command returns.

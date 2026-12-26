@@ -9,10 +9,13 @@
 //!   (design 002 E2);
 //! - hidden entries (`.name`) and macOS AppleDouble files (`._name`) are left out – the old
 //!   sidecar thumbnails live in `.Panels/` and are found by the cover code, not the scan;
+//! - a folder below the root with the marker of the duplicates folder (`.cc-duplicates`,
+//!   design 018 E7) is left out with everything in it;
 //! - names that are not valid UTF-8 are skipped (cannot round-trip through JSON);
 //! - unreadable folders are counted, the scan goes on; only an unusable *root* is an error;
 //! - at most [`MAX_BOOKS`] books, then `truncated`.
 
+use crate::duplicates::move_dir::MARKER;
 use crate::error::{FsError, FsErrorCode};
 use crate::model::{BookEntry, BookFormat, ScanStats};
 use crate::paths::rel_display;
@@ -185,6 +188,7 @@ pub fn walk(
     let mut pending: Vec<PathBuf> = Vec::new();
     let mut current = Some(first);
     let mut cancelled = false;
+    let mut is_root = true;
 
     'walk: loop {
         let entries = match current.take() {
@@ -200,8 +204,27 @@ pub fn walk(
                 None => break,
             },
         };
-        stats.dirs += 1;
+        // the folder with the duplicates moved aside is no part of the library (design 018 E7) –
+        // the marker may be the last entry, so the whole folder is listed before a book counts.
+        // The root itself was chosen by the user: it is read whatever it holds.
+        let mut listed = Vec::new();
+        let mut set_aside = false;
         for entry in entries {
+            if cancel.load(AtomicOrdering::Relaxed) {
+                cancelled = true;
+                break 'walk;
+            }
+            if entry.as_ref().is_ok_and(|e| e.file_name() == MARKER) {
+                set_aside = !is_root;
+            }
+            listed.push(entry);
+        }
+        is_root = false;
+        if set_aside {
+            continue;
+        }
+        stats.dirs += 1;
+        for entry in listed {
             if cancel.load(AtomicOrdering::Relaxed) {
                 cancelled = true;
                 break 'walk;
@@ -533,5 +556,32 @@ mod tests {
         let (books, stats) = scan(dir.path(), &all()).unwrap();
         assert_eq!(rels(&books), ["good.cbz"]);
         assert_eq!(stats.skipped_entries, 1);
+    }
+
+    /// Design 018 E7: duplicates moved aside are no books – unless the user opens that folder.
+    #[test]
+    fn the_duplicates_folder_is_left_out() {
+        let d = tempfile::tempdir().unwrap();
+        let dup = d.path().join("sub").join("_Dubletten");
+        fs::create_dir_all(dup.join("Serie")).unwrap();
+        fs::write(d.path().join("sub").join("a.cbz"), "x").unwrap();
+        fs::write(dup.join("b.cbz"), "x").unwrap();
+        fs::write(dup.join("Serie").join("c.cbz"), "x").unwrap();
+        let ext = [".cbz".to_owned()];
+        let books = |root: &Path| {
+            let mut n = 0;
+            walk(
+                root,
+                &WalkOptions::new(&ext),
+                &AtomicBool::new(false),
+                &mut |e, _| n += usize::from(matches!(e, WalkEvent::Book(_))),
+            )
+            .unwrap();
+            n
+        };
+        assert_eq!(books(d.path()), 3);
+        fs::write(dup.join(MARKER), "").unwrap();
+        assert_eq!(books(d.path()), 1);
+        assert_eq!(books(&dup), 2);
     }
 }

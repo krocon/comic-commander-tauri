@@ -143,7 +143,11 @@ impl Harness {
         control: &Control,
     ) -> Outcome {
         let events = Mutex::new(Vec::new());
-        run(groups, threshold, resolve, trash, control, &|e| {
+        let away = Away {
+            book: trash,
+            covers: &|_| 0,
+        };
+        run(groups, threshold, resolve, &away, control, &|e| {
             events.lock().unwrap().push(e)
         });
         let events = events.into_inner().unwrap();
@@ -152,6 +156,7 @@ impl Harness {
                 removed,
                 skipped,
                 cancelled,
+                ..
             }) => Outcome {
                 removed: removed.iter().map(|id| self.name(id)).collect(),
                 skipped: skipped
@@ -406,7 +411,10 @@ fn requests_that_name_a_book_twice_are_refused_as_a_whole() {
             groups,
             8,
             &|id| h.resolve(id),
-            &|p| h.trash(p),
+            &Away {
+                book: &|p| h.trash(p),
+                covers: &|_| 0,
+            },
             &Control::default(),
             &|e| events.lock().unwrap().push(e),
         );
@@ -654,7 +662,8 @@ fn a_trash_that_fails_leaves_the_file_and_never_deletes() {
     assert_eq!(
         out.skipped,
         skipped(&[
-            ("a.cbz", FsErrorCode::TrashFailed),
+            // the code of the way, as it said it
+            ("a.cbz", FsErrorCode::Io),
             ("b.cbz", FsErrorCode::TrashFailed)
         ])
     );
@@ -902,12 +911,13 @@ fn the_contract_with_the_frontend() {
                 book_id: "00000000000000aa".into(),
                 code: FsErrorCode::DuplicateChanged
             }],
+            covers_left: 2,
             cancelled: false
         })
         .unwrap(),
         json!({ "kind": "done", "removed": ["fedcba9876543210"],
             "skipped": [{ "bookId": "00000000000000aa", "code": "duplicate_changed" }],
-            "cancelled": false })
+            "coversLeft": 2, "cancelled": false })
     );
     assert_eq!(
         serde_json::to_value(DedupeEvent::Failed {
@@ -993,12 +1003,15 @@ fn the_job_stops_when_the_book_to_keep_vanishes_with_a_copy() {
         8,
         &|id| h.resolve(id),
         // a trash that takes the book to keep along (as if both names were one file)
-        &|p| {
-            h.trash(p)?;
-            if p == copy.as_path() {
-                fs::rename(&keep, &gone).unwrap();
-            }
-            Ok(())
+        &Away {
+            book: &|p| {
+                h.trash(p)?;
+                if p == copy.as_path() {
+                    fs::rename(&keep, &gone).unwrap();
+                }
+                Ok(())
+            },
+            covers: &|_| panic!("no image after the job stopped"),
         },
         &Control::default(),
         &|e| events.lock().unwrap().push(e),
@@ -1092,7 +1105,10 @@ fn contained_and_partial_are_never_accepted() {
             &groups,
             8,
             &|id| h.resolve(id),
-            &|p| h.trash(p),
+            &Away {
+                book: &|p| h.trash(p),
+                covers: &|_| 0,
+            },
             &Control::default(),
             &|e| sent.lock().unwrap().push(e),
         );
@@ -1103,4 +1119,70 @@ fn contained_and_partial_are_never_accepted() {
         assert_eq!(h.trashed(), 0);
     }
     assert!(good.exists());
+}
+
+/// Design 018 C: the code of what failed is told, and the images of a book go after it – never
+/// those of a book that stayed; what could not go is a note.
+#[test]
+fn the_way_says_why_and_images_follow_only_a_book_that_went() {
+    let h = Harness::new();
+    let keep = h.file("a.cbz", b"same content");
+    let taken = h.file("taken.cbz", b"same content");
+    let goes = h.file("goes.cbz", b"same content");
+    let panics = h.file("panics.cbz", b"same content");
+    let asked = Mutex::new(Vec::new());
+    let events = Mutex::new(Vec::new());
+    run(
+        &[group(&keep, &[&taken, &goes, &panics], Relation::Identical)],
+        8,
+        &|id| h.resolve(id),
+        &Away {
+            book: &|p| {
+                if p == taken.as_path() {
+                    return Err(FsError::new(FsErrorCode::AlreadyExists, "x", None));
+                }
+                h.trash(p)
+            },
+            covers: &|p| {
+                assert!(!p.exists(), "the book went first");
+                asked.lock().unwrap().push(p.to_path_buf());
+                if p == panics.as_path() {
+                    panic!("an image that breaks");
+                }
+                2
+            },
+        },
+        &Control::default(),
+        &|e| events.lock().unwrap().push(e),
+    );
+    assert_eq!(*asked.lock().unwrap(), [goes.clone(), panics.clone()]);
+    assert_eq!(
+        events.lock().unwrap().last(),
+        Some(&DedupeEvent::Done {
+            removed: vec![id_of(&goes), id_of(&panics)],
+            skipped: vec![Skipped {
+                book_id: id_of(&taken),
+                code: FsErrorCode::AlreadyExists
+            }],
+            covers_left: 3,
+            cancelled: false
+        })
+    );
+    assert!(taken.exists() && keep.exists());
+}
+
+#[test]
+fn a_server_takes_only_certain_copies() {
+    let h = Harness::new();
+    let (a, b) = (h.file("a.cbz", b"x"), h.file("b.cbz", b"x"));
+    let ok = |r| only_certain(&[group(&a, &[&b], r)]).is_ok();
+    assert!(ok(Relation::Identical) && ok(Relation::Scan));
+    for r in [
+        Relation::Similar,
+        Relation::Name,
+        Relation::Contained,
+        Relation::Partial,
+    ] {
+        assert!(!ok(r), "{r:?}");
+    }
 }

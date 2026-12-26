@@ -12,6 +12,7 @@ use crate::app::{AppCore, Dirs, Options};
 use crate::categories::{CategoriesConfig, CategoriesLoaded};
 use crate::cover::Reply;
 use crate::duplicates::model::{DupEvent, DupOptions};
+use crate::duplicates::script;
 use crate::error::{FsError, FsErrorCode};
 use crate::jobs::dedupe::{DedupeEvent, DedupeGroup};
 use crate::jobs::thumbs::JobEvent;
@@ -21,7 +22,7 @@ use crate::reader::model::{OpenedBook, ReaderEvent};
 use crate::reading_state::ReadingPosition;
 use crate::scan_hub::ScanEvent;
 use crate::settings::{self, ImportReport, LoadedSettings, SettingsWarning};
-use crate::{about, opener, paths, platform};
+use crate::{about, exports, opener, paths, platform};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 use tauri::ipc::Channel;
@@ -103,6 +104,7 @@ pub fn core(app: &AppHandle) -> Result<Arc<AppCore>, FsError> {
                     // the desktop app may write covers next to the books when the user asks
                     // for it (design 009 E6) – no other host does
                     library_writes: true,
+                    duplicates_move_dir: None,
                     ..Options::default()
                 },
             )
@@ -500,6 +502,72 @@ pub async fn start_dedupe(
                 let _ = on_event.send(e);
             }),
         )
+    })
+    .await
+}
+
+/// Moves copies into the duplicates folder of the settings (design 018 C.2) – which one, the
+/// request does not say. Checks and events as [`start_dedupe`].
+#[tauri::command]
+pub async fn start_move_duplicates(
+    app: AppHandle,
+    category_id: String,
+    groups: Vec<DedupeGroup>,
+    threshold: u8,
+    on_event: Channel<DedupeEvent>,
+) -> Result<String, FsError> {
+    blocking(move || {
+        core(&app)?.start_move_duplicates(
+            &category_id,
+            groups,
+            threshold,
+            Arc::new(move |e| {
+                let _ = on_event.send(e);
+            }),
+        )
+    })
+    .await
+}
+
+/// The clean-up as a shell script (design 018 C.4); `preview`: only its first steps. The app
+/// never runs it.
+#[tauri::command]
+pub async fn dedupe_script(
+    app: AppHandle,
+    category_id: String,
+    groups: Vec<DedupeGroup>,
+    options: script::Options,
+    preview: bool,
+) -> Result<script::Script, FsError> {
+    blocking(move || core(&app)?.dedupe_script(&category_id, &groups, &options, preview)).await
+}
+
+/// Save dialog, then the script is written there (not executable). `None` = closed; else the
+/// name of the file written.
+#[tauri::command]
+pub async fn save_dedupe_script(
+    app: AppHandle,
+    category_id: String,
+    groups: Vec<DedupeGroup>,
+    options: script::Options,
+) -> Result<Option<String>, FsError> {
+    blocking(move || {
+        let script = core(&app)?.dedupe_script(&category_id, &groups, &options, false)?;
+        let Some(picked) = app
+            .dialog()
+            .file()
+            .add_filter("Shell script", &["sh"])
+            .set_file_name(exports::file_name(std::time::SystemTime::now(), 0))
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let path = picked
+            .into_path()
+            .map_err(|_| FsError::new(FsErrorCode::InvalidPath, "not a local file", None))?;
+        crate::fs_atomic::write_atomic(&path, script.text.as_bytes())
+            .map_err(|e| FsError::from_io(&e, &path))?;
+        Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()))
     })
     .await
 }
