@@ -695,13 +695,15 @@ impl AppCore {
     }
 
     /// Searches the duplicates of one category in the background (design 010): identical
-    /// files always, similar books and equal names as `options` say. Progress and the result go
+    /// files always, similar books and equal names as `options` say; `only`: just these books
+    /// (ids) – what is open in the view (design 018 E8). Progress and the result go
     /// to `sink` and to everyone who joins with [`Self::attach_duplicates_while`]. The id names
     /// the run for pause/cancel.
     pub fn start_find_duplicates(
         self: &Arc<Self>,
         category_id: &str,
         options: DupOptions,
+        only: Option<Vec<String>>,
         sink: dup_job::Sink,
     ) -> Result<String, FsError> {
         let all = self.current_categories().categories;
@@ -717,6 +719,7 @@ impl AppCore {
             base_dir: category.base_dir,
             extensions: category.book_extensions,
             live_categories: all.into_iter().map(|c| c.id).collect(),
+            only: only.map(|ids| ids.into_iter().collect()),
         };
         let running = self.jobs.start(dup_job::KIND)?;
         *lock(&self.dup_threshold) = Some(if options.similar {
@@ -1711,7 +1714,7 @@ mod tests {
     fn find_duplicates(f: &Fixture, cat: &str) -> Vec<crate::duplicates::model::DupGroup> {
         let (sink, log) = dup_recorder();
         f.core
-            .start_find_duplicates(cat, DupOptions::default(), sink)
+            .start_find_duplicates(cat, DupOptions::default(), None, sink)
             .unwrap();
         wait("duplicates", || dup_done(&log).is_some());
         // the kind is free again
@@ -1828,7 +1831,12 @@ mod tests {
             .clone();
         assert_eq!(
             f.core
-                .start_find_duplicates("c000000000000", DupOptions::default(), dup_recorder().0)
+                .start_find_duplicates(
+                    "c000000000000",
+                    DupOptions::default(),
+                    None,
+                    dup_recorder().0
+                )
                 .unwrap_err()
                 .code,
             FsErrorCode::UnknownCategory
@@ -1839,13 +1847,13 @@ mod tests {
         let (first, first_log) = dup_recorder();
         let id = f
             .core
-            .start_find_duplicates(&cat, DupOptions::default(), first.clone())
+            .start_find_duplicates(&cat, DupOptions::default(), None, first.clone())
             .unwrap();
         assert!(id.starts_with("duplicates-"), "{id}");
         f.core.pause_job(&id, true);
         assert_eq!(
             f.core
-                .start_find_duplicates(&cat, DupOptions::default(), dup_recorder().0)
+                .start_find_duplicates(&cat, DupOptions::default(), None, dup_recorder().0)
                 .unwrap_err()
                 .code,
             FsErrorCode::JobRunning

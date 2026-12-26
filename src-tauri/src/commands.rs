@@ -458,18 +458,20 @@ pub async fn start_generate_thumbs(
 }
 
 /// Searches the duplicates of a category in the background (design 010); progress and the
-/// groups arrive as events, the id names the run for pause/cancel.
+/// groups arrive as events, the id names the run for pause/cancel. `book_ids`: only these books.
 #[tauri::command]
 pub async fn start_find_duplicates(
     app: AppHandle,
     category_id: String,
     options: DupOptions,
+    book_ids: Option<Vec<String>>,
     on_event: Channel<DupEvent>,
 ) -> Result<String, FsError> {
     blocking(move || {
         core(&app)?.start_find_duplicates(
             &category_id,
             options,
+            book_ids,
             Arc::new(move |e| {
                 let _ = on_event.send(e);
             }),

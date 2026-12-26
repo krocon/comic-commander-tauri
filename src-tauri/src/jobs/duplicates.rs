@@ -28,6 +28,8 @@ pub struct Target {
     /// The ids of all categories there are: the cache of the others is carried along, what
     /// belongs to none any more is dropped.
     pub live_categories: Vec<String>,
+    /// Only these books (ids) – the open folder or series (design 018 E8). `None`: all.
+    pub only: Option<HashSet<String>>,
 }
 
 /// The cache is written after so much working time.
@@ -112,8 +114,13 @@ fn run_saving(
     // from an older cache or the walk above
     books.retain(|b| allowed(Path::new(&b.path)));
     crate::scan::sort_books(&mut books);
+    // the cache keeps what it knows of the others: `listed` below is the whole category
+    let listed_paths: Vec<String> = books.iter().map(|b| b.path.clone()).collect();
+    if let Some(only) = &target.only {
+        books.retain(|b| only.contains(&b.id));
+    }
     let cache = Mutex::new(DupCache::load(cache_dir, &target.category_id));
-    let listed: HashSet<&str> = books.iter().map(|b| b.path.as_str()).collect();
+    let listed: HashSet<&str> = listed_paths.iter().map(String::as_str).collect();
     let live: HashSet<&str> = target.live_categories.iter().map(String::as_str).collect();
     let copy = || {
         cache

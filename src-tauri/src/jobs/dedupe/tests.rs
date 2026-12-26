@@ -1015,3 +1015,92 @@ fn the_job_stops_when_the_book_to_keep_vanishes_with_a_copy() {
     );
     assert_eq!(h.trashed(), 1);
 }
+
+// --- the same volume in another scan (design 018 C.1) ----------------------------------------
+
+fn listed(h: &Harness, rel: &str, pages: &[(String, Vec<u8>)]) -> PathBuf {
+    let path = h.lib.path(rel);
+    build::cbz(&path, &refs(pages));
+    h.list(&path);
+    path
+}
+
+#[test]
+fn another_scan_goes_only_when_all_pages_still_say_so() {
+    use crate::duplicates::tests::{numbered, plates};
+    let h = Harness::new();
+    let keep = listed(&h, "Band 1.cbz", &plates(0..12, 150, 90));
+    // another scan: other pixels, another title, one page lost
+    let mut other = plates(0..12, 170, 60);
+    other[0] = plates(900..901, 170, 60).remove(0);
+    other.remove(6);
+    let same = listed(&h, "b/Band_01_(neu).cbz", &numbered(other));
+    let half = listed(&h, "b/Band 1 halb.cbz", &plates(6..18, 150, 90));
+    let part = listed(&h, "b/Band 1 Teil.cbz", &plates(0..5, 150, 90));
+    let few = listed(&h, "b/Band 1 kurz.cbz", &plates(0..4, 150, 90));
+    let junk = h.file("b/junk.cbz", b"PK\x03\x04 nothing");
+    let out = h.run(&[group(
+        &keep,
+        &[&half, &same, &part, &few, &junk],
+        Relation::Scan,
+    )]);
+    assert_eq!(out.removed, ["b/Band_01_(neu).cbz"]);
+    assert_eq!(
+        out.skipped,
+        skipped(&[
+            ("b/Band 1 halb.cbz", CHANGED),
+            ("b/Band 1 Teil.cbz", CHANGED),
+            ("b/Band 1 kurz.cbz", CHANGED),
+            ("b/junk.cbz", CHANGED),
+        ])
+    );
+    assert!(keep.exists() && half.exists());
+    // the names say another volume: 11 of 12 is sure enough, 10 of 12 is not
+    for (n, gone) in [(11, true), (10, false)] {
+        let mut pages = plates(0..n, 170, 60);
+        pages.extend(plates(800..800 + 12 - n, 170, 60));
+        let next = listed(&h, "Band 2.cbz", &numbered(pages));
+        let out = h.run(&[group(&keep, &[&next], Relation::Scan)]);
+        assert_eq!(out.removed.len() == 1, gone, "{n}: {:?}", out.skipped);
+    }
+    // ComicInfo names another number: never
+    let mut told = plates(0..12, 150, 80);
+    told.push(("ComicInfo.xml".into(), comic_info("Band", "2")));
+    let mut told_keep = plates(0..12, 150, 90);
+    told_keep.push(("ComicInfo.xml".into(), comic_info("Band", "1")));
+    let (a, b) = (listed(&h, "x.cbz", &told_keep), listed(&h, "y.cbz", &told));
+    let out = h.run(&[group(&a, &[&b], Relation::Scan)]);
+    assert_eq!(out.skipped, skipped(&[("y.cbz", CHANGED)]));
+}
+
+/// One in the other, or parts of it: a request that says so is refused as a whole.
+#[test]
+fn contained_and_partial_are_never_accepted() {
+    let h = Harness::new();
+    let keep = h.file("a.cbz", b"the same");
+    let copy = h.file("b.cbz", b"the same");
+    let good = h.file("c.cbz", b"the same");
+    for relation in [Relation::Contained, Relation::Partial] {
+        let groups = [
+            group(&keep, &[&good], Relation::Identical),
+            group(&copy, &[&h.file("d.cbz", b"the same")], relation),
+        ];
+        assert!(validate(&groups).is_err(), "{relation:?}");
+        // the job itself refuses it too, and nothing went
+        let sent = Mutex::new(Vec::new());
+        run(
+            &groups,
+            8,
+            &|id| h.resolve(id),
+            &|p| h.trash(p),
+            &Control::default(),
+            &|e| sent.lock().unwrap().push(e),
+        );
+        assert!(matches!(
+            sent.lock().unwrap().last(),
+            Some(DedupeEvent::Failed { .. })
+        ));
+        assert_eq!(h.trashed(), 0);
+    }
+    assert!(good.exists());
+}

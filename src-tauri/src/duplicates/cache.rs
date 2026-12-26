@@ -13,9 +13,11 @@
 //! (Abweichung von 042 E3, dort nur im Speicher): je Kategorie ein Abschnitt, Bücher, die der
 //! Scan nicht mehr kennt, fallen beim Schreiben heraus.
 
+use super::align::Page;
 use super::fingerprint::{Fp, Outcome, SAMPLES};
 use super::hash::{self, Sha};
 use super::model::ContainerKind;
+use super::pages::{MAX_PAGES, PageSeq};
 use crate::error::FsErrorCode;
 use crate::platform::FileStamp;
 use crate::{config_file, fs_atomic};
@@ -28,7 +30,7 @@ use std::sync::Arc;
 pub const FILE_NAME: &str = "duplicates.json";
 pub const VERSION: u32 = 1;
 /// Largest cache file read or written.
-pub const MAX_BYTES: u64 = 64 << 20;
+pub const MAX_BYTES: u64 = 128 << 20;
 /// Entries kept per category.
 pub const MAX_ENTRIES: usize = super::MAX_BOOKS;
 /// Categories kept.
@@ -74,6 +76,15 @@ pub struct Known {
     /// SHA-256 of the whole file.
     pub full: Option<Sha>,
     pub fp: Option<CachedFp>,
+    /// All pages (design 018) – of candidates only.
+    pub seq: Option<CachedSeq>,
+}
+
+/// All pages of a book – or why they are not known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CachedSeq {
+    Read(PageSeq),
+    Failed(FsErrorCode),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,6 +109,15 @@ enum FpJson {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+enum SeqJson {
+    /// `p`: every page – 16 hex digits, `-` for one of one colour, `!` for a broken one.
+    Seq { p: String, w: u32, h: u32 },
+    /// An error code.
+    None { none: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct EntryJson {
     path: String,
@@ -109,6 +129,8 @@ struct EntryJson {
     full: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fp: Option<FpJson>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seq: Option<SeqJson>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -137,13 +159,93 @@ fn fp_to_json(fp: &CachedFp) -> FpJson {
             c: Some(*c),
         },
         CachedFp::Failed(code) => FpJson::None {
-            none: serde_json::to_value(code)
-                .ok()
-                .and_then(|v| v.as_str().map(str::to_owned))
-                .unwrap_or_default(),
+            none: code_text(*code),
             c: None,
         },
     }
+}
+
+fn code_text(code: FsErrorCode) -> String {
+    serde_json::to_value(code)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// A code that may be remembered.
+fn code_of(text: String) -> Option<FsErrorCode> {
+    serde_json::from_value::<FsErrorCode>(serde_json::Value::String(text))
+        .ok()
+        .filter(|code| remembered(*code))
+}
+
+fn seq_to_json(seq: &CachedSeq) -> SeqJson {
+    use std::fmt::Write;
+    match seq {
+        CachedSeq::Read(s) => {
+            let mut p = String::with_capacity(s.pages.len() * 16);
+            for page in &s.pages {
+                match page {
+                    Page::Hash(h) => {
+                        let _ = write!(p, "{h:016x}");
+                    }
+                    Page::Flat => p.push('-'),
+                    Page::Broken => p.push('!'),
+                }
+            }
+            SeqJson::Seq {
+                p,
+                w: s.width,
+                h: s.height,
+            }
+        }
+        CachedSeq::Failed(code) => SeqJson::None {
+            none: code_text(*code),
+        },
+    }
+}
+
+/// Checked like the fingerprint: anything [`super::pages`] could not have written is dropped.
+fn seq_from_json(json: SeqJson) -> Option<CachedSeq> {
+    let (text, width, height) = match json {
+        SeqJson::None { none } => return code_of(none).map(CachedSeq::Failed),
+        SeqJson::Seq { p, w, h } => (p, w, h),
+    };
+    if width == 0 || height == 0 || !text.is_ascii() {
+        return None;
+    }
+    let mut pages = Vec::new();
+    let mut rest = text.as_str();
+    while let Some(first) = rest.bytes().next() {
+        let len = match first {
+            b'-' => {
+                pages.push(Page::Flat);
+                1
+            }
+            b'!' => {
+                pages.push(Page::Broken);
+                1
+            }
+            _ => {
+                let hex = rest.get(..16)?;
+                if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return None;
+                }
+                pages.push(Page::Hash(u64::from_str_radix(hex, 16).ok()?));
+                16
+            }
+        };
+        rest = &rest[len..];
+        if pages.len() > MAX_PAGES {
+            return None;
+        }
+    }
+    let read = pages.iter().any(|p| *p != Page::Broken);
+    read.then_some(CachedSeq::Read(PageSeq {
+        pages,
+        width,
+        height,
+    }))
 }
 
 /// Checked: a fingerprint that could not have come from [`super::fingerprint`] is dropped.
@@ -175,12 +277,7 @@ fn fp_from_json(json: FpJson) -> Option<CachedFp> {
             })))
         }
         FpJson::None { none, c } if none == FLAT => c.map(|c| CachedFp::Read(Outcome::Flat(c))),
-        FpJson::None { none, .. } => {
-            serde_json::from_value::<FsErrorCode>(serde_json::Value::String(none))
-                .ok()
-                .filter(|code| remembered(*code))
-                .map(CachedFp::Failed)
-        }
+        FpJson::None { none, .. } => code_of(none).map(CachedFp::Failed),
     }
 }
 
@@ -243,6 +340,7 @@ impl DupCache {
                 partial: e.partial.as_deref().and_then(hash::from_hex),
                 full: e.full.as_deref().and_then(hash::from_hex),
                 fp: e.fp.and_then(fp_from_json),
+                seq: e.seq.and_then(seq_from_json),
             };
             mine.insert(e.path, (e.key, known));
         }
@@ -289,13 +387,25 @@ impl DupCache {
 
     /// Writes the cache atomically: of this category only the books in `listed` (the scan knows
     /// them), of the others only categories in `live`. Too big for [`MAX_BYTES`]: first without
-    /// the other categories, else not at all (the old file stays).
+    /// the other categories, then without the page sequences, else not at all (the old file
+    /// stays).
     pub fn save(
         &self,
         cache_dir: &Path,
         category_id: &str,
         listed: &HashSet<&str>,
         live: &HashSet<&str>,
+    ) -> io::Result<()> {
+        self.save_within(cache_dir, category_id, listed, live, MAX_BYTES)
+    }
+
+    fn save_within(
+        &self,
+        cache_dir: &Path,
+        category_id: &str,
+        listed: &HashSet<&str>,
+        live: &HashSet<&str>,
+        max_bytes: u64,
     ) -> io::Result<()> {
         let mut mine: Vec<EntryJson> = self
             .mine
@@ -307,6 +417,7 @@ impl DupCache {
                 partial: known.partial.as_ref().map(hash::to_hex),
                 full: known.full.as_ref().map(hash::to_hex),
                 fp: known.fp.as_ref().map(fp_to_json),
+                seq: known.seq.as_ref().map(seq_to_json),
             })
             .collect();
         mine.sort_by(|a, b| a.path.cmp(&b.path));
@@ -324,11 +435,17 @@ impl DupCache {
             categories,
         };
         let mut json = serde_json::to_vec(&file).map_err(io::Error::other)?;
-        if json.len() as u64 > MAX_BYTES {
+        if json.len() as u64 > max_bytes {
             file.categories.retain(|id, _| id == category_id);
             json = serde_json::to_vec(&file).map_err(io::Error::other)?;
         }
-        if json.len() as u64 > MAX_BYTES {
+        if json.len() as u64 > max_bytes {
+            for entry in file.categories.values_mut().flatten() {
+                entry.seq = None;
+            }
+            json = serde_json::to_vec(&file).map_err(io::Error::other)?;
+        }
+        if json.len() as u64 > max_bytes {
             return Err(io::Error::other("the duplicate cache would be too big"));
         }
         fs_atomic::write_atomic(&cache_file(cache_dir), &json)
@@ -361,6 +478,100 @@ mod tests {
 
     fn all<'a>(paths: &[&'a str]) -> HashSet<&'a str> {
         paths.iter().copied().collect()
+    }
+
+    fn seq() -> CachedSeq {
+        CachedSeq::Read(PageSeq {
+            pages: vec![
+                Page::Hash(1),
+                Page::Flat,
+                Page::Broken,
+                Page::Hash(u64::MAX),
+            ],
+            width: 1920,
+            height: 2600,
+        })
+    }
+
+    #[test]
+    fn page_sequences_are_remembered_and_checked() {
+        let d = tempfile::tempdir().unwrap();
+        let mut c = DupCache::default();
+        c.update("/a", &key(1), |e| e.seq = Some(seq()));
+        c.update("/b", &key(2), |e| {
+            e.seq = Some(CachedSeq::Failed(FsErrorCode::ArchiveTooLarge));
+        });
+        c.save(d.path(), "c", &all(&["/a", "/b"]), &all(&["c"]))
+            .unwrap();
+        let text = std::fs::read_to_string(cache_file(d.path())).unwrap();
+        assert!(
+            text.contains(r#""p":"0000000000000001-!ffffffffffffffff""#),
+            "{text}"
+        );
+        let back = DupCache::load(d.path(), "c");
+        assert_eq!(back.get("/a", &key(1)).unwrap().seq, Some(seq()));
+        assert_eq!(
+            back.get("/b", &key(2)).unwrap().seq,
+            Some(CachedSeq::Failed(FsErrorCode::ArchiveTooLarge))
+        );
+        // what no search could have written is dropped
+        let parse = |p: &str, w: u32| {
+            seq_from_json(SeqJson::Seq {
+                p: p.into(),
+                w,
+                h: 1,
+            })
+        };
+        assert!(parse("0000000000000001", 1).is_some());
+        for (p, w) in [
+            ("", 1),
+            ("!!", 1),
+            ("000000000000001", 1),
+            ("00000000000000zz", 1),
+            ("+000000000000001", 1),
+            ("äääääääääääääääääääää", 1),
+            ("0000000000000001", 0),
+        ] {
+            assert_eq!(parse(p, w), None, "{p:?}");
+        }
+        assert_eq!(parse(&"-".repeat(MAX_PAGES + 1), 1), None);
+        let timeout = SeqJson::None {
+            none: "timeout".into(),
+        };
+        assert_eq!(seq_from_json(timeout), None, "belongs to the moment");
+    }
+
+    #[test]
+    fn a_cache_that_gets_too_big_loses_other_categories_then_the_sequences() {
+        let d = tempfile::tempdir().unwrap();
+        let mut b = DupCache::default();
+        b.update("/b", &key(2), |e| e.partial = Some([2; 32]));
+        b.save(d.path(), "b", &all(&["/b"]), &all(&["a", "b"]))
+            .unwrap();
+        let mut a = DupCache::load(d.path(), "a");
+        a.update("/a", &key(1), |e| {
+            e.partial = Some([1; 32]);
+            e.seq = Some(seq());
+        });
+        let save = |max| {
+            a.save_within(d.path(), "a", &all(&["/a"]), &all(&["a", "b"]), max)
+                .map(|()| std::fs::metadata(cache_file(d.path())).unwrap().len())
+        };
+        let whole = save(1 << 20).unwrap();
+        let alone = save(whole - 1).unwrap();
+        assert!(DupCache::load(d.path(), "b").is_empty());
+        assert_eq!(
+            DupCache::load(d.path(), "a")
+                .get("/a", &key(1))
+                .unwrap()
+                .seq,
+            Some(seq())
+        );
+        let bare = save(alone - 1).unwrap();
+        let back = DupCache::load(d.path(), "a");
+        let known = back.get("/a", &key(1)).unwrap();
+        assert_eq!((known.partial, &known.seq), (Some([1; 32]), &None));
+        assert!(save(bare - 1).is_err());
     }
 
     #[test]

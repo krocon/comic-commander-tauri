@@ -24,6 +24,7 @@ use crate::pdf::{self, PdfBook};
 use image::{DynamicImage, imageops::FilterType};
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Pages sampled for the fingerprint (title + 3).
@@ -57,11 +58,11 @@ pub enum Outcome {
     Flat(ContainerKind),
 }
 
-struct PageFp {
-    width: u32,
-    height: u32,
-    hash: u64,
-    flat: bool,
+pub(super) struct PageFp {
+    pub width: u32,
+    pub height: u32,
+    pub hash: u64,
+    pub flat: bool,
 }
 
 /// pHash and the contrast (standard deviation of the grey values) of a decoded image.
@@ -99,7 +100,7 @@ fn page_of(img: &DynamicImage, size: (u32, u32)) -> PageFp {
     }
 }
 
-fn decode_page(data: &[u8], path: &Path) -> Result<PageFp, FsError> {
+pub(super) fn decode_page(data: &[u8], path: &Path) -> Result<PageFp, FsError> {
     cover_image::with_permit(|| {
         let img = cover_image::decode(data, path)?;
         Ok(page_of(&img, (img.width(), img.height())))
@@ -170,6 +171,24 @@ fn archive(path: &Path, cancel: Option<&AtomicBool>) -> Result<Outcome, FsError>
     Ok(outcome(pages.len(), sampled, container.into()))
 }
 
+/// A page of a PDF: a scanned one is its embedded JPEG; unless that cannot be used – then
+/// rendering.
+pub(super) fn pdf_page(book: &Arc<PdfBook>, index: usize, path: &Path) -> Result<PageFp, FsError> {
+    let scan = book
+        .page_jpeg(index)
+        .and_then(|data| decode_page(&data, path).ok());
+    if let Some(page) = scan {
+        return Ok(page);
+    }
+    let rgb = pdf::render_page(book, index, RENDER_WIDTH, None)?;
+    let (w, h) = book.sizes[index];
+    let points = |v: f32| (v.round().clamp(1.0, 1_000_000.0)) as u32;
+    Ok(page_of(
+        &DynamicImage::ImageRgb8(rgb),
+        (points(w), points(h)),
+    ))
+}
+
 fn pdf_book(path: &Path, cancel: Option<&AtomicBool>) -> Result<Outcome, FsError> {
     let book = PdfBook::open(path)?;
     let pages = book.page_count();
@@ -178,20 +197,7 @@ fn pdf_book(path: &Path, cancel: Option<&AtomicBool>) -> Result<Outcome, FsError
         if stopped(cancel) {
             return Err(book::timeout(path));
         }
-        // a scanned page is its embedded JPEG; unless that cannot be used – then rendering
-        let scan = book
-            .page_jpeg(index)
-            .and_then(|data| decode_page(&data, path).ok());
-        let page = match scan {
-            Some(page) => page,
-            None => {
-                let rgb = pdf::render_page(&book, index, RENDER_WIDTH, None)?;
-                let (w, h) = book.sizes[index];
-                let points = |v: f32| (v.round().clamp(1.0, 1_000_000.0)) as u32;
-                page_of(&DynamicImage::ImageRgb8(rgb), (points(w), points(h)))
-            }
-        };
-        sampled.push(page);
+        sampled.push(pdf_page(&book, index, path)?);
     }
     Ok(outcome(pages, sampled, ContainerKind::Pdf))
 }

@@ -25,6 +25,7 @@ fn fixture() -> Fixture {
         base_dir: lib.root.to_string_lossy().into_owned(),
         extensions: EXTENSIONS.iter().map(|e| (*e).to_owned()).collect(),
         live_categories: vec![CATEGORY.into()],
+        only: None,
     };
     Fixture {
         lib,
@@ -242,6 +243,32 @@ fn a_cancelled_run_keeps_what_it_read() {
     assert!(!cancelled);
     assert_eq!(groups.len(), 2);
     assert_eq!(stats.hashed, 0);
+}
+
+/// Design 018 E8: the open folder only – and the cache keeps the rest.
+#[test]
+fn only_the_books_that_were_asked_for() {
+    let mut f = fixture();
+    collection(&f.lib);
+    let books = crate::duplicates::tests::scan(&f.lib.root);
+    let id = |rel: &str| books.iter().find(|b| b.rel_path == rel).unwrap().id.clone();
+    let (_, all, _) = done(&run_job(&f, &DupOptions::default()));
+    f.target.only = Some(
+        [
+            id("Asterix 01.cbz"),
+            id("neu/Asterix 01 neu.cbt"),
+            "x".into(),
+        ]
+        .into(),
+    );
+    let (groups, stats, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!(stats.books, 2);
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].members.len(), 2);
+    f.target.only = None;
+    let (_, again, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!((again.hashed, again.fingerprinted), (0, 0));
+    assert_eq!(again.books, all.books);
 }
 
 #[test]

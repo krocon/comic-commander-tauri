@@ -50,6 +50,31 @@ pub(crate) mod testimg {
         img
     }
 
+    /// A page that is far from every other one: a coarse random picture, smooth in between.
+    pub fn plate(w: u32, h: u32, n: u32) -> RgbImage {
+        let cell = |x: u32, y: u32| {
+            let mut z = (u64::from(n) << 16 | u64::from(y * 16 + x)).wrapping_add(1);
+            z = z.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            (z >> 56) as f64
+        };
+        ImageBuffer::from_fn(w, h, |x, y| {
+            let (fx, fy) = (
+                7.0 * f64::from(x) / f64::from(w),
+                7.0 * f64::from(y) / f64::from(h),
+            );
+            let (cx, cy) = (fx.floor(), fy.floor());
+            let (tx, ty) = (fx - cx, fy - cy);
+            let (cx, cy) = (cx as u32, cy as u32);
+            let v = cell(cx, cy) * (1.0 - tx) * (1.0 - ty)
+                + cell(cx + 1, cy) * tx * (1.0 - ty)
+                + cell(cx, cy + 1) * (1.0 - tx) * ty
+                + cell(cx + 1, cy + 1) * tx * ty;
+            Rgb([v as u8, (v * 0.9) as u8, (v * 0.7) as u8])
+        })
+    }
+
     pub fn jpeg(img: &RgbImage, quality: u8) -> Vec<u8> {
         let mut out = Vec::new();
         let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality);
@@ -68,6 +93,32 @@ pub(crate) mod testimg {
             .map(|i| (format!("Heft ä/page{i}.jpg"), page(book, i, quality)))
             .collect()
     }
+}
+
+/// The plates `range`, `width` pixels wide, named `001.jpg` … in reading order.
+pub(crate) fn plates(
+    range: std::ops::Range<u32>,
+    width: u32,
+    quality: u8,
+) -> Vec<(String, Vec<u8>)> {
+    range
+        .enumerate()
+        .map(|(i, n)| {
+            (
+                format!("{:03}.jpg", i + 1),
+                testimg::jpeg(&testimg::plate(width, width * 3 / 2, n), quality),
+            )
+        })
+        .collect()
+}
+
+/// Names the pages `001.jpg` … again, in their order.
+pub(crate) fn numbered(pages: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+    pages
+        .into_iter()
+        .enumerate()
+        .map(|(i, (_, data))| (format!("{:03}.jpg", i + 1), data))
+        .collect()
 }
 
 pub(crate) fn refs(pages: &[(String, Vec<u8>)]) -> Vec<(&str, Vec<u8>)> {
@@ -134,6 +185,7 @@ impl Lib {
 fn exact_only() -> DupOptions {
     DupOptions {
         similar: false,
+        scan: false,
         name: false,
         threshold: 8,
     }
@@ -142,6 +194,7 @@ fn exact_only() -> DupOptions {
 fn no_names() -> DupOptions {
     DupOptions {
         name: false,
+        scan: false,
         ..DupOptions::default()
     }
 }
@@ -468,7 +521,8 @@ fn volumes_of_a_series_are_no_duplicates() {
     assert_eq!(
         shape(&books, &found),
         vec![(
-            Relation::Similar,
+            // five pages, all compared
+            Relation::Scan,
             names(&["Asterix/Asterix 02.cbz", "Asterix/doppelt/Asterix 2.cbt"])
         )]
     );
@@ -653,15 +707,17 @@ fn in_phase(wanted: DupPhase) -> impl Fn(&DupEvent) -> bool + Sync {
     move |e| matches!(e, DupEvent::Progress { phase, .. } if *phase == wanted)
 }
 
-/// Every group of `part` is (a part of) a group of `whole`, with the same relations.
+/// Every group of `part` is (a part of) a group of `whole`.
 fn assert_part_of(books: &[BookEntry], part: &Found, whole: &Found) {
     for g in &part.groups {
         assert!(g.members.len() > 1);
         let fits = whole.groups.iter().any(|w| {
             g.members.iter().all(|m| {
-                w.members
-                    .iter()
-                    .any(|n| n.book_id == m.book_id && n.relation == m.relation)
+                w.members.iter().any(|n| {
+                    // what begins alike is looked at more closely by the scan stage
+                    n.book_id == m.book_id
+                        && (n.relation == m.relation || m.relation == Relation::Similar)
+                })
             })
         });
         assert!(
@@ -686,15 +742,23 @@ fn a_search_can_be_cancelled_in_every_phase() {
     for i in 0..4 {
         fs::write(l.path(&format!("x{i}.cbz")), big(i / 2, 1)).unwrap();
     }
+    // and the same pages twice: something to compare as a whole
+    for i in 0..3 {
+        let pages = plates(100 * i..100 * i + 6, 200, 85);
+        build::cbz(&l.path(&format!("y{i} a.cbz")), &refs(&pages));
+        build::cbt(&l.path(&format!("y{i} b.cbt")), &refs(&pages));
+    }
     let books = scan(&l.root);
     let options = DupOptions::default();
     let whole = run_with(&books, &options);
-    assert_eq!(whole.groups.len(), 2, "{:?}", shape(&books, &whole));
+    assert_eq!(whole.groups.len(), 5, "{:?}", shape(&books, &whole));
+    assert_eq!(whole.stats.scanned, 6);
     assert_eq!(whole.stats.left, DupLeft::default());
     for (phase, left) in [
-        (DupPhase::Listing, Some((16, 16))),
+        (DupPhase::Listing, Some((22, 22))),
         (DupPhase::Hashing, None),
         (DupPhase::Fingerprinting, None),
+        (DupPhase::Scanning, None),
         // everything was read by then: nothing is missing
         (DupPhase::Grouping, Some((0, 0))),
     ] {
@@ -703,7 +767,7 @@ fn a_search_can_be_cancelled_in_every_phase() {
         assert_eq!(found.cancelled, phase != DupPhase::Grouping, "{phase:?}");
         assert_part_of(&books, &found, &whole);
         // what a cancel cuts short is no error of a book
-        if phase != DupPhase::Grouping {
+        if phase < DupPhase::Scanning {
             assert!(found.error_list.is_empty(), "{phase:?}");
         }
         if let Some(left) = left {
@@ -714,7 +778,13 @@ fn a_search_can_be_cancelled_in_every_phase() {
             // stage 1 was over: its groups are certain
             assert_eq!(found.stats.left.hashing, 0);
             assert!(found.stats.left.fingerprinting > 0);
-            assert_eq!(found.groups.len(), 2);
+            assert!(found.groups.len() >= 2);
+            // how many candidates there are is not known yet
+            assert_eq!(found.stats.left.scanning, None);
+        }
+        if phase == DupPhase::Scanning {
+            assert!(found.stats.left.scanning > Some(0), "{:?}", found.stats);
+            assert!(found.groups.iter().any(|g| g.kind == Relation::Similar));
         }
         // the next run goes on with the cache and ends like one in one piece
         let after = find(&books, &options, &cache, &Control::default(), &|_| {});
@@ -723,6 +793,10 @@ fn a_search_can_be_cancelled_in_every_phase() {
         assert!(
             found.stats.fingerprinted + after.stats.fingerprinted
                 <= whole.stats.fingerprinted + MAX_WORKERS,
+            "{phase:?}: read twice"
+        );
+        assert!(
+            found.stats.scanned + after.stats.scanned <= whole.stats.scanned + MAX_WORKERS,
             "{phase:?}: read twice"
         );
     }
@@ -752,11 +826,12 @@ fn a_search_can_be_cancelled_in_every_phase() {
             DupPhase::Listing,
             DupPhase::Hashing,
             DupPhase::Fingerprinting,
+            DupPhase::Scanning,
             DupPhase::Grouping
         ]
     );
     assert!(!found.cancelled);
-    assert_eq!(found.groups.len(), 2, "{:?}", shape(&books, &found));
+    assert_eq!(found.groups.len(), 5, "{:?}", shape(&books, &found));
 }
 
 /// Design 018 D.1/D.2: stage 1 finishes one size after the other.
@@ -947,6 +1022,7 @@ fn equal_names_are_a_suggestion() {
         &books,
         &DupOptions {
             similar: false,
+            scan: false,
             ..DupOptions::default()
         },
     );
@@ -1082,7 +1158,8 @@ fn the_stages_merge_into_one_group_per_book() {
     assert_eq!((copy.relation, copy.exact), (Relation::Identical, Some(1)));
     assert_eq!(
         (repacked.relation, repacked.exact),
-        (Relation::Similar, None)
+        // begins alike (stage 2) and is the same to the last page (018)
+        (Relation::Scan, None)
     );
     assert!(a.distance.is_some() && copy.distance == a.distance && repacked.distance.is_some());
     // the fingerprint of the pair was read once and is shown for both
@@ -1186,4 +1263,304 @@ fn volumes_with_the_same_first_pages_are_no_duplicates() {
             names(&["alt/Serie_2 (Digital).cbt", "Serie 02.cbz"])
         )]
     );
+}
+
+// --- the same volume in another scan (design 018 A) ------------------------------------------
+
+use super::align::At;
+
+fn pair<'a>(books: &[BookEntry], found: &'a Found, a: &str, b: &str) -> &'a DupPair {
+    found
+        .groups
+        .iter()
+        .flat_map(|g| &g.pairs)
+        .find(|p| rel(books, &p.a) == a && rel(books, &p.b) == b)
+        .unwrap_or_else(|| panic!("{a} and {b} were not compared"))
+}
+
+/// The case the prompt was written for: two scans of one volume, each there twice.
+#[test]
+fn two_scans_of_one_volume_are_one_group_of_four() {
+    let l = lib();
+    // scan A: the double page is one image, a page of the scanner at the end
+    let mut a = plates(0..12, 200, 90);
+    a.push((
+        String::new(),
+        testimg::jpeg(&testimg::plate(200, 300, 900), 90),
+    ));
+    build::cbz(
+        &l.path("Die rote Kaiserin 1 (Splitter)(2000).cbz"),
+        &refs(&numbered(a)),
+    );
+    // scan B: larger, compressed again, page 3 split in two others, one blank page inside
+    let mut b = plates(0..12, 220, 60);
+    b.splice(2..3, plates(700..702, 220, 60));
+    let blank = image::RgbImage::from_pixel(220, 330, image::Rgb([250, 250, 250]));
+    b.insert(1, (String::new(), testimg::jpeg(&blank, 60)));
+    build::cbt(
+        &l.path("neu/Die_rote_Kaiserin_01_(c2c)_(2000).cbt"),
+        &refs(&numbered(b)),
+    );
+    fs::copy(
+        l.path("Die rote Kaiserin 1 (Splitter)(2000).cbz"),
+        l.path("zz/a.cbz"),
+    )
+    .unwrap();
+    fs::copy(
+        l.path("neu/Die_rote_Kaiserin_01_(c2c)_(2000).cbt"),
+        l.path("zz/b.cbt"),
+    )
+    .unwrap();
+    // the next volume, and another book of the same length
+    build::cbz(
+        &l.path("Die rote Kaiserin 2 (Splitter)(2001).cbz"),
+        &refs(&plates(100..112, 200, 90)),
+    );
+    let (books, found) = run(&l, &DupOptions::default());
+    let (first, second) = (
+        "Die rote Kaiserin 1 (Splitter)(2000).cbz",
+        "neu/Die_rote_Kaiserin_01_(c2c)_(2000).cbt",
+    );
+    assert_eq!(
+        shape(&books, &found),
+        vec![(
+            Relation::Scan,
+            names(&[first, second, "zz/a.cbz", "zz/b.cbt"])
+        )]
+    );
+    assert_eq!(found.stats.scanned, 2, "one per content, only candidates");
+    let of = |name: &str| member(&books, &found, name);
+    for name in [first, second] {
+        assert_eq!(of(name).relation, Relation::Identical, "{name}");
+    }
+    assert_eq!(of(first).exact, of("zz/a.cbz").exact);
+    assert_ne!(of(first).exact, of(second).exact);
+    assert_eq!(
+        (of(first).median_width, of(first).median_height),
+        (Some(200), Some(300))
+    );
+    assert_eq!(of("zz/b.cbt").median_width, Some(220));
+    // told once per two contents
+    assert_eq!(found.groups[0].pairs.len(), 1);
+    let p = pair(&books, &found, first, second);
+    assert_eq!(p.verdict, Verdict::Same);
+    assert!((p.cover_a - 11.0 / 13.0).abs() < 1e-9 && (p.cover_b - 11.0 / 13.0).abs() < 1e-9);
+    let gaps: Vec<_> = p.gaps.iter().map(|g| (g.at, g.a, g.b)).collect();
+    assert_eq!(gaps, [(At::Middle, 1, 2), (At::End, 1, 0)]);
+}
+
+#[test]
+fn a_volume_in_a_complete_edition_is_shown_but_no_copy() {
+    let l = lib();
+    build::cbz(&l.path("Tim 1.cbz"), &refs(&plates(0..8, 150, 85)));
+    build::cbz(&l.path("Tim 1-3.cbz"), &refs(&plates(0..24, 160, 85)));
+    let (books, found) = run(&l, &DupOptions::default());
+    assert_eq!(
+        shape(&books, &found),
+        vec![(Relation::Contained, names(&["Tim 1-3.cbz", "Tim 1.cbz"]))]
+    );
+    let p = &found.groups[0].pairs[0];
+    assert_eq!(p.verdict, Verdict::Contained);
+    assert_eq!((rel(&books, &p.b), p.cover_b), ("Tim 1.cbz", 1.0));
+    assert!(
+        found.groups[0]
+            .members
+            .iter()
+            .all(|m| m.relation == Relation::Contained)
+    );
+    // a real copy of the volume: the edition joins their group, still as what it is
+    build::cbt(&l.path("b/Tim 01.cbt"), &refs(&plates(0..8, 150, 70)));
+    let (books, found) = run(&l, &DupOptions::default());
+    assert_eq!(found.groups.len(), 1, "{:?}", shape(&books, &found));
+    assert_eq!(
+        member(&books, &found, "Tim 1-3.cbz").relation,
+        Relation::Contained
+    );
+    assert_eq!(member(&books, &found, "Tim 1.cbz").relation, Relation::Scan);
+    assert_eq!(found.groups[0].kind, Relation::Contained);
+}
+
+#[test]
+fn half_of_the_pages_is_partial_and_a_candidate_alone_is_nothing() {
+    let l = lib();
+    let mut half = plates(0..6, 150, 85);
+    half.extend(plates(500..506, 150, 85));
+    build::cbz(&l.path("Rahan 1.cbz"), &refs(&plates(0..12, 150, 85)));
+    build::cbz(&l.path("b/Rahan 01 (neu).cbz"), &refs(&numbered(half)));
+    // the same loose key, other pages: compared, and no group
+    build::cbz(
+        &l.path("Akim 1 (Hethke).cbz"),
+        &refs(&plates(200..210, 150, 85)),
+    );
+    build::cbz(
+        &l.path("Akim 1 (1953).cbz"),
+        &refs(&plates(300..310, 150, 85)),
+    );
+    let options = DupOptions {
+        name: false,
+        ..DupOptions::default()
+    };
+    let (books, found) = run(&l, &options);
+    assert_eq!(
+        shape(&books, &found),
+        vec![(
+            Relation::Partial,
+            names(&["b/Rahan 01 (neu).cbz", "Rahan 1.cbz"])
+        )]
+    );
+    assert_eq!(found.stats.scanned, 4);
+    // the same name does not turn "partly the same" into a copy
+    let found = run_with(&books, &DupOptions::default());
+    let rahan = found
+        .groups
+        .iter()
+        .find(|g| rel(&books, &g.members[0].book_id).contains("Rahan"))
+        .unwrap();
+    assert_eq!(rahan.kind, Relation::Partial);
+}
+
+#[test]
+fn a_scan_is_found_across_the_formats() {
+    let l = lib();
+    let pages = plates(0..9, 180, 90);
+    build::cbr4(&l.path("Serie 7.cbr"), &refs(&pages));
+    scan_pdf(&l.path("b/Serie_07_(2001).pdf"), &plates(0..9, 300, 70));
+    // one page lost in the middle: still the volume, the gap says so
+    let mut lost = plates(0..9, 180, 90);
+    lost.remove(4);
+    build::cb7(&l.path("c/Serie 7 [Scan].cb7"), &refs(&lost), true);
+    let (books, found) = run(&l, &DupOptions::default());
+    assert_eq!(found.groups.len(), 1, "{:?}", shape(&books, &found));
+    assert_eq!(found.groups[0].members.len(), 3);
+    assert_eq!(found.groups[0].kind, Relation::Scan);
+    let p = pair(&books, &found, "c/Serie 7 [Scan].cb7", "Serie 7.cbr");
+    let gaps: Vec<_> = p.gaps.iter().map(|g| (g.at, g.a, g.b, g.page_b)).collect();
+    assert_eq!(gaps, [(At::Middle, 0, 1, 5)]);
+    assert_eq!(
+        pair(&books, &found, "b/Serie_07_(2001).pdf", "Serie 7.cbr").cover_a,
+        1.0
+    );
+}
+
+/// Design 018 E3: names that differ only in a number need 0.90 in both directions.
+#[test]
+fn all_pages_may_overrule_a_number_in_the_name() {
+    let l = lib();
+    build::cbz(
+        &l.path("Band 01 (2000).cbz"),
+        &refs(&plates(0..20, 120, 85)),
+    );
+    build::cbz(
+        &l.path("Band 01 (2002).cbz"),
+        &refs(&plates(0..20, 130, 70)),
+    );
+    let (books, found) = run(&l, &no_names());
+    assert!(found.groups.is_empty(), "{:?}", shape(&books, &found));
+    let (books, found) = run(&l, &DupOptions::default());
+    assert_eq!(found.groups.len(), 1, "{:?}", shape(&books, &found));
+    assert_eq!(found.groups[0].kind, Relation::Scan);
+    // 17 of 20: not enough against the names
+    let mut other = plates(0..17, 130, 70);
+    other.extend(plates(800..803, 130, 70));
+    build::cbz(&l.path("Band 01 (2002).cbz"), &refs(&numbered(other)));
+    let (_, found) = run(&l, &DupOptions::default());
+    assert_eq!(found.groups[0].kind, Relation::Partial);
+    // ComicInfo is never overruled
+    build::cbz(
+        &l.path("Band 01 (2002).cbz"),
+        &refs(&plates(0..20, 130, 70)),
+    );
+    let mut books = scan(&l.root);
+    with_meta(&mut books, "Band 01 (2000).cbz", "Band", "1");
+    with_meta(&mut books, "Band 01 (2002).cbz", "Band", "2");
+    assert!(run_with(&books, &DupOptions::default()).groups.is_empty());
+}
+
+#[test]
+fn the_page_sequences_are_cached_and_a_changed_book_is_read_again() {
+    let l = lib();
+    build::cbz(&l.path("Serie 1.cbz"), &refs(&plates(0..8, 150, 85)));
+    build::cbz(&l.path("b/Serie_01_(x).cbz"), &refs(&plates(0..8, 170, 70)));
+    let cache = Mutex::new(DupCache::default());
+    let go = || {
+        let books = scan(&l.root);
+        find(
+            &books,
+            &DupOptions::default(),
+            &cache,
+            &Control::default(),
+            &|_| {},
+        )
+    };
+    let first = go();
+    assert_eq!((first.stats.scanned, first.stats.from_cache), (2, 0));
+    let second = go();
+    assert_eq!((second.stats.scanned, second.stats.from_cache), (0, 2));
+    assert_eq!(second.groups, first.groups);
+    build::cbz(&l.path("Serie 1.cbz"), &refs(&plates(50..58, 150, 85)));
+    let third = go();
+    assert_eq!(third.stats.scanned, 1);
+    assert!(third.groups.iter().all(|g| g.kind == Relation::Name));
+}
+
+#[test]
+fn books_that_cannot_be_compared_are_counted_and_never_a_match() {
+    let l = lib();
+    // four pages say too little – and are not even read whole
+    build::cbz(&l.path("Heft 1.cbz"), &refs(&plates(0..4, 150, 85)));
+    build::cbz(&l.path("b/Heft_01_(x).cbz"), &refs(&plates(0..4, 170, 70)));
+    let options = DupOptions {
+        similar: false,
+        name: false,
+        ..DupOptions::default()
+    };
+    let (_, found) = run(&l, &options);
+    assert!(found.groups.is_empty());
+    assert_eq!(
+        (found.stats.scanned, found.stats.scan_not_comparable),
+        (0, 2)
+    );
+    // a page that is broken is a page less, not the end of the book
+    let mut broken = plates(0..8, 150, 85);
+    broken[4].1 = b"\xff\xd8\xff no image".to_vec();
+    build::cbz(&l.path("Heft 1.cbz"), &refs(&plates(0..8, 150, 85)));
+    build::cbz(&l.path("b/Heft_01_(x).cbz"), &refs(&broken));
+    let (books, found) = run(&l, &options);
+    let p = pair(&books, &found, "b/Heft_01_(x).cbz", "Heft 1.cbz");
+    assert_eq!(p.verdict, Verdict::Same);
+    let gaps: Vec<_> = p.gaps.iter().map(|g| (g.at, g.a, g.b)).collect();
+    assert_eq!(gaps, [(At::Middle, 0, 1)]);
+}
+
+#[test]
+fn a_whole_book_has_limits_of_its_own() {
+    use crate::book::Budget;
+    let l = lib();
+    // a solid book with a large entry in front that is no page
+    let mut pages = plates(0..6, 100, 80);
+    pages.insert(0, ("000.txt".into(), vec![b'x'; 300_000]));
+    build::cb7(&l.path("a.cb7"), &refs(&pages), true);
+    let within = |time, skip| {
+        pages::read_within(
+            &l.path("a.cb7"),
+            &Budget::new(time, None).with_skip_limit(skip),
+        )
+        .map(|s| s.pages.len())
+        .map_err(|e| e.code)
+    };
+    let long = Duration::from_secs(60);
+    assert_eq!(within(long, 1 << 20), Ok(6));
+    assert_eq!(within(long, 100_000), Err(FsErrorCode::ArchiveTooLarge));
+    assert_eq!(within(Duration::ZERO, 1 << 20), Err(FsErrorCode::Timeout));
+    // cancelled: no half of a book
+    let stop = AtomicBool::new(true);
+    assert!(pages::read(&l.path("a.cb7"), Some(&stop)).is_err());
+    // too many pages
+    let tiny = testimg::jpeg(&testimg::plate(8, 8, 1), 50);
+    let many: Vec<(String, Vec<u8>)> = (0..=pages::MAX_PAGES)
+        .map(|i| (format!("{i:05}.jpg"), tiny.clone()))
+        .collect();
+    cbz_stored(&l.path("b.cbz"), &refs(&many));
+    let e = pages::read(&l.path("b.cbz"), None).unwrap_err();
+    assert_eq!(e.code, FsErrorCode::ArchiveTooLarge);
 }

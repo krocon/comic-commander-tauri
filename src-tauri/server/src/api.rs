@@ -204,6 +204,9 @@ struct FindDuplicates {
     category_id: String,
     #[serde(default)]
     options: DupOptions,
+    /// Only these books (design 018 E8).
+    #[serde(default)]
+    book_ids: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -382,6 +385,7 @@ pub async fn command(
                 core.start_find_duplicates(
                     &a.category_id,
                     a.options,
+                    a.book_ids,
                     Arc::new(move |e| out.send(&e)),
                 )
             })

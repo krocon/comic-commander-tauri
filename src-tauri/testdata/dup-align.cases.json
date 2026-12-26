@@ -1,0 +1,21 @@
+[
+  { "what": "the same book", "a": "abcdefghij", "b": "abcdefghij", "verdict": "same", "matched": 10 },
+  { "what": "every page at the limit", "a": "abcdefghij", "b": "a+b+c+d+e+f+g+h+i+j+", "verdict": "same", "matched": 10 },
+  { "what": "every page one bit beyond it", "a": "abcdefghij", "b": "a*b*c*d*e*f*g*h*i*j*", "verdict": "different", "matched": 0 },
+  { "what": "a page of the scanner at the front", "a": "Zabcdefghij", "b": "abcdefghij", "verdict": "same", "matched": 10, "gaps": ["start 1:0 @1:1"] },
+  { "what": "a page of the scanner at the end", "a": "abcdefghij", "b": "abcdefghijZ", "verdict": "same", "matched": 10, "gaps": ["end 0:1 @10:11"] },
+  { "what": "two pages missing in the middle", "a": "abcdefghijkl", "b": "abcdghijkl", "verdict": "same", "matched": 10, "gaps": ["middle 2:0 @5:5"] },
+  { "what": "a double page split: another cut, nothing missing", "a": "abcDefghijk", "b": "abcXYefghijk", "verdict": "same", "matched": 10, "gaps": ["middle 1:2 @4:4"] },
+  { "what": "blank pages do not count (measured: 02-03, blank, 05 against 002-04, 005)", "a": "aX_cdefghijk", "b": "aYcdefghijk", "verdict": "same", "matched": 10, "gaps": ["middle 1:1 @2:2"] },
+  { "what": "a broken page is one that is missing", "a": "abcde!ghijkl", "b": "abcdefghijkl", "verdict": "same", "matched": 11, "gaps": ["middle 0:1 @7:6"] },
+  { "what": "a volume in the complete edition", "a": "efghijkl", "b": "1234567abcdefghijklmnopqrst", "verdict": "contained", "matched": 8, "gaps": ["start 0:11 @1:1", "end 0:8 @8:20"] },
+  { "what": "half of the pages", "a": "abcdefghij", "b": "abcdeVWXYZ", "verdict": "partial", "matched": 5, "gaps": ["end 5:5 @6:6"] },
+  { "what": "volumes of a series with the same front matter", "a": "abcd1234567890klmnop", "b": "abcdABCDEFGHIJKLMNOP", "verdict": "different", "matched": 4, "gaps": ["end 16:16 @5:5"] },
+  { "what": "other books", "a": "abcdefgh", "b": "ABCDEFGH", "verdict": "different", "matched": 0 },
+  { "what": "the same pages in another order", "a": "abcdefghij", "b": "fghijabcde", "verdict": "partial", "matched": 5, "gaps": ["start 5:0 @1:1", "end 0:5 @10:6"] },
+  { "what": "only blank pages", "a": "______", "b": "______", "verdict": null, "matched": 0 },
+  { "what": "nothing at all", "a": "", "b": "", "verdict": null, "matched": 0 },
+  { "what": "nothing against a book", "a": "", "b": "abcdefgh", "verdict": null, "matched": 0 },
+  { "what": "a leaflet of four pages", "a": "abcd", "b": "abcd", "verdict": null, "matched": 4 },
+  { "what": "a booklet of five", "a": "abcde", "b": "abcde", "verdict": "same", "matched": 5 }
+]

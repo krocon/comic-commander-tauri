@@ -12,7 +12,8 @@
 //!    "the same": nothing is removed);
 //! 4. the relation the search found still holds, checked anew without any cache:
 //!    `identical` → the bytes are compared; `similar` → both fingerprints are read again and
-//!    are within the threshold; `name` → the name keys are equal; for `similar` and `name` the
+//!    are within the threshold; `scan` → all pages of both are read again and aligned;
+//!    `contained` and `partial` are never accepted; `name` → the name keys are equal; for `similar` and `name` the
 //!    `ComicInfo.xml` of both must not name another series or number;
 //! 5. the book to keep is still unchanged, and so is the copy → trash.
 //!
@@ -27,9 +28,11 @@
 
 use super::{Control, REPORT_EVERY, Reporter};
 use crate::comic_info;
+use crate::duplicates::align::{self, Page, Verdict};
 use crate::duplicates::fingerprint::{self, Fp, Outcome};
+use crate::duplicates::grouping::verdict_of;
 use crate::duplicates::model::{MAX_THRESHOLD, Relation};
-use crate::duplicates::{hash, name_key, veto};
+use crate::duplicates::{hash, name_key, pages, veto};
 use crate::error::{FsError, FsErrorCode};
 use crate::platform::{FileStamp, file_stamp, modified_ms, possibly_same_file};
 use serde::{Deserialize, Serialize};
@@ -112,8 +115,8 @@ fn refused(message: &str) -> FsError {
     FsError::new(FsErrorCode::DuplicateChanged, message, None)
 }
 
-/// Checks a request without touching the file system: something to remove, not too much, every
-/// book named once – so no book is both kept and removed, in its group or across groups.
+/// Checks a request without touching the file system: something to remove, not too much, only
+/// relations that make a copy (never "contained" or "partial", design 018 C.1), every book named once – so no book is both kept and removed, in its group or across groups.
 pub fn validate(groups: &[DedupeGroup]) -> Result<(), FsError> {
     if groups.iter().all(|g| g.remove.is_empty()) {
         return Err(refused("nothing to remove"));
@@ -121,6 +124,12 @@ pub fn validate(groups: &[DedupeGroup]) -> Result<(), FsError> {
     let total: usize = groups.iter().map(|g| g.remove.len() + 1).sum();
     if total > MAX_BOOKS {
         return Err(refused("too many books"));
+    }
+    let copies = groups.iter().flat_map(|g| &g.remove);
+    for r in copies {
+        if matches!(r.relation, Relation::Contained | Relation::Partial) {
+            return Err(refused("not a copy"));
+        }
     }
     let mut seen: HashSet<&str> = HashSet::with_capacity(total);
     for g in groups {
@@ -187,6 +196,27 @@ fn fresh_fp(path: &Path, control: &Control) -> Result<Fp, Stop> {
         // no fingerprint (flat title, broken, unreadable): its look cannot be vouched for
         _ => Err(Stop::Skip(FsErrorCode::DuplicateChanged)),
     }
+}
+
+/// All pages of `path`, read now (never from the cache).
+fn fresh_pages(path: &Path, control: &Control) -> Result<Vec<Page>, Stop> {
+    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        pages::read(path, Some(control.cancel_flag()))
+    }));
+    if control.cancelled() {
+        return Err(Stop::Cancelled);
+    }
+    match read {
+        Ok(Ok(seq)) => Ok(seq.pages),
+        _ => Err(Stop::Skip(FsErrorCode::DuplicateChanged)),
+    }
+}
+
+/// What was read of the book to keep – once per group; before every step its state is checked.
+#[derive(Default)]
+struct KeepRead {
+    fp: Option<Fp>,
+    pages: Option<Vec<Page>>,
 }
 
 /// The names of the two files differ only in a number (see [`name_key::other_volume`]).
@@ -265,7 +295,7 @@ fn check_copy(
     copy: &RemoveCopy,
     keep: &Path,
     keep_stamp: Option<&FileStamp>,
-    keep_fp: &mut Option<Fp>,
+    keep_read: &mut KeepRead,
     threshold: u32,
     resolve: &(dyn Fn(&str) -> Option<PathBuf> + Sync),
     control: &Control,
@@ -291,9 +321,9 @@ fn check_copy(
             Err(e) => return Err(Stop::Skip(io_code(&e, &path))),
         },
         Relation::Similar => {
-            let kept = match keep_fp {
+            let kept = match &keep_read.fp {
                 Some(fp) => fp.clone(),
-                None => keep_fp.insert(fresh_fp(keep, control)?).clone(),
+                None => keep_read.fp.insert(fresh_fp(keep, control)?).clone(),
             };
             let fp = fresh_fp(&path, control)?;
             if !fingerprint::distance(&kept, &fp).is_some_and(|d| d <= threshold) {
@@ -305,6 +335,23 @@ fn check_copy(
                 return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
             }
             vetoed(keep, &path, control)?;
+        }
+        // both books whole, page by page, with the limits of the search (design 018 C.1)
+        Relation::Scan => {
+            if keep_read.pages.is_none() {
+                keep_read.pages = Some(fresh_pages(keep, control)?);
+            }
+            let kept = keep_read.pages.as_deref().unwrap_or_default();
+            let found = align::align(kept, &fresh_pages(&path, control)?);
+            let verdict = verdict_of(&found, || false, || other_volume(keep, &path));
+            if verdict != Some(Verdict::Same) {
+                return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
+            }
+            vetoed(keep, &path, control)?;
+        }
+        // one book in the other, or parts of it: no copy, whatever the request says
+        Relation::Contained | Relation::Partial => {
+            return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
         }
         Relation::Name => {
             let key = |p: &Path| {
@@ -390,7 +437,7 @@ pub fn run(
                 }
             };
             let keep_stamp = file_stamp(&keep);
-            let mut keep_fp: Option<Fp> = None;
+            let mut keep_read = KeepRead::default();
             // set once the book to keep is not what was shown any more: the rest of its group stays
             let mut keep_lost = false;
             for r in &g.remove {
@@ -405,7 +452,7 @@ pub fn run(
                     r,
                     &keep,
                     keep_stamp.as_ref(),
-                    &mut keep_fp,
+                    &mut keep_read,
                     threshold,
                     resolve,
                     control,

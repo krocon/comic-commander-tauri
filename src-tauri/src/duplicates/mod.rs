@@ -21,12 +21,16 @@
 //! `make_units`, `regroup`, `parallel_map`, Ablauf `exact`/`similar`) – ohne `search::walk`:
 //! die Bücher kommen aus dem Scan der Kategorie.
 
+pub mod align;
 pub mod cache;
+pub mod candidates;
 pub mod fingerprint;
+pub mod grouping;
 pub mod hash;
 pub mod model;
 pub mod name_key;
 pub mod pace;
+pub mod pages;
 pub mod phash;
 
 use crate::comic_info::BookMeta;
@@ -34,14 +38,18 @@ use crate::error::{FsError, FsErrorCode};
 use crate::jobs::{Control, REPORT_EVERY, Reporter};
 use crate::model::BookEntry;
 use crate::platform::{FileStamp, file_stamp};
-use cache::{CachedFp, DupCache};
+use align::Verdict;
+use cache::{CachedFp, CachedSeq, DupCache};
+use candidates::Hint;
 use fingerprint::{Fp, Outcome};
+use grouping::Judge;
 use hash::PART;
 use model::{
-    ContainerKind, DupError, DupEvent, DupGroup, DupLeft, DupMember, DupOptions, DupPhase,
+    ContainerKind, DupError, DupEvent, DupGroup, DupLeft, DupMember, DupOptions, DupPair, DupPhase,
     DupStats, Relation,
 };
 use pace::Pace;
+use pages::PageSeq;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -348,6 +356,7 @@ fn parallel_map<T: Sync, R: Send>(
 struct Usage {
     hashed: HashSet<usize>,
     fingerprinted: HashSet<usize>,
+    scanned: HashSet<usize>,
     cached: HashSet<usize>,
 }
 
@@ -540,6 +549,41 @@ fn fingerprint_cached(
     (read, false)
 }
 
+/// All pages of a unit: from the cache or read now (as [`fingerprint_cached`]).
+fn pages_cached(
+    path: &str,
+    key: Option<&cache::Key>,
+    cache: &Mutex<DupCache>,
+    control: &Control,
+) -> (Result<PageSeq, FsErrorCode>, bool) {
+    if let Some(key) = key
+        && let Some(seq) = lock(cache).get(path, key).and_then(|k| k.seq.clone())
+    {
+        let known = match seq {
+            CachedSeq::Read(s) => Ok(s),
+            CachedSeq::Failed(code) => Err(code),
+        };
+        return (known, true);
+    }
+    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        pages::read(Path::new(path), Some(control.cancel_flag()))
+    }))
+    .map_or(Err(FsErrorCode::ArchiveError), |r| r.map_err(|e| e.code));
+    if let Some(key) = key
+        && !control.cancelled()
+    {
+        let entry = match &read {
+            Ok(s) => Some(CachedSeq::Read(s.clone())),
+            Err(code) if cache::remembered(*code) => Some(CachedSeq::Failed(*code)),
+            Err(_) => None,
+        };
+        if let Some(entry) = entry {
+            lock(cache).update(path, key, |k| k.seq = Some(entry));
+        }
+    }
+    (read, false)
+}
+
 fn fold(text: &str) -> String {
     text.trim().nfc().collect::<String>().to_lowercase()
 }
@@ -572,8 +616,35 @@ pub fn veto(a: Option<&BookMeta>, b: Option<&BookMeta>) -> bool {
 struct Member {
     unit: usize,
     relation: Relation,
-    exact: Option<u32>,
-    distance: Option<u32>,
+    /// Its cluster of stage 2 and the distance to the centre.
+    look: Option<(usize, u32)>,
+}
+
+/// How two books of a group that came together by their pages belong together: `None` = they
+/// begin alike and were not compared any further.
+fn relation_by_pages(verdict: Option<Verdict>) -> Relation {
+    match verdict {
+        Some(Verdict::Same) => Relation::Scan,
+        None => Relation::Similar,
+        Some(Verdict::Contained) => Relation::Contained,
+        // the first pages are the same, the others are not: no copy
+        Some(Verdict::Partial | Verdict::Different) => Relation::Partial,
+    }
+}
+
+/// Books of a group whose pairs are told – with more the event would only be large.
+const MAX_TOLD: usize = 64;
+
+/// The keys a book is a candidate by (design 018 E2).
+fn loose_keys(book: &BookEntry) -> Vec<String> {
+    let mut out: Vec<String> = name_key::loose_key(&book.name).into_iter().collect();
+    if let Some(meta) = book.meta.as_deref()
+        && let (Some(series), Some(number)) = (&meta.series, &meta.number)
+    {
+        // no name has a line break: never equal to a key from one
+        out.push(format!("{}\n{}", fold(series), number_key(number)));
+    }
+    out
 }
 
 /// Finds the duplicates among `books` (one category, in scan order). Progress goes to `sink`
@@ -628,7 +699,12 @@ fn search(
     let Some(units) = make_units(books, control, progress, &mut errors) else {
         stats.left = DupLeft {
             hashing: books.len(),
-            fingerprinting: if options.similar { books.len() } else { 0 },
+            fingerprinting: if options.similar || options.scan {
+                books.len()
+            } else {
+                0
+            },
+            scanning: (!options.scan).then_some(0),
         };
         return Found {
             groups: Vec::new(),
@@ -665,8 +741,10 @@ fn search(
     // stage 2: one fingerprint per unit, of an exact group only its first unit
     let mut fps: HashMap<usize, Fp> = HashMap::new();
     let mut containers: HashMap<usize, ContainerKind> = HashMap::new();
-    let mut clusters: Vec<Vec<(usize, u32)>> = Vec::new();
-    if options.similar {
+    let mut unreadable: HashSet<usize> = HashSet::new();
+    let mut fingerprints: Vec<(usize, Fp)> = Vec::new();
+    // … whose title page also names the candidates of the scan stage
+    let list: Vec<usize> = if options.similar || options.scan {
         let list: Vec<usize> = (0..units.len())
             .filter(|u| exact_of.get(u).is_none_or(|&g| exact_groups[g][0] == *u))
             .collect();
@@ -725,12 +803,132 @@ fn search(
                     containers.insert(u, container);
                     stats.not_comparable += 1;
                 }
-                Err(code) => errors.note(&books[units[u].primary], code, control),
+                Err(code) => {
+                    unreadable.insert(u);
+                    errors.note(&books[units[u].primary], code, control);
+                }
             }
         }
-        progress.begin(DupPhase::Grouping, 0, 0);
+        fps = items.iter().cloned().collect();
+        fingerprints = items;
+        list
+    } else {
+        Vec::new()
+    };
+    // stage 3 (design 018 A): candidates are read whole and compared page by page
+    let mut seqs: HashMap<usize, PageSeq> = HashMap::new();
+    let mut candidate_pairs: Vec<(usize, usize)> = Vec::new();
+    if options.scan {
+        let hints: Vec<Hint> = list
+            .iter()
+            .map(|u| {
+                if unreadable.contains(u) {
+                    return Hint::default();
+                }
+                Hint {
+                    title: fps.get(u).and_then(|f| f.hashes.first().copied()),
+                    keys: loose_keys(&books[units[*u].primary]),
+                }
+            })
+            .collect();
+        candidate_pairs = candidates::pairs(&hints, &|a, b| {
+            veto(meta_of(&units[list[a]]), meta_of(&units[list[b]]))
+        })
+        .into_iter()
+        .map(|(a, b)| (list[a], list[b]))
+        .collect();
+        let short = |u: usize| {
+            fps.get(&u)
+                .is_some_and(|f| (f.pages as usize) < align::MIN_PAGES)
+        };
+        let mut to_read: Vec<usize> = Vec::new();
+        let mut seen: HashSet<usize> = HashSet::new();
+        let mut incomparable: HashSet<usize> = HashSet::new();
+        for &(a, b) in &candidate_pairs {
+            incomparable.extend([a, b].into_iter().filter(|&u| short(u)));
+            if !short(a) && !short(b) {
+                to_read.extend([a, b].into_iter().filter(|&u| seen.insert(u)));
+            }
+        }
+        // in the order of the books – neighbours on the disk
+        to_read.sort_unstable();
+        if stopped {
+            let all_known = unhashed.is_empty() && stats.left.fingerprinting == 0;
+            if !(all_known && to_read.is_empty()) {
+                stats.left.scanning = None;
+            }
+            for &u in &to_read {
+                looked[u] = false;
+            }
+        } else {
+            // the whole file is read: weighed in bytes
+            let unread = |u: usize| {
+                let unit = &units[u];
+                !unit.key.as_ref().is_some_and(|key| {
+                    lock(cache)
+                        .get(&books[unit.primary].path, key)
+                        .is_some_and(|k| k.seq.is_some())
+                })
+            };
+            let work = to_read
+                .iter()
+                .filter(|&&u| unread(u))
+                .map(|&u| units[u].size)
+                .sum();
+            progress.begin(DupPhase::Scanning, to_read.len(), work);
+            let results = parallel_map(
+                &to_read,
+                control,
+                |&u| {
+                    let unit = &units[u];
+                    pages_cached(&books[unit.primary].path, unit.key.as_ref(), cache, control)
+                },
+                &mut |done, finished| {
+                    let current = finished.map(|(i, (_, from_cache))| {
+                        let unit = &units[to_read[i]];
+                        if !from_cache {
+                            progress.worked(unit.size);
+                        }
+                        books[unit.primary].rel_path.as_str()
+                    });
+                    progress.send(DupPhase::Scanning, done, to_read.len(), current, false);
+                },
+            );
+            stopped = control.cancelled();
+            let mut left = 0;
+            for (&u, result) in to_read.iter().zip(results) {
+                let cut =
+                    |r: &(Result<PageSeq, FsErrorCode>, bool)| stopped && r.0.is_err() && !r.1;
+                let Some((read, from_cache)) = result.filter(|r| !cut(r)) else {
+                    left += 1;
+                    looked[u] = false;
+                    continue;
+                };
+                if from_cache {
+                    usage.cached.insert(u);
+                } else {
+                    usage.scanned.insert(u);
+                }
+                match read {
+                    Ok(seq) => {
+                        seqs.insert(u, seq);
+                    }
+                    Err(_) => {
+                        incomparable.insert(u);
+                    }
+                }
+            }
+            stats.left.scanning = Some(left);
+        }
+        stats.scan_not_comparable = incomparable.len();
+    }
+
+    progress.begin(DupPhase::Grouping, 0, 0);
+    // stage 2: which books begin with the same pages
+    let mut looks: Vec<Vec<(usize, u32)>> = Vec::new();
+    if options.similar {
         let found = phash::cluster(
-            &items,
+            &fingerprints,
             // who becomes a centre first: the largest title page, then the largest file
             |a, b| {
                 let pixels = |f: &Fp| u64::from(f.width) * u64::from(f.height);
@@ -752,83 +950,97 @@ fn search(
             // quick, and what was read is worth its groups – also after a cancel
             &|| false,
         );
-        for cluster in found {
-            // members are only measured against the centre: no pair in a group may be vetoed
-            let mut kept: Vec<(usize, u32)> = Vec::new();
-            for (i, d) in cluster {
-                let u = items[i].0;
-                if kept.iter().all(|(k, _)| !apart(&units[*k], &units[u])) {
-                    kept.push((u, d));
-                }
-            }
-            if kept.len() > 1 {
-                clusters.push(kept);
-            }
+        looks = found
+            .into_iter()
+            .map(|look| {
+                look.into_iter()
+                    .map(|(i, d)| (fingerprints[i].0, d))
+                    .collect()
+            })
+            .collect();
+    }
+    let vetoed = |a: usize, b: usize| veto(meta_of(&units[a]), meta_of(&units[b]));
+    let other_volume = |a: usize, b: usize| {
+        name_key::other_volume(&books[units[a].primary].name, &books[units[b].primary].name)
+    };
+    let judge = Judge::new(&seqs, &vetoed, &other_volume);
+    let mut judged: Vec<(usize, usize, std::rc::Rc<grouping::Judged>)> = candidate_pairs
+        .iter()
+        .filter_map(|&(a, b)| judge.of(a, b).map(|j| (a, b, j)))
+        .collect();
+    // the surest first
+    let lower = |j: &grouping::Judged| {
+        let (a, b) = j.alignment.cover();
+        a.min(b)
+    };
+    judged.sort_by(|x, y| {
+        lower(&y.2)
+            .total_cmp(&lower(&x.2))
+            .then((x.0, x.1).cmp(&(y.0, y.1)))
+    });
+    let same: Vec<(usize, usize)> = judged
+        .iter()
+        .filter(|(_, _, j)| j.verdict == Verdict::Same)
+        .map(|&(a, b, _)| (a, b))
+        .collect();
+    let merged = grouping::merge(&same, &looks, &judge, &|a, b| apart(&units[a], &units[b]));
+    let mut look_of: HashMap<usize, (usize, u32)> = HashMap::new();
+    for (n, look) in looks.iter().enumerate() {
+        for &(u, d) in look {
+            look_of.insert(u, (n, d));
         }
-        fps = items.into_iter().collect();
-    } else {
-        progress.begin(DupPhase::Grouping, 0, 0);
     }
 
-    // one group per book (E5): similar clusters take in the exact groups of their members …
+    // one group per book (E5): the groups take in all books with the bytes of a member …
     let mut groups: Vec<Vec<Member>> = Vec::new();
     let mut group_of: HashMap<usize, usize> = HashMap::new();
-    let mut exact_used: HashSet<usize> = HashSet::new();
-    for cluster in clusters {
-        let g = groups.len();
-        let mut members = Vec::new();
-        let mut next_exact = 0;
-        for (u, d) in cluster {
-            match exact_of.get(&u) {
-                Some(&e) => {
-                    exact_used.insert(e);
-                    next_exact += 1;
-                    for &twin in &exact_groups[e] {
-                        members.push(Member {
-                            unit: twin,
-                            relation: Relation::Identical,
-                            exact: Some(next_exact),
-                            distance: Some(d),
-                        });
-                        group_of.insert(twin, g);
-                    }
-                }
-                None => {
-                    members.push(Member {
-                        unit: u,
-                        relation: Relation::Similar,
-                        exact: None,
-                        distance: Some(d),
-                    });
-                    group_of.insert(u, g);
-                }
-            }
+    let with_twins = |u: usize, relation: Relation| -> Vec<Member> {
+        let look = look_of.get(&u).copied();
+        let member = |unit: usize, relation: Relation| Member {
+            unit,
+            relation,
+            look,
+        };
+        match exact_of.get(&u) {
+            Some(&e) => exact_groups[e]
+                .iter()
+                .map(|&twin| member(twin, Relation::Identical))
+                .collect(),
+            None => vec![member(u, relation)],
         }
+    };
+    for reps in &merged {
+        let mut members = Vec::new();
+        for &u in reps {
+            // the strongest to any other book of the group
+            let relation = reps
+                .iter()
+                .filter(|&&v| v != u)
+                .map(|&v| relation_by_pages(judge.verdict(u, v)))
+                .min()
+                .unwrap_or(Relation::Similar);
+            members.extend(with_twins(u, relation));
+        }
+        group_of.extend(members.iter().map(|m| (m.unit, groups.len())));
         groups.push(members);
     }
     // … the other exact groups stand for themselves
-    for (e, group) in exact_groups.iter().enumerate() {
-        if exact_used.contains(&e) {
-            continue;
+    for group in &exact_groups {
+        if !group_of.contains_key(&group[0]) {
+            group_of.extend(group.iter().map(|&u| (u, groups.len())));
+            groups.push(with_twins(group[0], Relation::Identical));
         }
-        let g = groups.len();
-        groups.push(
-            group
-                .iter()
-                .map(|&u| {
-                    group_of.insert(u, g);
-                    Member {
-                        unit: u,
-                        relation: Relation::Identical,
-                        exact: Some(1),
-                        distance: None,
-                    }
-                })
-                .collect(),
-        );
     }
 
-    // stage 3: single books join a group by name, or each other
+    // stage 4: single books join a group by name, or each other
+    let representative = |u: usize| exact_of.get(&u).map_or(u, |&g| exact_groups[g][0]);
+    // one in the other, or in part: shown as that, never offered as a copy
+    let weak = |a: usize, b: usize| {
+        matches!(
+            judge.verdict(a, b),
+            Some(Verdict::Contained | Verdict::Partial)
+        )
+    };
     if options.name {
         let key_of: Vec<Option<String>> = units
             .iter()
@@ -848,7 +1060,7 @@ fn search(
         let fits = |members: &[Member], u: usize| {
             members
                 .iter()
-                .all(|m| !veto(meta_of(&units[m.unit]), meta_of(&units[u])))
+                .all(|m| !vetoed(m.unit, u) && !weak(representative(m.unit), u))
         };
         // the same key among the singles, no vetoed pair in one group
         let mut singles: HashMap<&str, Vec<Vec<Member>>> = HashMap::new();
@@ -863,8 +1075,7 @@ fn search(
             let member = Member {
                 unit: u,
                 relation: Relation::Name,
-                exact: None,
-                distance: None,
+                look: None,
             };
             let joined = groups_of_key
                 .get(k)
@@ -895,28 +1106,122 @@ fn search(
         }
     }
 
+    // last: a book in a complete edition, or partly the same – only books without a group join,
+    // and only a book that is a real member (or the longer book the group was made around)
+    judged.sort_by_key(|(_, _, j)| j.verdict != Verdict::Contained);
+    let mut around: HashMap<usize, usize> = HashMap::new();
+    for (a, b, j) in &judged {
+        let relation = match j.verdict {
+            Verdict::Contained => Relation::Contained,
+            Verdict::Partial => Relation::Partial,
+            Verdict::Same | Verdict::Different => continue,
+        };
+        let anchor = |u: usize| {
+            let g = *group_of.get(&u)?;
+            let real = groups[g]
+                .iter()
+                .any(|m| m.unit == u && m.relation <= Relation::Similar);
+            (real || around.get(&g) == Some(&u)).then_some(g)
+        };
+        let free = |u: usize| !group_of.contains_key(&u);
+        let (joins, group) = match (free(*a), free(*b)) {
+            (true, true) => {
+                let g = groups.len();
+                let (long, short) = if j.alignment.len_b > j.alignment.len_a {
+                    (*b, *a)
+                } else {
+                    (*a, *b)
+                };
+                groups.push(with_twins(long, relation));
+                group_of.insert(long, g);
+                around.insert(g, long);
+                (short, Some(g))
+            }
+            (true, false) => (*a, anchor(*b)),
+            (false, true) => (*b, anchor(*a)),
+            (false, false) => continue,
+        };
+        if let Some(g) = group {
+            groups[g].extend(with_twins(joins, relation));
+            group_of.insert(joins, g);
+        }
+    }
+
     // the result: groups in the order of their first book, books in list order
     for members in &mut groups {
         members.sort_by_key(|m| units[m.unit].primary);
     }
     groups.sort_by_key(|members| units[members[0].unit].primary);
-    let representative = |u: usize| exact_of.get(&u).map_or(u, |&g| exact_groups[g][0]);
     let mut out = Vec::with_capacity(groups.len());
     for members in groups {
-        let one_exact = members.iter().all(|m| m.exact.is_some())
-            && members.iter().all(|m| m.exact == members[0].exact);
-        let kind = if one_exact {
+        // the books by their bytes, in order; the numbers of the exact groups and the looks
+        let mut reps: Vec<usize> = Vec::new();
+        let mut exact_number: HashMap<usize, u32> = HashMap::new();
+        let mut look_size: HashMap<usize, usize> = HashMap::new();
+        for m in &members {
+            let rep = representative(m.unit);
+            if reps.contains(&rep) {
+                continue;
+            }
+            reps.push(rep);
+            if let Some(&g) = exact_of.get(&rep) {
+                let next = exact_number.len() as u32 + 1;
+                exact_number.insert(g, next);
+            }
+            if let Some((look, _)) = m.look {
+                *look_size.entry(look).or_default() += 1;
+            }
+        }
+        let weakest = members.iter().map(|m| m.relation).max();
+        let kind = if reps.len() == 1 {
             Relation::Identical
-        } else if members.iter().any(|m| m.relation == Relation::Name) {
-            Relation::Name
+        } else if let Some(r) = weakest.filter(|r| *r > Relation::Similar) {
+            r
         } else {
-            Relation::Similar
+            // what holds between any two of them
+            reps.iter()
+                .enumerate()
+                .flat_map(|(i, &a)| reps[i + 1..].iter().map(move |&b| (a, b)))
+                .map(|(a, b)| relation_by_pages(judge.verdict(a, b)))
+                .max()
+                .unwrap_or(Relation::Similar)
         };
+        let mut pairs = Vec::new();
+        if reps.len() <= MAX_TOLD {
+            for (i, &a) in reps.iter().enumerate() {
+                for &b in &reps[i + 1..] {
+                    // the units are in the order of the books: `a` is the first of the alignment
+                    if let Some(j) = judge.of(a, b) {
+                        let (cover_a, cover_b) = j.alignment.cover();
+                        pairs.push(DupPair {
+                            a: books[units[a].primary].id.clone(),
+                            b: books[units[b].primary].id.clone(),
+                            verdict: j.verdict,
+                            cover_a,
+                            cover_b,
+                            gaps: j.alignment.gaps.clone(),
+                        });
+                    }
+                }
+            }
+        }
+        let mut look_number: HashMap<usize, u32> = HashMap::new();
         let mut list = Vec::new();
         for m in &members {
             let unit = &units[m.unit];
             let rep = representative(m.unit);
             let fp = fps.get(&rep);
+            let seq = seqs.get(&rep);
+            let exact = exact_of
+                .get(&rep)
+                .and_then(|g| exact_number.get(g))
+                .copied();
+            // alone in its look: that says nothing within the group
+            let look = m.look.filter(|(l, _)| look_size.get(l) > Some(&1));
+            let number = look.map(|(l, _)| {
+                let next = look_number.len() as u32 + 1;
+                *look_number.entry(l).or_insert(next)
+            });
             // by content; books of a group the fingerprint did not open are sniffed now
             // (not after a cancel: thousands of files on a NAS are minutes)
             let container = containers.get(&rep).copied().or_else(|| {
@@ -935,14 +1240,19 @@ fn search(
                 list.push(DupMember {
                     book_id: books[b].id.clone(),
                     relation: m.relation,
-                    exact: m.exact,
+                    exact,
                     same_as: (n > 0).then(|| primary_id.clone()),
                     links: (unit.links > 1).then_some(unit.links),
                     container,
-                    pages: fp.map(|f| f.pages),
+                    pages: fp
+                        .map(|f| f.pages)
+                        .or_else(|| seq.map(|s| s.pages.len() as u32)),
                     width: fp.map(|f| f.width),
                     height: fp.map(|f| f.height),
-                    distance: m.distance,
+                    distance: look.map(|(_, d)| d),
+                    look: number,
+                    median_width: seq.map(|s| s.width),
+                    median_height: seq.map(|s| s.height),
                 });
             }
         }
@@ -950,14 +1260,20 @@ fn search(
             id: out.len() as u32 + 1,
             kind,
             members: list,
+            pairs,
         });
     }
     stats.hashed = usage.hashed.len();
     stats.fingerprinted = usage.fingerprinted.len();
+    stats.scanned = usage.scanned.len();
     stats.from_cache = usage
         .cached
         .iter()
-        .filter(|u| !usage.hashed.contains(u) && !usage.fingerprinted.contains(u))
+        .filter(|u| {
+            ![&usage.hashed, &usage.fingerprinted, &usage.scanned]
+                .iter()
+                .any(|read| read.contains(u))
+        })
         .count();
     let stats_left = stats.left != DupLeft::default();
     Found {

@@ -1,6 +1,7 @@
 //! DTOs of the duplicate search (design 010 §3). Keep in sync by hand with
 //! `src/app/core/duplicates/duplicates.models.ts`; every change on both sides plus a test.
 
+use super::align::{Gap, Verdict};
 use crate::error::{FsError, FsErrorCode};
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +24,9 @@ pub struct DupOptions {
     /// Stage 2: the same pages in another file (page count + pHash of the first pages).
     #[serde(default = "yes")]
     pub similar: bool,
+    /// The same volume in another scan: candidates are compared page by page (design 018).
+    #[serde(default = "yes")]
+    pub scan: bool,
     /// Stage 3: the same normalised name.
     #[serde(default = "yes")]
     pub name: bool,
@@ -35,6 +39,7 @@ impl Default for DupOptions {
     fn default() -> Self {
         Self {
             similar: true,
+            scan: true,
             name: true,
             threshold: DEFAULT_THRESHOLD,
         }
@@ -45,8 +50,12 @@ impl DupOptions {
     /// The phases a search with these options goes through, in order (design 018 E14).
     pub fn phases(&self) -> Vec<DupPhase> {
         let mut out = vec![DupPhase::Listing, DupPhase::Hashing];
-        if self.similar {
+        // the title page of the fingerprint names the candidates of the scan stage
+        if self.similar || self.scan {
             out.push(DupPhase::Fingerprinting);
+        }
+        if self.scan {
+            out.push(DupPhase::Scanning);
         }
         out.push(DupPhase::Grouping);
         out
@@ -63,8 +72,14 @@ impl DupOptions {
 pub enum Relation {
     /// The same bytes.
     Identical,
-    /// The same pages (stage 2).
+    /// The same volume, perhaps another scan: (nearly) all pages of both are the same.
+    Scan,
+    /// The same first pages (stage 2).
     Similar,
+    /// One is (nearly) whole in the other – a volume and a complete edition. Never a copy.
+    Contained,
+    /// A good part of the pages is the same. Never a copy.
+    Partial,
     /// The same normalised name (stage 3) – a suggestion.
     Name,
 }
@@ -128,9 +143,32 @@ pub struct DupMember {
     /// of a group that both have it are `similar` to each other.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distance: Option<u32>,
+    /// Stage 2: books of a group with the same number begin with the same pages.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub look: Option<u32>,
+    /// From the comparison of all pages: the usual size of a page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub median_width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub median_height: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// Two books of a group whose pages were all compared (design 018 A.2). Books with the same
+/// bytes are represented by the first of them.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DupPair {
+    /// Book ids, `a` before `b` in the group.
+    pub a: String,
+    pub b: String,
+    pub verdict: Verdict,
+    /// The share of the pages of `a` that is in `b`, and the other way round (0–1).
+    pub cover_a: f64,
+    pub cover_b: f64,
+    pub gaps: Vec<Gap>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DupGroup {
     /// 1, 2, … in the order of the result.
@@ -138,14 +176,18 @@ pub struct DupGroup {
     /// The strongest relation all members share (`identical` only when all have the same bytes).
     pub kind: Relation,
     pub members: Vec<DupMember>,
+    /// What the comparison of all pages said, for every two books compared.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pairs: Vec<DupPair>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DupPhase {
     Listing,
     Hashing,
     Fingerprinting,
+    Scanning,
     Grouping,
 }
 
@@ -162,6 +204,11 @@ pub struct DupStats {
     pub from_cache: usize,
     /// Books without a fingerprint because their title page is (almost) one colour.
     pub not_comparable: usize,
+    /// Books read whole in this run.
+    pub scanned: usize,
+    /// Candidates that could not be compared page by page (too few pages, unreadable, beyond a
+    /// limit).
+    pub scan_not_comparable: usize,
     /// More books than [`super::MAX_BOOKS`]: the rest was not looked at.
     pub truncated: bool,
     /// What a cancelled run did not get to (design 018 D.3); all 0 after a full one.
@@ -169,13 +216,28 @@ pub struct DupStats {
 }
 
 /// Books a cancelled search did not look at, per stage.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DupLeft {
     /// Not compared byte by byte with the books of the same size.
     pub hashing: usize,
     /// Not opened for a fingerprint.
     pub fingerprinting: usize,
+    /// Candidates not read whole. Missing: the stage was due but never began – how many there
+    /// are is not known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scanning: Option<usize>,
+}
+
+impl Default for DupLeft {
+    /// Nothing was left out.
+    fn default() -> Self {
+        Self {
+            hashing: 0,
+            fingerprinting: 0,
+            scanning: Some(0),
+        }
+    }
 }
 
 /// A book that could not be read (the run goes on).
@@ -238,14 +300,48 @@ mod tests {
         let o: DupOptions = serde_json::from_str("{}").unwrap();
         assert_eq!(o, DupOptions::default());
         assert_eq!(
-            (o.similar, o.name, o.threshold()),
-            (true, true, u32::from(DEFAULT_THRESHOLD))
+            (o.similar, o.scan, o.name, o.threshold()),
+            (true, true, true, u32::from(DEFAULT_THRESHOLD))
         );
         let o: DupOptions =
             serde_json::from_value(json!({ "similar": false, "name": false, "threshold": 200 }))
                 .unwrap();
         assert_eq!((o.similar, o.name, o.threshold()), (false, false, 16));
         assert!(serde_json::from_value::<DupOptions>(json!({ "threshold": -1 })).is_err());
+    }
+
+    #[test]
+    fn a_stage_that_never_began_is_told_by_what_is_missing() {
+        let left = DupLeft {
+            scanning: None,
+            ..DupLeft::default()
+        };
+        assert_eq!(
+            serde_json::to_value(left).unwrap(),
+            json!({ "hashing": 0, "fingerprinting": 0 })
+        );
+        let names: Vec<_> = [
+            Relation::Identical,
+            Relation::Scan,
+            Relation::Similar,
+            Relation::Contained,
+            Relation::Partial,
+            Relation::Name,
+        ]
+        .iter()
+        .map(|r| serde_json::to_value(r).unwrap())
+        .collect();
+        assert_eq!(
+            names,
+            [
+                "identical",
+                "scan",
+                "similar",
+                "contained",
+                "partial",
+                "name"
+            ]
+        );
     }
 
     #[test]
@@ -261,11 +357,15 @@ mod tests {
             width: Some(1988),
             height: Some(3056),
             distance: Some(3),
+            look: Some(1),
+            median_width: Some(1920),
+            median_height: Some(2600),
         };
         assert_eq!(
             serde_json::to_value(&member).unwrap(),
             json!({ "bookId": "0123456789abcdef", "relation": "similar", "container": "7z",
-                "pages": 52, "width": 1988, "height": 3056, "distance": 3 })
+                "pages": 52, "width": 1988, "height": 3056, "distance": 3, "look": 1,
+                "medianWidth": 1920, "medianHeight": 2600 })
         );
         let linked = DupMember {
             relation: Relation::Identical,
@@ -277,6 +377,9 @@ mod tests {
             width: None,
             height: None,
             distance: None,
+            look: None,
+            median_width: None,
+            median_height: None,
             ..member.clone()
         };
         assert_eq!(
@@ -321,6 +424,20 @@ mod tests {
                 id: 1,
                 kind: Relation::Name,
                 members: vec![],
+                pairs: vec![DupPair {
+                    a: "x".into(),
+                    b: "y".into(),
+                    verdict: Verdict::Same,
+                    cover_a: 1.0,
+                    cover_b: 0.5,
+                    gaps: vec![Gap {
+                        at: super::super::align::At::Middle,
+                        a: 1,
+                        b: 0,
+                        page_a: 7,
+                        page_b: 7,
+                    }],
+                }],
             }],
             stats: DupStats {
                 books: 2,
@@ -336,10 +453,12 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&done).unwrap(),
             json!({ "kind": "done",
-                "groups": [{ "id": 1, "kind": "name", "members": [] }],
+                "groups": [{ "id": 1, "kind": "name", "members": [], "pairs": [{
+                    "a": "x", "b": "y", "verdict": "same", "coverA": 1.0, "coverB": 0.5,
+                    "gaps": [{ "at": "middle", "a": 1, "b": 0, "pageA": 7, "pageB": 7 }] }] }],
                 "stats": { "books": 2, "hashed": 0, "fingerprinted": 0, "fromCache": 0,
-                    "notComparable": 0, "truncated": false,
-                    "left": { "hashing": 0, "fingerprinting": 0 } },
+                    "notComparable": 0, "scanned": 0, "scanNotComparable": 0, "truncated": false,
+                    "left": { "hashing": 0, "fingerprinting": 0, "scanning": 0 } },
                 "cancelled": false, "elapsedMs": 4_320_000,
                 "errorList": [{ "relPath": "kaputt.cbz", "code": "archive_error" }] })
         );
