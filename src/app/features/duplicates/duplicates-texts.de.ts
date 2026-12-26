@@ -171,8 +171,7 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   read: 'Lesen',
   applyRules: 'Regeln anwenden',
   delete: (n: number) => (n === 0 ? 'Aufräumen …' : `${num(n)} aufräumen …`),
-  moveAside: (n: number) =>
-    n === 0 ? 'In den Dubletten-Ordner …' : `${num(n)} in den Dubletten-Ordner …`,
+  moveAside: (n: number) => (n === 0 ? 'Beiseitelegen …' : `${num(n)} beiseitelegen …`),
   script: 'Skript exportieren …',
   rules: 'Regeln …',
   help: 'Enter behält ein Exemplar, die Leertaste markiert eins, Entf räumt die markierten auf.',

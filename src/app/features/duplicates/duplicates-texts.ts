@@ -184,8 +184,7 @@ const EN = {
   read: 'Read',
   applyRules: 'Apply rules',
   delete: (n: number) => (n === 0 ? 'Clean up…' : `Clean up ${num(n)}…`),
-  moveAside: (n: number) =>
-    n === 0 ? 'To the duplicates folder…' : `Move ${num(n)} to the duplicates folder…`,
+  moveAside: (n: number) => (n === 0 ? 'Move aside…' : `Move ${num(n)} aside…`),
   script: 'Export script…',
   rules: 'Rules…',
   help: 'Enter keeps a copy, Space marks one, Delete cleans up the marked copies.',
