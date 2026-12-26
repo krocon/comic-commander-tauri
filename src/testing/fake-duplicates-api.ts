@@ -8,7 +8,9 @@ import {
   DupMember,
   DupOptions,
   DupPair,
+  DupScript,
   DupStats,
+  ScriptOptions,
 } from '../app/core/duplicates/duplicates.models';
 import { FsError } from '../app/core/errors/fs-error';
 
@@ -18,12 +20,27 @@ import { FsError } from '../app/core/errors/fs-error';
  */
 @Injectable()
 export class FakeDuplicatesApi extends DuplicatesApi {
-  /** `false` plays the browser: no way to remove copies. */
+  /** `false` plays the browser: no trash. */
   canRemove = true;
   readonly calls: string[] = [];
   /** The arguments of the starts, in order. */
   readonly finds: { categoryId: string; options: DupOptions; bookIds?: readonly string[] }[] = [];
   readonly dedupes: { categoryId: string; groups: DedupeGroup[]; threshold: number }[] = [];
+  readonly moves: { categoryId: string; groups: DedupeGroup[]; threshold: number }[] = [];
+  /** The folder of a server that may move copies. */
+  moveDir: string | null = null;
+  attachedDedupe: string | null = null;
+  readonly scripts: { groups: DedupeGroup[]; options: ScriptOptions; preview: boolean }[] = [];
+  /** What `script` answers. */
+  scriptAnswer: DupScript = {
+    text: '#!/bin/sh\n',
+    copies: 1,
+    bytes: 5,
+    skipped: 0,
+    unmatched: 0,
+    size: 10,
+  };
+  scriptError: FsError | null = null;
   emitFind: (event: DupEvent) => void = () => undefined;
   emitDedupe: (event: DedupeEvent) => void = () => undefined;
   failWith: FsError | null = null;
@@ -62,6 +79,48 @@ export class FakeDuplicatesApi extends DuplicatesApi {
     this.dedupes.push({ categoryId, groups, threshold });
     this.emitDedupe = onEvent;
     return Promise.resolve(`dedupe-${++this.seq}`);
+  }
+
+  startMove(
+    categoryId: string,
+    groups: DedupeGroup[],
+    threshold: number,
+    onEvent: (event: DedupeEvent) => void,
+  ): Promise<string> {
+    this.calls.push(`move ${categoryId}`);
+    if (this.failWith) return Promise.reject(this.failWith);
+    this.moves.push({ categoryId, groups, threshold });
+    this.emitDedupe = onEvent;
+    return Promise.resolve(`dedupe-${++this.seq}`);
+  }
+
+  attachDedupe(onEvent: (event: DedupeEvent) => void): Promise<string | null> {
+    if (this.attachedDedupe) this.emitDedupe = onEvent;
+    return Promise.resolve(this.attachedDedupe);
+  }
+
+  serverMoveDir(): Promise<string | null> {
+    return Promise.resolve(this.moveDir);
+  }
+
+  script(
+    _categoryId: string,
+    groups: DedupeGroup[],
+    options: ScriptOptions,
+    preview: boolean,
+  ): Promise<DupScript> {
+    this.scripts.push({ groups, options, preview });
+    return this.scriptError ? Promise.reject(this.scriptError) : Promise.resolve(this.scriptAnswer);
+  }
+
+  saveScript(): Promise<string | null> {
+    this.calls.push('saveScript');
+    return Promise.resolve('cleanup.sh');
+  }
+
+  storeScript(): Promise<string> {
+    this.calls.push('storeScript');
+    return Promise.resolve('/config/exports/cleanup.sh');
   }
 
   pause(jobId: string, paused: boolean): Promise<void> {

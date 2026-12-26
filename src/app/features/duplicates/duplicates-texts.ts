@@ -1,4 +1,10 @@
-import { DupLeft, DupPhase, PageGap, Relation } from '../../core/duplicates/duplicates.models';
+import {
+  DupLeft,
+  DupPhase,
+  PageGap,
+  Relation,
+  RemoveWay,
+} from '../../core/duplicates/duplicates.models';
 import { bytes, num } from '../../core/i18n/format';
 import { translatable } from '../../core/i18n/i18n';
 import { GroupDecision } from './dup-rules';
@@ -7,6 +13,11 @@ import { CopyState } from './duplicates.store';
 
 const books = (n: number) => (n === 1 ? '1 book' : `${num(n)} books`);
 const groups = (n: number) => (n === 1 ? '1 group' : `${num(n)} groups`);
+const copies = (n: number) => (n === 1 ? '1 copy' : `${num(n)} copies`);
+const TO: Record<RemoveWay, string> = {
+  trash: 'to the trash',
+  move: 'to the duplicates folder',
+};
 const pages = (n: number) => (n === 1 ? '1 page' : `${num(n)} pages`);
 const AT: Record<PageGap['at'], string> = {
   start: 'at the start',
@@ -29,7 +40,7 @@ const EN = {
   stageScan: 'The same volume in another scan – compares all pages of likely candidates',
   stageName: 'The same name (Band 01 / Band 1) – a suggestion you confirm',
   markSimilar:
-    'Mark copies with the same pages for the trash right away (otherwise only identical files – the others you confirm per group)',
+    'Mark copies with the same pages for removal right away (otherwise only identical files – the others you confirm per group)',
   markScan:
     'Mark another scan of the same volume, too, when at least 90 % of the pages agree (black and white or another language may look the same)',
   scope: 'Where to look',
@@ -113,7 +124,7 @@ const EN = {
   // result view
   viewTitle: (category: string) => `Duplicates · ${category}`,
   summary: (g: number, b: number) => `${groups(g)}, ${books(b)}`,
-  toRemove: (n: number, size: number) => `${num(n)} to the trash (${bytes(size)})`,
+  toRemove: (n: number, size: number) => `${num(n)} to remove (${bytes(size)})`,
   undecided: (n: number) => `${num(n)} undecided`,
   groupsLabel: 'Groups',
   copiesLabel: (pos: number, count: number, kind: string) =>
@@ -135,22 +146,12 @@ const EN = {
   } satisfies Record<Relation, string>,
   state: {
     keep: 'Stays',
-    remove: 'To the trash',
+    remove: 'To be removed',
     suggested: 'A copy? – your call',
     same: 'Same file (another name)',
     open: 'Undecided',
     shown: 'No copy – only shown',
   } satisfies Record<CopyState, string>,
-  /** In a browser nothing is removed: the same states, said as what they are. */
-  stateWeb: {
-    keep: 'Would stay',
-    remove: 'Spare copy',
-    suggested: 'A copy? – look at it',
-    same: 'Same file (another name)',
-    open: 'Undecided',
-    shown: 'No copy – only shown',
-  } satisfies Record<CopyState, string>,
-  spare: (n: number, size: number) => `${num(n)} spare (${bytes(size)})`,
   reason: (rule: string) => `because: ${rule.charAt(0).toLowerCase()}${rule.slice(1)}`,
   reasonManual: 'chosen by you',
   facts: (format: string, size: number) => `${format} · ${bytes(size)}`,
@@ -182,30 +183,71 @@ const EN = {
   unmark: 'Do not remove',
   read: 'Read',
   applyRules: 'Apply rules',
-  delete: (n: number) => (n === 0 ? 'Move to the trash…' : `Move ${num(n)} to the trash…`),
+  delete: (n: number) => (n === 0 ? 'Clean up…' : `Clean up ${num(n)}…`),
+  moveAside: (n: number) =>
+    n === 0 ? 'To the duplicates folder…' : `Move ${num(n)} to the duplicates folder…`,
+  script: 'Export script…',
   rules: 'Rules…',
-  help: 'Enter keeps a copy, Space marks one, Delete moves the marked copies to the trash.',
+  help: 'Enter keeps a copy, Space marks one, Delete cleans up the marked copies.',
   webNote:
-    'In the browser the copies are only shown – removing them needs the desktop app, the server never deletes a book.',
+    'Enter keeps a copy, Space marks one. This server does not remove books: export a script and run it yourself, or use the desktop app.',
   empty: 'No duplicates left.',
   // confirmation
-  dedupeTitle: 'Move copies to the trash',
-  dedupeIntro: (n: number, g: number, size: number) =>
-    `${books(n)} from ${groups(g)} go to the trash (${bytes(size)}). Each one is checked again right before – a file that changed since the search stays.`,
+  dedupeTitle: { trash: 'Clean up duplicates', move: 'Move to the duplicates folder' },
+  wayLegend: 'Where to',
+  wayTrash: 'To the trash',
+  wayMove: 'Into the duplicates folder',
+  wayFolder: (path: string) => `Folder: ${path}`,
+  wayNoFolder: 'No folder chosen yet.',
+  wayFolderHint:
+    'An empty folder on the same drive. The path below the category is kept, scans leave the folder out, and you empty it yourself.',
+  chooseFolder: 'Choose folder…',
+  onlyCertain: (n: number) =>
+    `${books(n)} ${n === 1 ? 'is' : 'are'} not included: the server moves only copies with the same bytes or the same pages throughout.`,
+  dedupeCovers: (n: number) =>
+    `${num(n)} cover ${n === 1 ? 'image' : 'images'} next to them could not go along.`,
+  dedupeIntro: (n: number, g: number, size: number, way: RemoveWay) =>
+    `${books(n)} from ${groups(g)} go ${TO[way]} (${bytes(size)}), cover images next to them go along. Each one is checked again right before – a file that changed since the search stays.`,
   dedupeKeep: 'stays',
-  dedupeRemove: 'to the trash',
+  dedupeRemove: TO,
   dedupeSkippedGroups: (n: number) =>
     `${groups(n)} without a decision ${n === 1 ? 'is' : 'are'} left as ${n === 1 ? 'it is' : 'they are'}.`,
   dedupePartial:
     'The search was cancelled: among the books it did not look at there may be a better copy.',
-  dedupeConfirm: (n: number) => `Move ${num(n)} to the trash`,
+  dedupeConfirm: (n: number, way: RemoveWay) => `Move ${num(n)} ${TO[way]}`,
   dedupeRunning: (done: number, total: number) => `${num(done)} / ${num(total)}`,
-  dedupeDone: (n: number, size: number) =>
-    n === 0
-      ? 'Nothing was moved to the trash.'
-      : `${books(n)} moved to the trash (${bytes(size)}).`,
+  dedupeDone: (n: number, size: number, way: RemoveWay) =>
+    n === 0 ? `Nothing was moved ${TO[way]}.` : `${books(n)} moved ${TO[way]} (${bytes(size)}).`,
   dedupeCancelled: 'Cancelled – the rest stays where it is.',
   dedupeSkipped: (n: number) => `${books(n)} left where ${n === 1 ? 'it is' : 'they are'}:`,
+  // the script (design 018 C.4)
+  scriptTitle: 'Export a clean-up script',
+  scriptIntro: (n: number, size: number) =>
+    `A shell script for ${copies(n)} (${bytes(size)}) that you read and run yourself, where the library lies – Comic Commander never runs it. Every step checks the files again.`,
+  scriptAction: 'What the script does',
+  scriptMove: 'Move the copies into a folder',
+  scriptDelete: 'Delete the copies for good',
+  scriptTarget: 'Folder for the copies',
+  scriptTargetHint: 'Empty or used for this before, as it is called where the script runs.',
+  scriptReplace: 'Replace the beginning of the paths',
+  scriptReplaceHint:
+    'When the library has another name where the script runs – in a container /comics, on the host /mnt/user/Comics.',
+  scriptFrom: 'Beginning here',
+  scriptTo: 'Beginning there',
+  scriptPreview: 'First steps',
+  scriptUnmatched: (n: number) =>
+    `${num(n)} ${n === 1 ? 'path begins' : 'paths begin'} differently and ${n === 1 ? 'stays as it is' : 'stay as they are'}.`,
+  scriptLeftOut: (n: number) =>
+    `${copies(n)} left out: names with control characters cannot stand in a script.`,
+  scriptSave: 'Save…',
+  scriptDownload: 'Download',
+  scriptStore: 'Store on the server',
+  scriptCopy: 'Copy',
+  scriptSaved: (name: string) => `Saved: ${name}. Run it with: sh <file>`,
+  scriptStored: (path: string) =>
+    `Stored: ${path} – that is the path in the container; on the host look in the folder mapped to /config. Run it there with: sh <file>`,
+  scriptCopied: 'Copied.',
+  scriptNotCopied: 'Copying did not work – please use the file.',
 };
 
 export type DuplicatesTextsEn = typeof EN;

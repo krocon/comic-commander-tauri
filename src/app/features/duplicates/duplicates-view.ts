@@ -34,8 +34,7 @@ interface GroupRow {
  * The result of the duplicate search (design 010 E8): a layer over the category view like the
  * reader – the groups as a list on the left, the copies of the chosen group side by side with
  * their covers and facts on the right. A composite with its own keys (APG listboxes): ↑/↓ the
- * group, ←/→ the copy, Enter keeps it, Space marks it, Delete asks to move the marked copies to
- * the trash, Esc closes. Everything a state shows in colour is also said in words.
+ * group, ←/→ the copy, Enter keeps it, Space marks it, Delete asks to clean up the marked copies, Esc closes. Everything a state shows in colour is also said in words.
  */
 @Component({
   selector: 'app-duplicates-view',
@@ -124,7 +123,7 @@ export class DuplicatesView {
   /** What a copy is, in words: state, reason, relation. */
   protected describe(c: CopyRow): string {
     const d = this.dup.decision();
-    const parts = [(this.dup.canRemove ? this.t.state : this.t.stateWeb)[c.state]];
+    const parts = [this.t.state[c.state]];
     if (c.state === 'keep' && d?.reason) {
       parts.push(
         d.reason === 'manual' ? this.t.reasonManual : this.t.reason(this.t.rule[d.reason]),
@@ -211,7 +210,11 @@ export class DuplicatesView {
   }
 
   protected askDelete(): void {
-    if (this.dup.canRemove && this.dup.summary().toRemove > 0) this.dialogs.show('dedupe');
+    if (this.dup.canRemove() && this.dup.summary().toRemove > 0) this.dialogs.show('dedupe');
+  }
+
+  protected openScript(): void {
+    if (this.dup.summary().toRemove > 0) this.dialogs.show('dedupeScript');
   }
 
   protected openRules(): void {

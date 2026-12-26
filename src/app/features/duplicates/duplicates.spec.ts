@@ -11,6 +11,7 @@ import { FakeCategoriesApi } from '../../../testing/fake-categories-api';
 import { FakeCoversApi } from '../../../testing/fake-covers-api';
 import { FakeReaderApi } from '../../../testing/fake-reader-api';
 import { book, category, config } from '../../../testing/fixtures';
+import { HOST } from '../../core/backend/host';
 import { CategoriesApi } from '../../core/categories/categories-api';
 import { CoversApi } from '../../core/covers/covers-api';
 import { DuplicatesApi } from '../../core/duplicates/duplicates-api';
@@ -20,6 +21,7 @@ import { DialogService } from '../../shared/dialog/dialog.service';
 import { CategoriesStore } from '../categories/categories.store';
 import { ReaderService } from '../reader/reader.service';
 import { DedupeDialog } from './dedupe-dialog';
+import { DedupeScriptDialog } from './dedupe-script-dialog';
 import { DuplicatesView } from './duplicates-view';
 import { DuplicatesStore } from './duplicates.store';
 import { FindDuplicatesDialog } from './find-duplicates-dialog';
@@ -61,6 +63,7 @@ async function setup(canRemove = true) {
   TestBed.configureTestingModule({
     providers: [
       { provide: DuplicatesApi, useValue: api },
+      { provide: HOST, useValue: canRemove ? 'desktop' : 'web' },
       { provide: CategoriesApi, useClass: FakeCategoriesApi },
       { provide: CoversApi, useClass: FakeCoversApi },
       { provide: ReaderApi, useClass: FakeReaderApi },
@@ -270,7 +273,7 @@ describe('DuplicatesView', () => {
     await update();
     expect(el.querySelector('#cc-dup-title')?.textContent).toBe('Duplicates · Comics');
     expect(el.querySelector('.summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      '2 groups, 4 books · 1 to the trash (2 MB) · 1 undecided',
+      '2 groups, 4 books · 1 to remove (2 MB) · 1 undecided',
     );
     const groups = el.querySelector<HTMLElement>('.groups')!;
     expect(groups.getAttribute('role')).toBe('listbox');
@@ -284,7 +287,7 @@ describe('DuplicatesView', () => {
     const copies = [...el.querySelectorAll<HTMLElement>('.copy')];
     expect(copies.map((c) => c.querySelector('.state')?.textContent)).toEqual([
       'Stays – because: the preferred format',
-      'To the trash',
+      'To be removed',
     ]);
     expect(copies[1].querySelector('.file')?.textContent).toBe('<i>Band<i> 01.cbr');
     expect(copies[1].querySelector('.file i')).toBeNull();
@@ -428,22 +431,28 @@ describe('DuplicatesView', () => {
     });
   });
 
-  it('in a browser the copies are only shown: no way to the trash', async () => {
+  it('in a browser no way to the trash – but marks, for the script (design 018 C.4)', async () => {
     const { store, dialogs } = await withResult(false);
     store.viewOpen.set(true);
     const { el, update } = mount(DuplicatesView);
     await update();
-    expect(el.querySelector('.help')?.textContent).toContain('the server never deletes a book');
-    // the same states, said as what they are there – and nothing to mark
+    expect(el.querySelector('.help')?.textContent).toContain('This server does not remove books');
     expect([...el.querySelectorAll('.copy .state')].map((s) => s.textContent)).toEqual([
-      'Would stay – because: the preferred format',
-      'Spare copy',
+      'Stays – because: the preferred format',
+      'To be removed',
     ]);
-    expect(el.querySelector('.summary')?.textContent).toContain('1 spare (2 MB)');
+    expect(el.querySelector('.summary')?.textContent).toContain('1 to remove (2 MB)');
     expect([...el.querySelectorAll('.copy button')].map((b) => b.textContent?.trim())).toEqual([
       'Read',
+      'Keep this one',
+      'Do not remove',
       'Read',
     ]);
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Export script…')!
+      .click();
+    expect(dialogs.open()).toBe('dedupeScript');
+    dialogs.close();
     expect([...el.querySelectorAll('button')].some((b) => /trash/i.test(b.textContent ?? ''))).toBe(
       false,
     );
@@ -493,12 +502,14 @@ describe('DedupeDialog', () => {
       kind: 'done',
       removed: [],
       skipped: [{ bookId: cbr.id, code: 'duplicate_changed' }],
+      coversLeft: 2,
       cancelled: false,
     });
     await update();
+    expect(el.textContent).toContain('2 cover images next to them could not go along.');
     expect(el.textContent).toContain('Nothing was moved to the trash.');
     expect(el.querySelector('.skipped')?.textContent).toContain(
-      'b/<i>Band<i> 01.cbr – The file has changed since the search – nothing was deleted.',
+      'b/<i>Band<i> 01.cbr – The file has changed since the search – it was left where it is.',
     );
     button('Close')!.click();
     expect(dialogs.open()).toBeNull();
@@ -513,5 +524,169 @@ describe('DedupeDialog', () => {
     button('Cancel')!.click();
     expect(api.dedupes).toEqual([]);
     expect(dialogs.open()).toBeNull();
+  });
+
+  it('moves into a folder that must be chosen first', async () => {
+    const { api, store, dialogs } = await withResult();
+    dialogs.show('dedupe');
+    const { el, update, button } = mount(DedupeDialog);
+    await update();
+    el.querySelectorAll<HTMLInputElement>('input[type=radio]')[1].click();
+    await update();
+    const go = () => button('Move 1 to the duplicates folder')!;
+    expect(go().disabled).toBe(true);
+    expect(el.textContent).toContain('No folder chosen yet.');
+    button('Choose folder…')!.click();
+    await update();
+    await update();
+    expect(store.moveDir()).toBe('/picked/folder');
+    expect(el.textContent).toContain('Folder: /picked/folder');
+    go().click();
+    await update();
+    await update();
+    expect(api.dedupes).toEqual([]);
+    expect(api.moves.length).toBe(1);
+    api.emitDedupe({
+      kind: 'done',
+      removed: [cbr.id],
+      skipped: [],
+      coversLeft: 0,
+      cancelled: false,
+    });
+    await update();
+    expect(el.textContent).toContain('1 book moved to the duplicates folder');
+  });
+});
+
+describe('a server that moves copies (design 018 C.3)', () => {
+  it('offers only its folder, and only certain copies', async () => {
+    const { api, store, dialogs } = await withResult(false);
+    expect(store.canRemove()).toBe(false);
+    api.moveDir = '/comics/_dup';
+    expect(await store.attachDedupe()).toBe(false);
+    expect(store.canRemove()).toBe(true);
+    // the marked copy is only similar: nothing is certain
+    dialogs.show('dedupe');
+    const { el, update, button } = mount(DedupeDialog);
+    await update();
+    expect(el.querySelector('input[type=radio]')).toBeNull();
+    expect(el.textContent).toContain('Folder: /comics/_dup');
+    expect(el.textContent).toContain('1 book is not included');
+    expect(button('Move 0 to the duplicates folder')!.disabled).toBe(true);
+    // no trash, whoever asks
+    await store.startDedupe(store.dedupeGroups(), 'trash');
+    expect(api.dedupes).toEqual([]);
+  });
+
+  it('a page loaded again joins the job that runs', async () => {
+    const { api, store } = await withResult(false);
+    api.moveDir = '/comics/_dup';
+    api.attachedDedupe = 'dedupe-9';
+    expect(await store.attachDedupe()).toBe(true);
+    api.emitDedupe({ kind: 'progress', done: 1, total: 3, bytesFreed: 5, paused: false });
+    expect([store.dedupePhase(), store.dedupeWay()]).toEqual(['running', 'move']);
+    store.cancelDedupe();
+    expect(api.calls).toContain('cancel dedupe-9');
+  });
+});
+
+describe('DedupeScriptDialog (design 018 C.4)', () => {
+  async function script(canRemove = true) {
+    const all = await withResult(canRemove);
+    all.dialogs.show('dedupeScript');
+    const m = mount(DedupeScriptDialog);
+    await m.update();
+    const type = async (selector: string, text: string) => {
+      const input = m.el.querySelector<HTMLInputElement>(selector)!;
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      await m.update();
+      await new Promise((r) => setTimeout(r, 300));
+      await m.update();
+    };
+    return { ...all, ...m, type };
+  }
+
+  it('shows the first steps as text and saves only what was seen', async () => {
+    const { api, el, button, type, update } = await script();
+    const save = () => button('Save…')!;
+    expect(document.activeElement).toBe(save());
+    expect(save().getAttribute('aria-disabled')).toBe('true');
+    save().click();
+    expect(api.calls).not.toContain('saveScript');
+    api.scriptAnswer = { ...api.scriptAnswer, text: '<b>x</b>', unmatched: 2, skipped: 1 };
+    await type('.target', '/mnt/dup');
+    expect(api.scripts.at(-1)).toMatchObject({
+      preview: true,
+      options: { action: 'move', target: '/mnt/dup', replace: null },
+    });
+    expect(el.querySelector('pre')!.textContent).toBe('<b>x</b>');
+    expect(el.querySelector('pre b')).toBeNull();
+    expect(el.textContent).toContain('2 paths begin differently');
+    expect(el.textContent).toContain('1 copy left out');
+    save().click();
+    await update();
+    expect(api.calls).toContain('saveScript');
+    expect(el.querySelector('[role=status]')!.textContent).toContain('Saved: cleanup.sh');
+    // no clipboard here (no secure context): no button that cannot work
+    expect(button('Copy')).toBeUndefined();
+  });
+
+  it('replaces the beginning of the paths, and says what is wrong', async () => {
+    const { api, el, button, type, update } = await script();
+    await type('.target', '/mnt/dup');
+    el.querySelector<HTMLInputElement>('.replace')!.click();
+    await update();
+    expect(button('Save…')!.getAttribute('aria-disabled')).toBe('true');
+    await type('.from', '/comics');
+    api.scriptError = { code: 'invalid_export', message: 'internal' };
+    await type('.to', 'mnt');
+    expect(api.scripts.at(-1)!.options.replace).toEqual({ from: '/comics', to: 'mnt' });
+    const status = el.querySelector('[role=status]')!;
+    expect(status.textContent).toContain('Please enter absolute paths');
+    expect(status.textContent).not.toContain('internal');
+    expect(button('Save…')!.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('deleting is chosen on purpose', async () => {
+    const { api, el, update } = await script();
+    el.querySelectorAll<HTMLInputElement>('input[type=radio]')[1].click();
+    await update();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(api.scripts.map((s) => s.options.action)).toEqual(['delete']);
+  });
+
+  it('in a browser: the text is downloaded or stored on the server, copied only where that works', async () => {
+    const { api, el, button, type, update } = await script(false);
+    const written: string[] = [];
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: (s: string) => (written.push(s), Promise.resolve()) },
+      configurable: true,
+    });
+    try {
+      await type('.target', '/mnt/dup');
+      expect(button('Download')).toBeDefined();
+      button('Store on the server')!.click();
+      await update();
+      const status = el.querySelector('[role=status]')!;
+      expect(status.textContent).toContain('/config/exports/cleanup.sh');
+      button('Copy')!.click();
+      await update();
+      expect(written).toEqual([api.scriptAnswer.text]);
+      expect(status.textContent).toContain('Copied.');
+      // too long for a terminal
+      api.scriptAnswer = { ...api.scriptAnswer, size: 257 * 1024 };
+      await type('.target', '/mnt/other');
+      expect(button('Copy')).toBeUndefined();
+      // plain HTTP
+      api.scriptAnswer = { ...api.scriptAnswer, size: 10 };
+      Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true });
+      await type('.target', '/mnt/dup');
+      expect(button('Copy')).toBeUndefined();
+    } finally {
+      Reflect.deleteProperty(window, 'isSecureContext');
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 });

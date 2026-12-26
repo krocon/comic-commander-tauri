@@ -212,7 +212,7 @@ describe('DuplicatesStore – the search (design 010)', () => {
     api.emitFind(dupDone(GROUPS()));
     expect(store.groups().length).toBe(2);
     expect(store.categoryId()).toBe('c1');
-    expect(store.canRemove).toBe(false);
+    expect(store.canRemove()).toBe(false);
   });
 });
 
@@ -359,9 +359,20 @@ describe('DuplicatesStore – removing copies', () => {
     await store.startDedupe();
     api.emitDedupe({ kind: 'progress', done: 1, total: 1, bytesFreed: 70, paused: false });
     expect(store.dedupeProgress()?.bytesFreed).toBe(70);
-    api.emitDedupe({ kind: 'done', removed: [cbr.id], skipped: [], cancelled: false });
+    api.emitDedupe({
+      kind: 'done',
+      removed: [cbr.id],
+      skipped: [],
+      coversLeft: 0,
+      cancelled: false,
+    });
     expect(store.dedupePhase()).toBe('done');
-    expect(store.dedupeResult()).toEqual({ removed: 1, skipped: [], cancelled: false });
+    expect(store.dedupeResult()).toEqual({
+      removed: 1,
+      skipped: [],
+      coversLeft: 0,
+      cancelled: false,
+    });
     expect(store.removed()).toEqual({ categoryId: 'c1', ids: [cbr.id] });
     // group 1 still has the kept book and the name match
     expect(store.copies().map((c) => c.book.id)).toEqual([cbz.id, link.id, named.id]);
@@ -375,7 +386,13 @@ describe('DuplicatesStore – removing copies', () => {
     store.selectGroup(1);
     store.keep(x1.id);
     await store.startDedupe();
-    api.emitDedupe({ kind: 'done', removed: [x2.id, cbz.id], skipped: [], cancelled: false });
+    api.emitDedupe({
+      kind: 'done',
+      removed: [x2.id, cbz.id],
+      skipped: [],
+      coversLeft: 0,
+      cancelled: false,
+    });
     expect(store.groups().map((g) => g.id)).toEqual([1]);
     expect(store.groupIndex()).toBe(0);
     expect(store.decision()?.keep).toBeNull();
@@ -388,11 +405,13 @@ describe('DuplicatesStore – removing copies', () => {
       kind: 'done',
       removed: [],
       skipped: [{ bookId: cbr.id, code: 'duplicate_changed' }],
+      coversLeft: 0,
       cancelled: true,
     });
     expect(store.dedupeResult()).toEqual({
       removed: 0,
       skipped: [{ bookId: cbr.id, code: 'duplicate_changed' }],
+      coversLeft: 0,
       cancelled: true,
     });
     expect(store.removed()).toBeNull();

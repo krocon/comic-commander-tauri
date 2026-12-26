@@ -11,6 +11,7 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { BooksApi } from '../../core/books/books-api';
 import { startDownload } from '../../core/books/download';
+import { copyText } from '../../core/clipboard';
 import { ThumbsDim } from '../../core/categories/categories.models';
 import { describeFsError, toFsError } from '../../core/errors/fs-error';
 import { BookEntry } from '../../core/scan/scan.models';
@@ -483,12 +484,9 @@ export class GridStore {
   }
 
   async copyPath(book: BookEntry): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(book.path);
-      this.message.set({ text: GRID_TEXTS.copied, error: false });
-    } catch (e) {
-      this.message.set({ text: describeFsError(toFsError(e)), error: true });
-    }
+    // over plain HTTP a browser has no clipboard: said in words, not as „something went wrong“
+    const ok = await copyText(book.path);
+    this.message.set({ text: ok ? GRID_TEXTS.copied : GRID_TEXTS.notCopied, error: !ok });
   }
 
   private categoryId(): string {

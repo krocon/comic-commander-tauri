@@ -11,8 +11,10 @@ import {
   DupOptions,
   DupPhase,
   DupStats,
+  isCertain,
   liveGroup,
   relationBetween,
+  RemoveWay,
 } from '../../core/duplicates/duplicates.models';
 import { FsError, toFsError } from '../../core/errors/fs-error';
 import { BookEntry, BookFormat } from '../../core/scan/scan.models';
@@ -62,6 +64,7 @@ export interface CopyRow {
 export interface DedupeResult {
   removed: number;
   skipped: readonly DedupeSkipped[];
+  coversLeft: number;
   cancelled: boolean;
 }
 
@@ -90,8 +93,15 @@ export class DuplicatesStore {
   private readonly api = inject(DuplicatesApi);
   private readonly settings = inject(SettingsStore);
 
-  /** `false` in a browser: the server never deletes a book (design 010 §8). */
-  readonly canRemove = this.api.canRemove;
+  /** The trash – not in a browser: the server never deletes a book (design 010 §8). */
+  readonly canTrash = this.api.canRemove;
+  private readonly serverMoveDir = signal<string | null>(null);
+  /** The folder copies can be moved to; `null` = none chosen (desktop) or allowed (server). */
+  readonly moveDir = computed<string | null>(() =>
+    this.canTrash ? this.settings.values()['duplicates.moveDir'] || null : this.serverMoveDir(),
+  );
+  /** Copies can be taken away here at all; else only a script is made (design 018 C.4). */
+  readonly canRemove = computed(() => this.canTrash || this.serverMoveDir() !== null);
 
   // --- the search ---------------------------------------------------------------------------
   readonly phase = signal<FindPhase>('idle');
@@ -193,8 +203,10 @@ export class DuplicatesStore {
   );
   readonly dedupeResult = signal<DedupeResult | null>(null);
   readonly dedupeError = signal<FsError | null>(null);
+  /** Where the copies of the running or last job went. */
+  readonly dedupeWay = signal<RemoveWay>('trash');
   private dedupeJob: string | null = null;
-  /** Books that went to the trash – the category view takes them out and scans again. */
+  /** Books that went away – the category view takes them out and scans again. */
   readonly removed = signal<{ categoryId: string; ids: readonly string[] } | null>(null);
 
   private run = 0;
@@ -285,6 +297,31 @@ export class DuplicatesStore {
       if (run === this.run && id && this.running()) this.jobId.set(id);
     } catch {
       // no server, nothing to join
+    }
+  }
+
+  /**
+   * In a browser: whether this server moves copies, and the job that does it right now (a page
+   * loaded again). `true` = one runs.
+   */
+  async attachDedupe(): Promise<boolean> {
+    if (this.canTrash) return false;
+    try {
+      this.serverMoveDir.set(await this.api.serverMoveDir());
+      if (this.serverMoveDir() === null) return false;
+      const id = await this.api.attachDedupe((e) => {
+        const from = this.source();
+        if (this.dedupePhase() === 'idle' && e.kind === 'progress') {
+          this.dedupeWay.set('move');
+          this.dedupePhase.set('running');
+        }
+        // its ids are those of the server, whatever category the page shows
+        this.onDedupe(from?.categoryId ?? '', e);
+      });
+      this.dedupeJob = id;
+      return id !== null;
+    } catch {
+      return false; // no server, nothing to join
     }
   }
 
@@ -450,24 +487,48 @@ export class DuplicatesStore {
     return out;
   }
 
+  /** What a way takes: a server moves only copies that are certain (design 018 C.3). */
+  planFor(way: RemoveWay): DedupeGroup[] {
+    const all = this.dedupeGroups();
+    if (way === 'trash' || this.canTrash) return all;
+    return all
+      .map((g) => ({ ...g, remove: g.remove.filter((r) => isCertain(r.relation)) }))
+      .filter((g) => g.remove.length > 0);
+  }
+
+  /** The folder copies are moved to (desktop app). */
+  setMoveDir(path: string): void {
+    this.settings.set('duplicates.moveDir', path);
+  }
+
   /**
-   * Moves copies to the trash (desktop app): `plan` is what the confirmation showed – exactly
+   * Takes copies away: `plan` is what the confirmation showed – exactly
    * that is sent (review 010), not what the marks are by the time the button is pressed.
    */
-  async startDedupe(plan: DedupeGroup[] = this.dedupeGroups()): Promise<void> {
+  async startDedupe(
+    plan: DedupeGroup[] = this.dedupeGroups(),
+    way: RemoveWay = 'trash',
+  ): Promise<void> {
     const categoryId = this.categoryId();
     const groups = plan;
-    if (!this.canRemove || !categoryId || groups.length === 0) return;
+    if (!categoryId || groups.length === 0) return;
+    if (way === 'trash' ? !this.canTrash : this.moveDir() === null) return;
     if (this.dedupePhase() === 'running') return;
     const total = groups.reduce((n, g) => n + g.remove.length, 0);
+    this.dedupeWay.set(way);
     this.dedupePhase.set('running');
     this.dedupeProgress.set({ done: 0, total, bytesFreed: 0 });
     this.dedupeResult.set(null);
     this.dedupeError.set(null);
     try {
-      this.dedupeJob = await this.api.startDedupe(categoryId, groups, this.threshold, (e) =>
-        this.onDedupe(categoryId, e),
-      );
+      const onEvent = (e: DedupeEvent) => this.onDedupe(categoryId, e);
+      if (way === 'move') {
+        // Rust takes the folder from the settings: a new choice must be there first
+        await this.settings.flush();
+        this.dedupeJob = await this.api.startMove(categoryId, groups, this.threshold, onEvent);
+      } else {
+        this.dedupeJob = await this.api.startDedupe(categoryId, groups, this.threshold, onEvent);
+      }
     } catch (err) {
       this.dedupeError.set(toFsError(err));
       this.dedupePhase.set('failed');
@@ -488,6 +549,7 @@ export class DuplicatesStore {
         this.dedupeResult.set({
           removed: e.removed.length,
           skipped: e.skipped,
+          coversLeft: e.coversLeft,
           cancelled: e.cancelled,
         });
         this.dedupePhase.set('done');

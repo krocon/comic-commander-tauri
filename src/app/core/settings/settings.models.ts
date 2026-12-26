@@ -53,6 +53,8 @@ export interface SettingsValues {
   'duplicates.formatOrder': readonly unknown[];
   /** What the rule "name style" prefers (design 018 B). */
   'duplicates.nameStyle': 'underscores' | 'spaces';
+  /** Desktop app: the folder copies are moved to (design 018 E7); '' = not chosen yet. */
+  'duplicates.moveDir': string;
 }
 
 export type SettingKey = keyof SettingsValues;
@@ -68,6 +70,7 @@ export type SettingSpec = SpecBase &
     | { readonly type: 'bool'; readonly default: boolean }
     | { readonly type: 'enum'; readonly values: readonly string[]; readonly default: string }
     | { readonly type: 'int'; readonly min: number; readonly max: number; readonly default: number }
+    | { readonly type: 'path'; readonly maxLength: number; readonly default: string }
     | {
         readonly type: 'json';
         readonly default: unknown;
@@ -92,6 +95,8 @@ export function acceptsValue(spec: SettingSpec, v: unknown): boolean {
       return typeof v === 'string' && spec.values.includes(v);
     case 'int':
       return Number.isInteger(v) && (v as number) >= spec.min && (v as number) <= spec.max;
+    case 'path':
+      return typeof v === 'string' && v.length <= spec.maxLength && !/\p{Cc}/u.test(v);
     case 'json':
       return (
         Array.isArray(v) &&
@@ -116,7 +121,7 @@ export type SettingsWarningCode =
   | 'newer_version'
   | 'invalid_value'
   | 'unknown_dropped'
-  /** An import: a setting that is never taken from a file (`covers.writeSidecars`). */
+  /** An import: a setting that is never taken from a file (`BY_HAND`). */
   | 'not_imported';
 
 /** = Rust `settings::SettingsWarning`. */

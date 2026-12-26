@@ -191,7 +191,7 @@ describe('FakeDuplicatesApi', () => {
     );
     fake.emitFind(dupDone([]));
     const job = await fake.startDedupe('c1', [], 8, (e) => seen.push(e.kind));
-    fake.emitDedupe({ kind: 'done', removed: [], skipped: [], cancelled: false });
+    fake.emitDedupe({ kind: 'done', removed: [], skipped: [], coversLeft: 0, cancelled: false });
     await fake.pause(id, true);
     await fake.cancel(job);
     expect(seen).toEqual(['done', 'done']);

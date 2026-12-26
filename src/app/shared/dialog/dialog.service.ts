@@ -2,7 +2,15 @@ import { Injectable, signal } from '@angular/core';
 
 /** The modal dialogs of the app (one at a time). */
 export type DialogKind =
-  'categories' | 'import' | 'thumbs' | 'palette' | 'about' | 'settings' | 'duplicates' | 'dedupe';
+  | 'categories'
+  | 'import'
+  | 'thumbs'
+  | 'palette'
+  | 'about'
+  | 'settings'
+  | 'duplicates'
+  | 'dedupe'
+  | 'dedupeScript';
 
 export type SettingsAnchor = 'default-app';
 

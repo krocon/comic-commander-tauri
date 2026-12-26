@@ -5,7 +5,7 @@
     <p class="summary" role="status">
       {{ t.summary(s.groups, s.books) }}
       @if (s.toRemove) {
-        · {{ dup.canRemove ? t.toRemove(s.toRemove, s.bytes) : t.spare(s.toRemove, s.bytes) }}
+        · {{ t.toRemove(s.toRemove, s.bytes) }}
       }
       @if (s.undecided) {
         · {{ t.undecided(s.undecided) }}
@@ -17,14 +17,17 @@
     <span class="grow"></span>
     <button type="button" class="btn" (click)="openRules()">{{ t.rules }}</button>
     <button type="button" class="btn" (click)="dup.applyRules()">{{ t.applyRules }}</button>
-    @if (dup.canRemove) {
+    <button type="button" class="btn" [disabled]="!s.toRemove" (click)="openScript()">
+      {{ t.script }}
+    </button>
+    @if (dup.canRemove()) {
       <button type="button" class="btn primary" [disabled]="!s.toRemove" (click)="askDelete()">
-        {{ t.delete(s.toRemove) }}
+        {{ dup.canTrash ? t.delete(s.toRemove) : t.moveAside(s.toRemove) }}
       </button>
     }
     <button type="button" class="btn" (click)="close()">{{ t.close }}</button>
   </header>
-  <p class="help">{{ dup.canRemove ? t.help : t.webNote }}</p>
+  <p class="help">{{ dup.canRemove() ? t.help : t.webNote }}</p>
   @if (dup.cancelled() && dup.stats(); as stats) {
     <p class="help" role="status">{{ t.cancelledNote(stats.left) }}</p>
   }
@@ -110,7 +113,7 @@
               }
               <span class="path">{{ c.book.relPath }}</span>
               <span class="buttons">
-                @if (dup.canRemove && c.state !== 'same' && c.state !== 'shown') {
+                @if (c.state !== 'same' && c.state !== 'shown') {
                   @if (c.state !== 'keep') {
                     <button type="button" class="btn" (click)="keep(c, i)">{{ t.keepThis }}</button>
                   }

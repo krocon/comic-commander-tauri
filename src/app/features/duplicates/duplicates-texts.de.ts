@@ -1,4 +1,4 @@
-import type { DupLeft, PageGap } from '../../core/duplicates/duplicates.models';
+import type { DupLeft, PageGap, RemoveWay } from '../../core/duplicates/duplicates.models';
 import { bytes, num } from '../../core/i18n/format';
 import type { Translation } from '../../core/i18n/i18n';
 import type { DuplicatesTextsEn } from './duplicates-texts';
@@ -6,6 +6,11 @@ import type { DuplicatesTextsEn } from './duplicates-texts';
 const books = (n: number) => (n === 1 ? '1 Buch' : `${num(n)} Bücher`);
 const booksDat = (n: number) => (n === 1 ? '1 Buch' : `${num(n)} Büchern`);
 const groups = (n: number) => (n === 1 ? '1 Gruppe' : `${num(n)} Gruppen`);
+const copies = (n: number) => (n === 1 ? '1 Exemplar' : `${num(n)} Exemplare`);
+const TO: Record<RemoveWay, string> = {
+  trash: 'in den Papierkorb',
+  move: 'in den Dubletten-Ordner',
+};
 const pages = (n: number) => (n === 1 ? '1 Seite' : `${num(n)} Seiten`);
 const AT: Record<PageGap['at'], string> = {
   start: 'am Anfang',
@@ -25,7 +30,7 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   stageScan: 'Demselben Band in einem anderen Scan – vergleicht alle Seiten der möglichen Treffer',
   stageName: 'Demselben Namen (Band 01 / Band 1) – ein Vorschlag, den du bestätigst',
   markSimilar:
-    'Exemplare mit denselben Seiten gleich für den Papierkorb markieren (sonst nur identische Dateien – die anderen bestätigst du je Gruppe)',
+    'Exemplare mit denselben Seiten gleich zum Entfernen markieren (sonst nur identische Dateien – die anderen bestätigst du je Gruppe)',
   markScan:
     'Auch einen anderen Scan desselben Bandes markieren, wenn mindestens 90 % der Seiten gleich sind (schwarz-weiß oder eine andere Sprache kann gleich aussehen)',
   scope: 'Wo gesucht wird',
@@ -107,7 +112,7 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
     percent === null ? 'Duplikate …' : `Duplikate ${percent} %${left === null ? '' : ` · ${left}`}`,
   viewTitle: (category: string) => `Duplikate · ${category}`,
   summary: (g: number, b: number) => `${groups(g)}, ${books(b)}`,
-  toRemove: (n: number, size: number) => `${num(n)} in den Papierkorb (${bytes(size)})`,
+  toRemove: (n: number, size: number) => `${num(n)} zu entfernen (${bytes(size)})`,
   undecided: (n: number) => `${num(n)} unentschieden`,
   groupsLabel: 'Gruppen',
   copiesLabel: (pos: number, count: number, kind: string) =>
@@ -129,21 +134,12 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   },
   state: {
     keep: 'Bleibt',
-    remove: 'In den Papierkorb',
+    remove: 'Wird entfernt',
     suggested: 'Ein Exemplar? – du entscheidest',
     same: 'Dieselbe Datei (anderer Name)',
     open: 'Unentschieden',
     shown: 'Kein Exemplar – nur zur Ansicht',
   },
-  stateWeb: {
-    keep: 'Würde bleiben',
-    remove: 'Überzählig',
-    suggested: 'Ein Exemplar? – sieh es dir an',
-    same: 'Dieselbe Datei (anderer Name)',
-    open: 'Unentschieden',
-    shown: 'Kein Exemplar – nur zur Ansicht',
-  },
-  spare: (n: number, size: number) => `${num(n)} überzählig (${bytes(size)})`,
   reason: (rule: string) => `weil: ${rule}`,
   reasonManual: 'von dir gewählt',
   facts: (format: string, size: number) => `${format} · ${bytes(size)}`,
@@ -174,28 +170,78 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   unmark: 'Nicht entfernen',
   read: 'Lesen',
   applyRules: 'Regeln anwenden',
-  delete: (n: number) => (n === 0 ? 'In den Papierkorb …' : `${num(n)} in den Papierkorb …`),
+  delete: (n: number) => (n === 0 ? 'Aufräumen …' : `${num(n)} aufräumen …`),
+  moveAside: (n: number) =>
+    n === 0 ? 'In den Dubletten-Ordner …' : `${num(n)} in den Dubletten-Ordner …`,
+  script: 'Skript exportieren …',
   rules: 'Regeln …',
-  help: 'Enter behält ein Exemplar, die Leertaste markiert eins, Entf legt die markierten in den Papierkorb.',
+  help: 'Enter behält ein Exemplar, die Leertaste markiert eins, Entf räumt die markierten auf.',
   webNote:
-    'Im Browser werden die Exemplare nur gezeigt – entfernen kann sie die Desktop-App, der Server löscht nie ein Buch.',
+    'Enter behält ein Exemplar, die Leertaste markiert eins. Dieser Server entfernt keine Bücher: Exportiere ein Skript und führe es selbst aus, oder nimm die Desktop-App.',
   empty: 'Keine Duplikate mehr.',
-  dedupeTitle: 'Exemplare in den Papierkorb legen',
-  dedupeIntro: (n: number, g: number, size: number) =>
-    `${books(n)} aus ${groups(g)} ${n === 1 ? 'kommt' : 'kommen'} in den Papierkorb (${bytes(size)}). Jedes wird unmittelbar davor noch einmal geprüft – eine Datei, die sich seit der Suche geändert hat, bleibt.`,
+  dedupeTitle: { trash: 'Duplikate aufräumen', move: 'In den Dubletten-Ordner verschieben' },
+  wayLegend: 'Wohin',
+  wayTrash: 'In den Papierkorb',
+  wayMove: 'In den Dubletten-Ordner',
+  wayFolder: (path: string) => `Ordner: ${path}`,
+  wayNoFolder: 'Noch kein Ordner gewählt.',
+  wayFolderHint:
+    'Ein leerer Ordner auf demselben Laufwerk. Der Pfad unterhalb der Kategorie bleibt erhalten, Scans lassen den Ordner aus, und geleert wird er von dir.',
+  chooseFolder: 'Ordner wählen …',
+  onlyCertain: (n: number) =>
+    `${books(n)} ${n === 1 ? 'ist' : 'sind'} nicht dabei: Der Server verschiebt nur Exemplare mit denselben Bytes oder durchgehend denselben Seiten.`,
+  dedupeCovers: (n: number) =>
+    n === 1
+      ? '1 Vorschaubild daneben konnte nicht mitgehen.'
+      : `${num(n)} Vorschaubilder daneben konnten nicht mitgehen.`,
+  dedupeIntro: (n: number, g: number, size: number, way: RemoveWay) =>
+    `${books(n)} aus ${groups(g)} ${n === 1 ? 'kommt' : 'kommen'} ${TO[way]} (${bytes(size)}), Vorschaubilder daneben gehen mit. Jedes wird unmittelbar davor noch einmal geprüft – eine Datei, die sich seit der Suche geändert hat, bleibt.`,
   dedupeKeep: 'bleibt',
-  dedupeRemove: 'in den Papierkorb',
+  dedupeRemove: TO,
   dedupeSkippedGroups: (n: number) =>
     `${groups(n)} ohne Entscheidung ${n === 1 ? 'bleibt, wie sie ist' : 'bleiben, wie sie sind'}.`,
   dedupePartial:
     'Die Suche wurde abgebrochen: Unter den nicht angesehenen Büchern kann ein besseres Exemplar sein.',
-  dedupeConfirm: (n: number) => `${num(n)} in den Papierkorb legen`,
+  dedupeConfirm: (n: number, way: RemoveWay) =>
+    way === 'trash'
+      ? `${num(n)} in den Papierkorb legen`
+      : `${num(n)} in den Dubletten-Ordner verschieben`,
   dedupeRunning: (done: number, total: number) => `${num(done)} / ${num(total)}`,
-  dedupeDone: (n: number, size: number) =>
-    n === 0
-      ? 'Nichts wurde in den Papierkorb gelegt.'
-      : `${books(n)} in den Papierkorb gelegt (${bytes(size)}).`,
+  dedupeDone: (n: number, size: number, way: RemoveWay) => {
+    const did = way === 'trash' ? 'gelegt' : 'verschoben';
+    return n === 0
+      ? `Nichts wurde ${TO[way]} ${did}.`
+      : `${books(n)} ${TO[way]} ${did} (${bytes(size)}).`;
+  },
   dedupeCancelled: 'Abgebrochen – der Rest bleibt, wo er ist.',
   dedupeSkipped: (n: number) =>
     `${books(n)} ${n === 1 ? 'blieb' : 'blieben'}, wo ${n === 1 ? 'es ist' : 'sie sind'}:`,
+  scriptTitle: 'Aufräum-Skript exportieren',
+  scriptIntro: (n: number, size: number) =>
+    `Ein Shell-Skript für ${copies(n)} (${bytes(size)}), das du liest und selbst ausführst, dort, wo die Sammlung liegt – der Comic Commander führt es nie aus. Vor jedem Schritt prüft es die Dateien noch einmal.`,
+  scriptAction: 'Was das Skript tut',
+  scriptMove: 'Die Exemplare in einen Ordner verschieben',
+  scriptDelete: 'Die Exemplare endgültig löschen',
+  scriptTarget: 'Ordner für die Exemplare',
+  scriptTargetHint:
+    'Leer oder schon einmal dafür benutzt, mit dem Pfad, der dort gilt, wo das Skript läuft.',
+  scriptReplace: 'Anfang der Pfade ersetzen',
+  scriptReplaceHint:
+    'Wenn die Sammlung dort, wo das Skript läuft, anders heißt – im Container /comics, auf dem Host /mnt/user/Comics.',
+  scriptFrom: 'Anfang hier',
+  scriptTo: 'Anfang dort',
+  scriptPreview: 'Erste Schritte',
+  scriptUnmatched: (n: number) =>
+    `${n === 1 ? '1 Pfad beginnt' : `${num(n)} Pfade beginnen`} anders und ${n === 1 ? 'bleibt' : 'bleiben'} unverändert.`,
+  scriptLeftOut: (n: number) =>
+    `${copies(n)} ausgelassen: Namen mit Steuerzeichen können nicht in einem Skript stehen.`,
+  scriptSave: 'Speichern …',
+  scriptDownload: 'Herunterladen',
+  scriptStore: 'Auf dem Server ablegen',
+  scriptCopy: 'Kopieren',
+  scriptSaved: (name: string) => `Gespeichert: ${name}. Ausführen mit: sh <Datei>`,
+  scriptStored: (path: string) =>
+    `Abgelegt: ${path} – das ist der Pfad im Container; auf dem Host liegt es in dem Ordner, der auf /config zeigt. Dort ausführen mit: sh <Datei>`,
+  scriptCopied: 'Kopiert.',
+  scriptNotCopied: 'Das Kopieren ging nicht – bitte nimm die Datei.',
 };

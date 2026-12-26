@@ -2,7 +2,15 @@ import { forwardRef, inject, Injectable } from '@angular/core';
 import { call, callStream } from '../backend/call';
 import { HOST } from '../backend/host';
 import { backendUnavailable, FsError } from '../errors/fs-error';
-import { DedupeEvent, DedupeGroup, DupEvent, DupOptions } from './duplicates.models';
+import { AppInfo } from '../about/about.models';
+import {
+  DedupeEvent,
+  DedupeGroup,
+  DupEvent,
+  DupOptions,
+  DupScript,
+  ScriptOptions,
+} from './duplicates.models';
 
 /**
  * Typed facade of the duplicate commands (design 010); tests bind `FakeDuplicatesApi`. Bound to
@@ -11,8 +19,7 @@ import { DedupeEvent, DedupeGroup, DupEvent, DupOptions } from './duplicates.mod
 @Injectable({ providedIn: 'root', useClass: forwardRef(() => BackendDuplicatesApi) })
 export abstract class DuplicatesApi {
   /**
-   * `false` in a browser (design 010 §8): the server never deletes a book – the view shows the
-   * groups, but no way to remove copies.
+   * `false` in a browser (design 010 §8): the server has no trash and never deletes a book.
    */
   abstract readonly canRemove: boolean;
   /**
@@ -43,6 +50,40 @@ export abstract class DuplicatesApi {
     groups: DedupeGroup[],
     threshold: number,
     onEvent: (event: DedupeEvent) => void,
+  ): Promise<string>;
+  /**
+   * Moves copies into the duplicates folder (design 018 C) – of the settings (desktop app) or
+   * of the server's configuration; the request does not say which. Rejects like `startDedupe`,
+   * and with `invalid_move_dir`.
+   */
+  abstract startMove(
+    categoryId: string,
+    groups: DedupeGroup[],
+    threshold: number,
+    onEvent: (event: DedupeEvent) => void,
+  ): Promise<string>;
+  /** Joins the job that moves copies on the server, as `attachFind`. */
+  abstract attachDedupe(onEvent: (event: DedupeEvent) => void): Promise<string | null>;
+  /** Browser: the folder this server moves copies to; `null` = it does not. */
+  abstract serverMoveDir(): Promise<string | null>;
+  /** The clean-up as a shell script; `preview`: its first steps. Nothing runs it. */
+  abstract script(
+    categoryId: string,
+    groups: DedupeGroup[],
+    options: ScriptOptions,
+    preview: boolean,
+  ): Promise<DupScript>;
+  /** Desktop app: save dialog; the name of the file, `null` = closed. */
+  abstract saveScript(
+    categoryId: string,
+    groups: DedupeGroup[],
+    options: ScriptOptions,
+  ): Promise<string | null>;
+  /** Browser: stores the script in the exports folder of the server; its path there. */
+  abstract storeScript(
+    categoryId: string,
+    groups: DedupeGroup[],
+    options: ScriptOptions,
   ): Promise<string>;
   abstract pause(jobId: string, paused: boolean): Promise<void>;
   abstract cancel(jobId: string): Promise<void>;
@@ -115,6 +156,58 @@ export class BackendDuplicatesApi extends DuplicatesApi {
       run.see,
       run.lost,
     );
+  }
+
+  startMove(
+    categoryId: string,
+    groups: DedupeGroup[],
+    threshold: number,
+    onEvent: (event: DedupeEvent) => void,
+  ): Promise<string> {
+    const run = untilOver<DedupeEvent>(onEvent);
+    return callStream<string, DedupeEvent>(
+      'start_move_duplicates',
+      { categoryId, groups, threshold },
+      run.see,
+      run.lost,
+    );
+  }
+
+  attachDedupe(onEvent: (event: DedupeEvent) => void): Promise<string | null> {
+    if (this.host !== 'web') return Promise.resolve(null);
+    const run = untilOver<DedupeEvent>(onEvent);
+    return callStream<string | null, DedupeEvent>(
+      'attach_job',
+      { kind: 'dedupe' },
+      run.see,
+      run.lost,
+    );
+  }
+
+  async serverMoveDir(): Promise<string | null> {
+    if (this.host !== 'web') return null;
+    return (await call<AppInfo>('get_app_info')).duplicatesMoveDir ?? null;
+  }
+
+  script(
+    categoryId: string,
+    groups: DedupeGroup[],
+    options: ScriptOptions,
+    preview: boolean,
+  ): Promise<DupScript> {
+    return call<DupScript>('dedupe_script', { categoryId, groups, options, preview });
+  }
+
+  saveScript(
+    categoryId: string,
+    groups: DedupeGroup[],
+    options: ScriptOptions,
+  ): Promise<string | null> {
+    return call<string | null>('save_dedupe_script', { categoryId, groups, options });
+  }
+
+  storeScript(categoryId: string, groups: DedupeGroup[], options: ScriptOptions): Promise<string> {
+    return call<string>('store_dedupe_script', { categoryId, groups, options });
   }
 
   pause(jobId: string, paused: boolean): Promise<void> {

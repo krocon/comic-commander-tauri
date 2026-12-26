@@ -271,5 +271,42 @@ export interface DedupeSkipped {
 
 export type DedupeEvent =
   | { kind: 'progress'; done: number; total: number; bytesFreed: number; paused: boolean }
-  | { kind: 'done'; removed: string[]; skipped: DedupeSkipped[]; cancelled: boolean }
+  | {
+      kind: 'done';
+      removed: string[];
+      skipped: DedupeSkipped[];
+      /** Cover images next to removed books that could not go along. */
+      coversLeft: number;
+      cancelled: boolean;
+    }
   | { kind: 'failed'; error: FsError };
+
+/** Where copies go (design 018 C): the trash of the desktop, or the duplicates folder. */
+export type RemoveWay = 'trash' | 'move';
+
+/** What a server moves (= Rust `dedupe::only_certain`): copies whose bytes or pages all agree. */
+export function isCertain(relation: Relation): boolean {
+  return relation === 'identical' || relation === 'scan';
+}
+
+/** The clean-up script (= Rust `script::Options`). */
+export interface ScriptOptions {
+  action: 'move' | 'delete';
+  /** The folder the copies go to, as it is called where the script runs. */
+  target: string;
+  /** „Replace the beginning of the paths“: a container knows the library by another name. */
+  replace: { from: string; to: string } | null;
+}
+
+/** = Rust `script::Script`. */
+export interface DupScript {
+  /** The whole script – or, as a preview, its first steps. */
+  text: string;
+  copies: number;
+  bytes: number;
+  /** Copies left out: names that cannot stand in a script. */
+  skipped: number;
+  /** Paths without the beginning to replace. */
+  unmatched: number;
+  size: number;
+}
