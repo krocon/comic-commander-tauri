@@ -212,6 +212,8 @@
           class="input"
           type="text"
           spellcheck="false"
+          autocorrect="off"
+          autocapitalize="off"
           [title]="t.initialFilterHint"
           [value]="c.initialFilter"
           (input)="update({ initialFilter: text($event) })"

@@ -12,7 +12,9 @@ import type { Look } from './view-state';
 const EN = {
   gridLabel: 'Comic books',
   filter: 'Filter',
-  filterPlaceholder: 'Filter  (+must  -not)',
+  filterPlaceholder: 'Filter  (+must  -not  "in a row")',
+  filterHint:
+    'Words: at least one of them. +word must occur, -word must not. "words in a row" (or \'…\'): exactly one after the other.',
   filterCount: (shown: number, total: number) => `${num(shown)} / ${num(total)}`,
   clearFilter: 'Clear filter',
   thumbSize: 'Thumb size',

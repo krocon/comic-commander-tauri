@@ -281,6 +281,22 @@ describe('GridStore', () => {
     expect(grid.revealTick()).toBe(t0 + 1);
   });
 
+  it('finds phrases, also restored from the saved state, and groups without a hit go (019)', async () => {
+    const { grid, emit, categories } = await setup([category('c1'), category('c2')]);
+    emit(books('a/Der_Planet_ohne 1.cbz', 'b/Der rote Planet ohne 1.cbz', 'c/der-planet-ohne.cbz'));
+    grid.applyFilterNow(`'der planet o`);
+    expect(names(grid)).toEqual(['a/Der_Planet_ohne 1.cbz', 'c/der-planet-ohne.cbz']);
+    grid.applyFilterNow(`-'der planet ohne'`);
+    expect(names(grid)).toEqual(['b/Der rote Planet ohne 1.cbz']);
+    grid.setView('folders');
+    expect(grid.items()).toHaveLength(1);
+    await categories.select('c2');
+    TestBed.tick();
+    await categories.select('c1');
+    TestBed.tick();
+    expect(grid.filterText()).toBe(`-'der planet ohne'`);
+  });
+
   describe('views and levels (design 011)', () => {
     const library = () => [
       book('A/Asterix/Asterix 10.cbz'),
