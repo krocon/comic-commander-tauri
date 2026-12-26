@@ -2,8 +2,8 @@
 
 > Braucht: 004 (Filter), 011 (Feld-Begriffe) · Umfang: S · Branch `feat/filter-wortfolge` · reines Frontend (Phase 2
 > entfällt; Phasen 1 und 3 dürfen zusammengelegt werden – im Design festhalten)
-> Gemeinsame Regeln: [`000-arbeitsweise.md`](000-arbeitsweise.md). Vorgänger: `done/004-cover-grid.design.md` (Filter
-> `+/-`, legacy §6), `done/011-metadaten-serien.design.md` E8 (Feld-Begriffe, `"…"` für Werte mit Leerzeichen).
+> Gemeinsame Regeln: [`000-arbeitsweise.md`](../000-arbeitsweise.md). Vorgänger: `004-cover-grid.design.md` (Filter
+> `+/-`, legacy §6), `011-metadaten-serien.design.md` E8 (Feld-Begriffe, `"…"` für Werte mit Leerzeichen).
 
 ## Ziel
 

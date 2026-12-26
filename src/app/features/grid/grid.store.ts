@@ -20,7 +20,14 @@ import { filterKey, SortMode, sortBooksBy } from '../category/book-order';
 import { CategoryStore } from '../category/category.store';
 import { ReaderService } from '../reader/reader.service';
 import { bookInfo } from './book-info';
-import { hasFieldTerms, isEmptyFilter, matchesFilter, parseFilter } from './filter-logic';
+import {
+  hasFieldTerms,
+  hasPhrases,
+  isEmptyFilter,
+  matchesFilter,
+  parseFilter,
+  wordKey,
+} from './filter-logic';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { CursorMove, defaultDimIndex, moveCursor } from './grid-math';
 import { GRID_TEXTS } from './grid-texts';
@@ -66,6 +73,17 @@ function keyOf(b: BookEntry): string {
     keys.set(b, k);
   }
   return k;
+}
+
+/** `wordKey()` once per book object, and only when a phrase is in the filter (design 019). */
+const words = new WeakMap<BookEntry, string>();
+function wordsOf(b: BookEntry): string {
+  let w = words.get(b);
+  if (w === undefined) {
+    w = wordKey(keyOf(b));
+    words.set(b, w);
+  }
+  return w;
 }
 
 /**
@@ -141,7 +159,15 @@ export class GridStore {
     const all = this.sorted();
     if (isEmptyFilter(f)) return all;
     const fields = hasFieldTerms(f);
-    return all.filter((b) => matchesFilter(keyOf(b), f, fields ? () => bookInfo(b) : undefined));
+    const phrases = hasPhrases(f);
+    return all.filter((b) =>
+      matchesFilter(
+        keyOf(b),
+        f,
+        fields ? () => bookInfo(b) : undefined,
+        phrases ? () => wordsOf(b) : undefined,
+      ),
+    );
   });
   private readonly progressOf = (b: BookEntry): number | null => {
     const p = this.reader.positions()[b.id];

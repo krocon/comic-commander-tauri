@@ -1,7 +1,14 @@
 import { book } from '../../../testing/fixtures';
 import { filterKey } from '../category/book-order';
 import { bookInfo } from './book-info';
-import { hasFieldTerms, isEmptyFilter, matchesFilter, parseFilter } from './filter-logic';
+import {
+  hasFieldTerms,
+  hasPhrases,
+  isEmptyFilter,
+  matchesFilter,
+  parseFilter,
+  wordKey,
+} from './filter-logic';
 import catalog from './filter-logic.cases.json';
 
 const key = (relPath: string) => relPath.normalize('NFC').toLowerCase();
@@ -94,5 +101,62 @@ describe('filter-logic: field terms (design 011 E8)', () => {
   it('without field values a field term never matches', () => {
     expect(matchesFilter('a', parseFilter('series:a'))).toBe(false);
     expect(matchesFilter('a', parseFilter('-series:a'))).toBe(true);
+  });
+});
+
+describe('filter-logic: phrases in quotes (design 019)', () => {
+  for (const c of catalog.phrases) {
+    it(c.filter, () => {
+      const f = parseFilter(c.filter);
+      const hits = catalog.phraseFiles.filter((p) =>
+        matchesFilter(key(p), f, undefined, () => wordKey(key(p))),
+      );
+      expect(hits).toEqual(c.list);
+    });
+  }
+
+  it('keeps phrases apart from words and fields', () => {
+    const f = parseFilter(`+'der planet' -"band 2" 'x y asterix`);
+    expect(f.mustPhrases).toEqual([' der planet ']);
+    expect(f.notPhrases).toEqual([' band 2 ']);
+    expect(f.orPhrases).toEqual([' x y asterix']);
+    expect([...f.ors, ...f.musts, ...f.nots]).toEqual([]);
+    expect(hasPhrases(f) && !isEmptyFilter(f) && !hasFieldTerms(f)).toBe(true);
+    expect(isEmptyFilter(parseFilter(`'' -"" '`))).toBe(true);
+  });
+
+  it('asks for the words only when a phrase is there, and never matches without them', () => {
+    const words = vi.fn(() => ' a ');
+    expect(matchesFilter('a', parseFilter('+a -b'), undefined, words)).toBe(true);
+    expect(words).not.toHaveBeenCalled();
+    expect(matchesFilter('a', parseFilter(`'a'`))).toBe(false);
+  });
+
+  it('typing only narrows the hits', () => {
+    const text = `'der planet ohne titel`;
+    let last = catalog.phraseFiles.length;
+    for (let n = 1; n <= text.length; n++) {
+      const f = parseFilter(text.slice(0, n));
+      const hits = catalog.phraseFiles.filter((p) =>
+        matchesFilter(key(p), f, undefined, () => wordKey(key(p))),
+      ).length;
+      expect(hits, text.slice(0, n)).toBeLessThanOrEqual(last);
+      expect(hits, text.slice(0, n)).toBeGreaterThan(0);
+      last = hits;
+    }
+  });
+
+  it('values of fields take both kinds of quotes', () => {
+    const field = (t: string) => parseFilter(t).orFields.map((x) => x.text);
+    for (const q of [`"im roten"`, `'im roten'`, `„im roten“`, `’im roten’`, `'im roten`]) {
+      expect(field(`series:${q}`), q).toEqual(['im roten']);
+    }
+    const mixed = parseFilter(`+series:'l'incal noir' -'band 2' year:'1990-1999'`);
+    expect(mixed.mustFields[0].text).toBe(`l'incal noir`);
+    expect(mixed.notPhrases).toEqual([' band 2 ']);
+    expect(mixed.orFields[0]).toMatchObject({ field: 'year', from: 1990, to: 1999 });
+    // as before: the next straight quote ends it, others belong to the name
+    expect(field('series:"der „held“ x"')).toEqual(['der „held“ x']);
+    expect(parseFilter('series:"a"b')).toMatchObject({ orFields: [{ text: 'a' }], ors: ['b'] });
   });
 });

@@ -17,7 +17,9 @@ export function revealTextDe(): string {
 export const GRID_TEXTS_DE: Translation<GridTextsEn> = {
   gridLabel: 'Comics',
   filter: 'Filter',
-  filterPlaceholder: 'Filter  (+muss  -nicht)',
+  filterPlaceholder: 'Filter  (+muss  -nicht  "Wortfolge")',
+  filterHint:
+    'Wörter: mindestens eins davon. +wort muss vorkommen, -wort darf nicht. "mehrere Wörter" (oder \'…\'): genau hintereinander.',
   filterCount: (shown: number, total: number) => `${num(shown)} / ${num(total)}`,
   clearFilter: 'Filter leeren',
   thumbSize: 'Cover-Größe',

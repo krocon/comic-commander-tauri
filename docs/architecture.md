@@ -137,6 +137,7 @@
 | A80 | **Dubletten-Ordner** (018 C.2/C.3): derselbe Job und dieselben Prüfungen wie A75, nur der letzte Schritt ist ein Umbenennen **ohne Ersetzen** (`platform::rename_noreplace`) nach `<Ordner>/<relPath>` – nie kopieren, also nie über Laufwerksgrenzen (`other_drive`). Der Ordner muss leer oder durch die Merkdatei `.cc-duplicates` gekennzeichnet sein, darf keine Kategorie sein oder enthalten und kein Link sein; der Scan lässt jeden so gekennzeichneten Ordner aus. Vorschaubilder neben dem Buch gehen mit, wenn kein bleibendes Buch des Ordners dasselbe Bild nutzt (`duplicates::covers`). Der Server kann das nur mit `CC_DUPLICATES_MOVE_DIR` (verlangt `CC_PASSWORD`); ohne die Variable gibt es den Befehl nicht (404), ein Ziel in der Anfrage wird abgelehnt, und es gehen nur `identical` und `scan` | auf einem NAS gibt es keinen Papierkorb; verschieben lässt sich zurücknehmen, und der Server löscht weiterhin nie ein Buch |
 | A81 | **Aufräum-Skript** (018 C.4, `duplicates::script`): POSIX-`sh`, jeder Name einfach quotiert, Namen mit Steuer- oder Bidi-Zeichen ausgelassen und gezählt; prüft je Schritt Größe, Inode und (bei gleichen Bytes) den Inhalt und hält an, wenn das behaltene Buch fehlt; verschiebt nie auf ein anderes Laufwerk (`df -P`). Ablage auf dem Server nur mit `CC_PASSWORD` (`AppInfo.storesScripts`, sonst 404 und nur der Download), nur unter `<config>/exports/` mit einem Namen des Servers (50 Dateien, 256 MiB, voll → abgelehnt) | wer dem Container keine Schreibrechte gibt, räumt selbst auf; **die App führt nie ein Skript aus** |
 | A82 | **Restzeit nur für die laufende Phase** (018 D, `duplicates::pace`): Tempo der letzten drei Minuten, Bücher aus dem Cache zählen null, nichts vor 10 s und 5 Büchern. Abgebrochen zeigt die Suche die Gruppen, die schon feststehen; wessen Seiten noch nicht verglichen sind, ist gekennzeichnet (`open`) und wird nie vorgemarkt | die Phasen sind verschieden schnell; lieber keine Angabe als eine geratene |
+| A83 | **Wortfolge im Filter** `'…'`/`"…"` (auch typografisch, `+`/`-`): ganze Wörter direkt hintereinander im Pfad, Trennzeichen egal; Suche als `includes()` im `wordKey()` je Buch-Objekt, gebildet erst mit der ersten Folge | ein regulärer Ausdruck je Buch wäre langsamer; alte Filter bleiben gleich | 019 E1–E7 |
 
 ## DTO-Vertrag
 
@@ -282,7 +283,8 @@ Ordnern, 1024 × 768: 30 × Bild-ab inkl. `xdotool` **1,8 s im Regal** gegen 1,0
 (10 Schritte auf einmal) ohne leere Bilder, die Bücher stehen nach ≤ 2 Bildern auf ihren Böden. Mehr DOM je Buch
 (Falz, Schatten, Etikett) kostet; auf dem Mac (GPU) nachmessen.
 
-Filter über 50 000 Bücher (Vitest, `filter-logic.perf.spec.ts`) deutlich < 50 ms; 30 × Bild-ab in 1,3 s inkl.
+Filter über 50 000 Bücher (Vitest, `filter-logic.perf.spec.ts`) deutlich < 50 ms (Wortfolge über 80 000: ~23 ms, beim
+ersten Mal ~63 ms, Design 019); 30 × Bild-ab in 1,3 s inkl.
 `xdotool` (Debug); `Ctrl+End` sofort. Im Debug-Build ist der IPC-Transport der Engpass (~0,5 MB/s; Rust 0,7 s,
 Frontend 40–60 ms je Ereignis). Auf dem Mac nachmessen.
 

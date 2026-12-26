@@ -33,11 +33,404 @@
     { "filter": "-BESSY +bessy", "count": 0 },
     {
       "filter": "+BESSY -aufStand tal TOD -silber",
-      "list": ["b/Bessy/010_Bessy_ _Dem_Tod_entronnen.cbr", "b/Bessy/010_Bessy_ _Dem_Tod_entronnen.jpg"]
+      "list": [
+        "b/Bessy/010_Bessy_ _Dem_Tod_entronnen.cbr",
+        "b/Bessy/010_Bessy_ _Dem_Tod_entronnen.jpg"
+      ]
     },
     { "filter": "hägar", "count": 2 },
     { "filter": "+hägar", "count": 2 },
     { "filter": "🦸", "count": 1 },
     { "filter": "+spider -spider-man", "list": ["s/Spiderman/Spiderman 01.cbz"] }
+  ],
+  "phraseFiles": [
+    "p/Der_Planet_ohne_Wiederkehr.cbr",
+    "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+    "p/der-planet-ohne.pdf",
+    "p/Der_Planet-ohne Namen Band 10.cbz",
+    "p/Der rote Planet ohne Namen Band 01.cbz",
+    "p/Planet ohne der.cbz",
+    "p/Wunder_Planeten ohne.cbz",
+    "p/Der Planet/ohne/Titel.cbz",
+    "p/Märchen_über_Könige.cbz",
+    "p/Märchen über Könige 2.cbz",
+    "p/L'Incal noir 01.cbz",
+    "p/Rock'n'Roll Band.cbz",
+    "p/D'Artagnan.cbz",
+    "p/Spider-Man 2 005.cbz",
+    "p/Spider-Man 20.cbz"
+  ],
+  "phrases": [
+    {
+      "filter": "'der planet ohne'",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "\"der planet ohne\"",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "+'der planet ohne'",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "„der planet ohne“",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "“Der Planet ohne”",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "‚der planet ohne‘",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "‘der planet ohne’",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "«der planet ohne»",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "»der planet ohne«",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "'der_planet-ohne'",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "-'der planet ohne'",
+      "list": [
+        "p/Der rote Planet ohne Namen Band 01.cbz",
+        "p/Planet ohne der.cbz",
+        "p/Wunder_Planeten ohne.cbz",
+        "p/Märchen_über_Könige.cbz",
+        "p/Märchen über Könige 2.cbz",
+        "p/L'Incal noir 01.cbz",
+        "p/Rock'n'Roll Band.cbz",
+        "p/D'Artagnan.cbz",
+        "p/Spider-Man 2 005.cbz",
+        "p/Spider-Man 20.cbz"
+      ]
+    },
+    { "filter": "'ohne planet der'", "list": [] },
+    {
+      "filter": "'der planet'",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "'der'",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der rote Planet ohne Namen Band 01.cbz",
+        "p/Planet ohne der.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    { "filter": "'planet ohne titel'", "list": ["p/Der Planet/ohne/Titel.cbz"] },
+    {
+      "filter": "'der planet o",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "'der pl",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "'der ",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der rote Planet ohne Namen Band 01.cbz",
+        "p/Planet ohne der.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    {
+      "filter": "-'der planet o",
+      "list": [
+        "p/Der rote Planet ohne Namen Band 01.cbz",
+        "p/Planet ohne der.cbz",
+        "p/Wunder_Planeten ohne.cbz",
+        "p/Märchen_über_Könige.cbz",
+        "p/Märchen über Könige 2.cbz",
+        "p/L'Incal noir 01.cbz",
+        "p/Rock'n'Roll Band.cbz",
+        "p/D'Artagnan.cbz",
+        "p/Spider-Man 2 005.cbz",
+        "p/Spider-Man 20.cbz"
+      ]
+    },
+    {
+      "filter": "''",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der rote Planet ohne Namen Band 01.cbz",
+        "p/Planet ohne der.cbz",
+        "p/Wunder_Planeten ohne.cbz",
+        "p/Der Planet/ohne/Titel.cbz",
+        "p/Märchen_über_Könige.cbz",
+        "p/Märchen über Könige 2.cbz",
+        "p/L'Incal noir 01.cbz",
+        "p/Rock'n'Roll Band.cbz",
+        "p/D'Artagnan.cbz",
+        "p/Spider-Man 2 005.cbz",
+        "p/Spider-Man 20.cbz"
+      ]
+    },
+    {
+      "filter": "\"\"",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der rote Planet ohne Namen Band 01.cbz",
+        "p/Planet ohne der.cbz",
+        "p/Wunder_Planeten ohne.cbz",
+        "p/Der Planet/ohne/Titel.cbz",
+        "p/Märchen_über_Könige.cbz",
+        "p/Märchen über Könige 2.cbz",
+        "p/L'Incal noir 01.cbz",
+        "p/Rock'n'Roll Band.cbz",
+        "p/D'Artagnan.cbz",
+        "p/Spider-Man 2 005.cbz",
+        "p/Spider-Man 20.cbz"
+      ]
+    },
+    {
+      "filter": "-''",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der rote Planet ohne Namen Band 01.cbz",
+        "p/Planet ohne der.cbz",
+        "p/Wunder_Planeten ohne.cbz",
+        "p/Der Planet/ohne/Titel.cbz",
+        "p/Märchen_über_Könige.cbz",
+        "p/Märchen über Könige 2.cbz",
+        "p/L'Incal noir 01.cbz",
+        "p/Rock'n'Roll Band.cbz",
+        "p/D'Artagnan.cbz",
+        "p/Spider-Man 2 005.cbz",
+        "p/Spider-Man 20.cbz"
+      ]
+    },
+    {
+      "filter": "+\"\"",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der rote Planet ohne Namen Band 01.cbz",
+        "p/Planet ohne der.cbz",
+        "p/Wunder_Planeten ohne.cbz",
+        "p/Der Planet/ohne/Titel.cbz",
+        "p/Märchen_über_Könige.cbz",
+        "p/Märchen über Könige 2.cbz",
+        "p/L'Incal noir 01.cbz",
+        "p/Rock'n'Roll Band.cbz",
+        "p/D'Artagnan.cbz",
+        "p/Spider-Man 2 005.cbz",
+        "p/Spider-Man 20.cbz"
+      ]
+    },
+    {
+      "filter": "'",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der rote Planet ohne Namen Band 01.cbz",
+        "p/Planet ohne der.cbz",
+        "p/Wunder_Planeten ohne.cbz",
+        "p/Der Planet/ohne/Titel.cbz",
+        "p/Märchen_über_Könige.cbz",
+        "p/Märchen über Könige 2.cbz",
+        "p/L'Incal noir 01.cbz",
+        "p/Rock'n'Roll Band.cbz",
+        "p/D'Artagnan.cbz",
+        "p/Spider-Man 2 005.cbz",
+        "p/Spider-Man 20.cbz"
+      ]
+    },
+    {
+      "filter": "-\"",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der rote Planet ohne Namen Band 01.cbz",
+        "p/Planet ohne der.cbz",
+        "p/Wunder_Planeten ohne.cbz",
+        "p/Der Planet/ohne/Titel.cbz",
+        "p/Märchen_über_Könige.cbz",
+        "p/Märchen über Könige 2.cbz",
+        "p/L'Incal noir 01.cbz",
+        "p/Rock'n'Roll Band.cbz",
+        "p/D'Artagnan.cbz",
+        "p/Spider-Man 2 005.cbz",
+        "p/Spider-Man 20.cbz"
+      ]
+    },
+    {
+      "filter": "' - '",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der rote Planet ohne Namen Band 01.cbz",
+        "p/Planet ohne der.cbz",
+        "p/Wunder_Planeten ohne.cbz",
+        "p/Der Planet/ohne/Titel.cbz",
+        "p/Märchen_über_Könige.cbz",
+        "p/Märchen über Könige 2.cbz",
+        "p/L'Incal noir 01.cbz",
+        "p/Rock'n'Roll Band.cbz",
+        "p/D'Artagnan.cbz",
+        "p/Spider-Man 2 005.cbz",
+        "p/Spider-Man 20.cbz"
+      ]
+    },
+    {
+      "filter": "'der planet ohne' incal",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der Planet ohne Wiederkehr (Band 1).cbz",
+        "p/der-planet-ohne.pdf",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz",
+        "p/L'Incal noir 01.cbz"
+      ]
+    },
+    {
+      "filter": "'incal noir' 'planet ohne der'",
+      "list": ["p/Planet ohne der.cbz", "p/L'Incal noir 01.cbz"]
+    },
+    { "filter": "+'der planet' +'band 10'", "list": ["p/Der_Planet-ohne Namen Band 10.cbz"] },
+    {
+      "filter": "+'der planet ohne' -'band 1' -pdf",
+      "list": [
+        "p/Der_Planet_ohne_Wiederkehr.cbr",
+        "p/Der_Planet-ohne Namen Band 10.cbz",
+        "p/Der Planet/ohne/Titel.cbz"
+      ]
+    },
+    { "filter": "'band 1'", "list": ["p/Der Planet ohne Wiederkehr (Band 1).cbz"] },
+    { "filter": "'band 10'", "list": ["p/Der_Planet-ohne Namen Band 10.cbz"] },
+    { "filter": "'band 01'", "list": ["p/Der rote Planet ohne Namen Band 01.cbz"] },
+    { "filter": "'spider-man 2'", "list": ["p/Spider-Man 2 005.cbz"] },
+    { "filter": "'5'", "list": [] },
+    { "filter": "'005'", "list": ["p/Spider-Man 2 005.cbz"] },
+    {
+      "filter": "'märchen über könige'",
+      "list": ["p/Märchen_über_Könige.cbz", "p/Märchen über Könige 2.cbz"]
+    },
+    {
+      "filter": "'märchen über'",
+      "list": ["p/Märchen_über_Könige.cbz", "p/Märchen über Könige 2.cbz"]
+    },
+    { "filter": "d'artagnan", "list": ["p/D'Artagnan.cbz"] },
+    { "filter": "rock'n'roll", "list": ["p/Rock'n'Roll Band.cbz"] },
+    { "filter": "l'incal", "list": ["p/L'Incal noir 01.cbz"] },
+    { "filter": "\"l'incal noir\"", "list": ["p/L'Incal noir 01.cbz"] },
+    { "filter": "'l'incal noir'", "list": ["p/L'Incal noir 01.cbz"] },
+    { "filter": "'rock'n'roll band'", "list": ["p/Rock'n'Roll Band.cbz"] },
+    { "filter": "+'der planet' ohne'", "list": [] }
   ]
 }

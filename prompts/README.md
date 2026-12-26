@@ -38,9 +38,9 @@ in beliebiger Reihenfolge, 008 → 009, dann 010–013.
 | 015 | [015-regalansicht.md](done/015-regalansicht.md) | Darstellung „Regal“ wie die iBooks-Fotos (`img*.png`): Holzrückwand, Seitenwände, Böden mit Schatten, Bildfragmente; umschaltbar zum Raster | 004, 008, 011 | M–L | ✅ 24.10.2026 |
 | 016 | [016-unraid-docker.design.md](done/016-unraid-docker.design.md) | Unraid/Docker: Server-Modus (HTTP statt Tauri-IPC, Oberfläche im Browser), Container-Image, Unraid-Vorlage – Auftrag steht im Design-Dokument | 002–008, 011, 014, 015 | L | ✅ 07.12.2026 (Abnahme auf Unraid teilweise offen: `docs/unraid.md`) |
 | 018 | [018-dubletten-anderer-scan.md](done/018-dubletten-anderer-scan.md) | Dubletten: derselbe Band als anderer Scan (Kandidaten + Abgleich aller Seiten), Regeln „welches bleibt“ (vollständiger, Toleranz bei der Auflösung, Schlussentscheid für byte-gleiche), Aufräumen in einen Dubletten-Ordner (im Server nur mit Schalter am Container) oder als Skript, Vorschaubilder gehen mit; Abbrechen zeigt ein Zwischenergebnis, der Cache wird während des Laufs gespeichert, Dauer und Restzeit je Phase; Messwerkzeug [`018-messung/`](done/018-messung/) | 010, 011, 016 | L | ✅ 26.12.2026 (Docker, Unraid, NAS und echtes Fenster nicht geprüft; keine größere Demo-Basis) |
-| 019 | [019-filter-wortfolge.md](019-filter-wortfolge.md) | Filter: Wortfolge in `'…'` oder `"…"` (Wörter direkt hintereinander, Trennzeichen egal), auch als `+'…'` und Ausschluss `-'…'` | 004, 011 | S | offen |
+| 019 | [019-filter-wortfolge.md](done/019-filter-wortfolge.md) | Filter: Wortfolge in `'…'` oder `"…"` (Wörter direkt hintereinander, Trennzeichen egal), auch als `+'…'` und Ausschluss `-'…'` | 004, 011 | S | ✅ 26.12.2026 (echtes Fenster, Windows und Linux nicht geprüft) |
 
-001–018 sind umgesetzt (Stand 26.12.2026). **Offen: 019** (klein, reines Frontend).
+001–019 sind umgesetzt (Stand 26.12.2026).
 
 ## Weitere Aufträge (keine Features der App)
 

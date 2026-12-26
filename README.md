@@ -34,7 +34,9 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   the old Comic Commander left behind (`Band.jpg`, `Band_xl.jpg`) are used; new covers live in the app cache (2 GiB
   at most, adjustable) and are there at once on the next start. Broken or encrypted books show their format.
 - **Cover grid**: borderless across the whole width, the toolbar floats above it. Filter as in the old Comic
-  Commander (`asterix obelix` = one of them, `+asterix` = must, `-album` = must not), “Thumb size” from the category,
+  Commander (`asterix obelix` = one of them, `+asterix` = must, `-album` = must not). **Words in quotes** must stand
+  one right after the other: `'der planet ohne'` finds `Der_Planet_ohne_Wiederkehr` and `der-planet-ohne`, but not
+  `Der rote Planet ohne …`; whole words, `"…"` works as well, also `+'…'` and `-'…'`. “Thumb size” from the category,
   order by folder and name, file name, date or size. The app remembers filter, size, order and position per
   category. On Retina displays the large covers are loaded automatically.
 - **Series and folders**: three views (toolbar buttons or `Ctrl/⌘ + Shift + L / S / D`) – all books, **by series**

@@ -154,7 +154,7 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
                               (Menü-Button nach APG), book-order.ts (Intl.Collator, Sortierarten, NFC-Filterschlüssel)
   app/features/grid/          Cover-Grid (004): GridStore (Filter, Sortierung, Größe, Cursor, Aktionen, Ansichtszustand),
                               CoverGrid (TableSignalComponent, Tastatur, Live-Region), cover-renderer.ts (DOM, .cc-cover
-                              in styles.css), BookMenu, rein: filter-logic (+ .cases.json, Felder series:/year:),
+                              in styles.css), BookMenu, rein: filter-logic (+ .cases.json, Felder series:/year:, Wortfolgen '…' = `wordKey`),
                               book-info (Serie/Nummer, + .cases.json), grouping (Ansichten, Ebenen), grid-math,
                               view-state (v3: + look), cover-retries; Regal (015): shelf-math (Layout, rein),
                               shelf-backdrop (Holz im Scroll-Viewport), shelf.css (global, von styles.css importiert)

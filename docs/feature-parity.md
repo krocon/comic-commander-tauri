@@ -63,7 +63,7 @@ als Server. Die Abweichungen folgen den sieben Lücken aus legacy §10 und sind 
 |---|---|---|---|
 | GuiExpert Cover-Grid, randlos, Breite folgt dem Fenster | ✅ | `TableSignalComponent`, Renderer ohne Angular | `grid-math.spec.ts`, `cover-renderer.spec.ts`, 004 E2E |
 | Thumb-Größe wählbar, je Kategorie gemerkt | ✅ | dazu `Ctrl/⌘ +/−` | `grid.store.spec.ts › orders, sizes and moves the cursor` |
-| Filter `+muss -nicht wort`, entprellt, je Kategorie gemerkt, „gefiltert / gesamt“ | ✅ | gleiche Syntax (Katalog aus der Vorlage), dazu `series:`, `year:`, `writer:`, `publisher:` | `filter-logic.spec.ts` + `filter-logic.cases.json` |
+| Filter `+muss -nicht wort`, entprellt, je Kategorie gemerkt, „gefiltert / gesamt“ | ✅ | gleiche Syntax (Katalog aus der Vorlage), dazu `series:`, `year:`, `writer:`, `publisher:` und Wortfolgen in `'…'`/`"…"` | `filter-logic.spec.ts` + `filter-logic.cases.json` |
 | Filterfeld unten | 🟡 | oben in der schwebenden Toolbar (Zielbild 004) | 004 E2E |
 | Serie filtern (`extractSeriesFilter`) | ✅ | gleiche Heuristik, ComicInfo hat Vorrang | `book-info.spec.ts`, `grid.store.spec.ts › filters the series and runs the actions by ids` |
 | Klick aufs Cover → Overlay: View, Download, Filter Series, Cancel | 🟡 | Klick/Enter liest; Aktionsmenü (Rechtsklick, Menütaste): Lesen, Standard-App, im Finder zeigen, Serie filtern, Pfad kopieren – im Browser „Download“ | `book-menu.spec.ts` |
