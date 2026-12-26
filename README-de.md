@@ -36,9 +36,11 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   (höchstens 2 GiB, einstellbar) und erscheinen beim nächsten Start sofort. Kaputte oder verschlüsselte Bücher zeigen das
   Format-Kürzel.
 - **Cover-Grid**: randlos über die ganze Breite, die Toolbar schwebt darüber. Filter wie im alten Comic Commander
-  (`asterix obelix` = eins davon, `+asterix` = muss, `-album` = darf nicht), „Thumb size“ aus der Kategorie,
-  Sortierung nach Ordner und Name, Dateiname, Datum oder Größe. Filter, Größe, Sortierung und Position merkt sich
-  die App je Kategorie. Auf Retina werden automatisch die großen Cover geladen.
+  (`asterix obelix` = eins davon, `+asterix` = muss, `-album` = darf nicht). **Wörter in Anführungszeichen**
+  müssen direkt hintereinander stehen: `'der planet ohne'` findet `Der_Planet_ohne_Wiederkehr` und `der-planet-ohne`,
+  aber nicht `Der rote Planet ohne …`; ganze Wörter, `"…"` geht genauso, auch `+'…'` und `-'…'`. „Thumb size“
+  aus der Kategorie, Sortierung nach Ordner und Name, Dateiname, Datum oder Größe. Filter, Größe, Sortierung
+  und Position merkt sich die App je Kategorie. Auf Retina werden automatisch die großen Cover geladen.
 - **Serien und Ordner**: drei Ansichten (Toolbar-Knöpfe oder `Ctrl/⌘ + Shift + L / S / D`) – alle Bücher, **nach
   Serie** (eine Kachel je Serie mit Cover des ersten Bands, Anzahl und Lesefortschritt; Klick zeigt die Bände in
   Nummernfolge) und **nach Ordner** (Breadcrumb, `Backspace` eine Ebene hoch). Serie und Nummer kommen aus der
