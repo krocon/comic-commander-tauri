@@ -296,6 +296,12 @@ describe('SettingsStore', () => {
       expect(sneaky.warnings).toEqual([
         { code: 'not_imported', key: 'covers.writeSidecars', file: null },
       ]);
+      // nor where copies of books are moved to (design 018 E7)
+      const place = store.importText(bundle({ 'duplicates.moveDir': '/somewhere' }));
+      expect(store.get('duplicates.moveDir')).toBe('');
+      expect(place.warnings).toEqual([
+        { code: 'not_imported', key: 'duplicates.moveDir', file: null },
+      ]);
       store.set('covers.writeSidecars', true);
       store.importText(bundle({ 'reader.rtl': false }));
       expect(store.get('covers.writeSidecars')).toBe(true);

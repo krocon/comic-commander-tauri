@@ -7,7 +7,10 @@ import {
   DupGroup,
   DupMember,
   DupOptions,
+  DupPair,
+  DupScript,
   DupStats,
+  ScriptOptions,
 } from '../app/core/duplicates/duplicates.models';
 import { FsError } from '../app/core/errors/fs-error';
 
@@ -17,12 +20,29 @@ import { FsError } from '../app/core/errors/fs-error';
  */
 @Injectable()
 export class FakeDuplicatesApi extends DuplicatesApi {
-  /** `false` plays the browser: no way to remove copies. */
+  /** `false` plays the browser: no trash. */
+  /** The server has a password and stores scripts. */
+  canStoreScripts = true;
   canRemove = true;
   readonly calls: string[] = [];
   /** The arguments of the starts, in order. */
-  readonly finds: { categoryId: string; options: DupOptions }[] = [];
+  readonly finds: { categoryId: string; options: DupOptions; bookIds?: readonly string[] }[] = [];
   readonly dedupes: { categoryId: string; groups: DedupeGroup[]; threshold: number }[] = [];
+  readonly moves: { categoryId: string; groups: DedupeGroup[]; threshold: number }[] = [];
+  /** The folder of a server that may move copies. */
+  moveDir: string | null = null;
+  attachedDedupe: string | null = null;
+  readonly scripts: { groups: DedupeGroup[]; options: ScriptOptions; preview: boolean }[] = [];
+  /** What `script` answers. */
+  scriptAnswer: DupScript = {
+    text: '#!/bin/sh\n',
+    copies: 1,
+    bytes: 5,
+    skipped: 0,
+    unmatched: 0,
+    size: 10,
+  };
+  scriptError: FsError | null = null;
   emitFind: (event: DupEvent) => void = () => undefined;
   emitDedupe: (event: DedupeEvent) => void = () => undefined;
   failWith: FsError | null = null;
@@ -33,11 +53,12 @@ export class FakeDuplicatesApi extends DuplicatesApi {
   startFind(
     categoryId: string,
     options: DupOptions,
+    bookIds: readonly string[] | null,
     onEvent: (event: DupEvent) => void,
   ): Promise<string> {
     this.calls.push(`find ${categoryId}`);
     if (this.failWith) return Promise.reject(this.failWith);
-    this.finds.push({ categoryId, options });
+    this.finds.push({ categoryId, options, ...(bookIds ? { bookIds } : {}) });
     this.emitFind = onEvent;
     return Promise.resolve(`duplicates-${++this.seq}`);
   }
@@ -62,6 +83,52 @@ export class FakeDuplicatesApi extends DuplicatesApi {
     return Promise.resolve(`dedupe-${++this.seq}`);
   }
 
+  startMove(
+    categoryId: string,
+    groups: DedupeGroup[],
+    threshold: number,
+    onEvent: (event: DedupeEvent) => void,
+  ): Promise<string> {
+    this.calls.push(`move ${categoryId}`);
+    if (this.failWith) return Promise.reject(this.failWith);
+    this.moves.push({ categoryId, groups, threshold });
+    this.emitDedupe = onEvent;
+    return Promise.resolve(`dedupe-${++this.seq}`);
+  }
+
+  attachDedupe(onEvent: (event: DedupeEvent) => void): Promise<string | null> {
+    if (this.attachedDedupe) this.emitDedupe = onEvent;
+    return Promise.resolve(this.attachedDedupe);
+  }
+
+  serverMoveDir(): Promise<string | null> {
+    return Promise.resolve(this.moveDir);
+  }
+
+  script(
+    _categoryId: string,
+    groups: DedupeGroup[],
+    options: ScriptOptions,
+    preview: boolean,
+  ): Promise<DupScript> {
+    this.scripts.push({ groups, options, preview });
+    return this.scriptError ? Promise.reject(this.scriptError) : Promise.resolve(this.scriptAnswer);
+  }
+
+  saveScript(): Promise<string | null> {
+    this.calls.push('saveScript');
+    return Promise.resolve('cleanup.sh');
+  }
+
+  storesScripts(): Promise<boolean> {
+    return Promise.resolve(this.canStoreScripts);
+  }
+
+  storeScript(): Promise<string> {
+    this.calls.push('storeScript');
+    return Promise.resolve('/config/exports/cleanup.sh');
+  }
+
   pause(jobId: string, paused: boolean): Promise<void> {
     this.calls.push(`${paused ? 'pause' : 'resume'} ${jobId}`);
     return Promise.resolve();
@@ -80,7 +147,10 @@ export function dupStats(overrides: Partial<DupStats> = {}): DupStats {
     fingerprinted: 0,
     fromCache: 0,
     notComparable: 0,
+    scanned: 0,
+    scanNotComparable: 0,
     truncated: false,
+    left: { hashing: 0, fingerprinting: 0, scanning: 0 },
     ...overrides,
   };
 }
@@ -89,11 +159,34 @@ export function dupMember(bookId: string, overrides: Partial<DupMember> = {}): D
   return { bookId, relation: 'identical', exact: 1, ...overrides };
 }
 
-export function dupGroup(id: number, members: DupMember[], kind?: DupGroup['kind']): DupGroup {
-  const weakest = (['name', 'similar', 'identical'] as const).find((r) =>
-    members.some((m) => m.relation === r),
+export function dupGroup(
+  id: number,
+  members: DupMember[],
+  kind?: DupGroup['kind'],
+  pairs: DupPair[] = [],
+): DupGroup {
+  const weakest = (['name', 'partial', 'contained', 'similar', 'scan', 'identical'] as const).find(
+    (r) => members.some((m) => m.relation === r),
   );
-  return { id, kind: kind ?? weakest ?? 'identical', members };
+  return { id, kind: kind ?? weakest ?? 'identical', members, pairs };
+}
+
+/** Two books compared page by page; `gaps` as `[at, pages of a, pages of b]`. */
+export function dupPair(
+  a: string,
+  b: string,
+  verdict: DupPair['verdict'] = 'same',
+  gaps: [DupPair['gaps'][number]['at'], number, number][] = [],
+  cover: [number, number] = [1, 1],
+): DupPair {
+  return {
+    a,
+    b,
+    verdict,
+    coverA: cover[0],
+    coverB: cover[1],
+    gaps: gaps.map(([at, x, y]) => ({ at, a: x, b: y, pageA: 1, pageB: 1 })),
+  };
 }
 
 /** The event a finished search sends. */
@@ -103,6 +196,24 @@ export function dupDone(groups: DupGroup[], overrides: Partial<DupStats> = {}): 
     groups,
     stats: dupStats(overrides),
     cancelled: false,
+    elapsedMs: 65_000,
     errorList: [],
+  };
+}
+
+/** A progress event with sensible values. */
+export function dupProgress(
+  overrides: Partial<Extract<DupEvent, { kind: 'progress' }>> = {},
+): DupEvent {
+  return {
+    kind: 'progress',
+    phase: 'hashing',
+    done: 1,
+    total: 4,
+    elapsedMs: 1,
+    paused: false,
+    phaseNo: 2,
+    phases: 4,
+    ...overrides,
   };
 }

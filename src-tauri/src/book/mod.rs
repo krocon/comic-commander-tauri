@@ -132,6 +132,16 @@ pub(crate) fn archive_error(message: impl Into<String>, path: &Path) -> FsError 
     FsError::new(FsErrorCode::ArchiveError, message, Some(path))
 }
 
+/// An error while reading: the system's own (the drive is gone, the network hangs) is one of the
+/// moment and ends the pass; everything else is said by a decoder about the data.
+pub(crate) fn read_error(e: &std::io::Error, what: &str, path: &Path) -> FsError {
+    if e.raw_os_error().is_some() {
+        FsError::from_io(e, path)
+    } else {
+        archive_error(format!("{what}: {e}"), path)
+    }
+}
+
 pub(crate) fn too_large(message: impl Into<String>, path: &Path) -> FsError {
     FsError::new(FsErrorCode::ArchiveTooLarge, message, Some(path))
 }
@@ -302,7 +312,7 @@ pub(crate) fn take_from(
                 let want = (n - out.len() as u64).min(buf.len() as u64) as usize;
                 let got = r
                     .read(&mut buf[..want])
-                    .map_err(|e| archive_error(format!("broken data: {e}"), path))?;
+                    .map_err(|e| read_error(&e, "broken data", path))?;
                 if got == 0 {
                     break;
                 }
@@ -339,7 +349,7 @@ pub(crate) fn read_limited(
         budget.check(path)?;
         let n = r
             .read(&mut buf)
-            .map_err(|e| archive_error(format!("broken data: {e}"), path))?;
+            .map_err(|e| read_error(&e, "broken data", path))?;
         if n == 0 {
             return Ok(out);
         }
@@ -361,7 +371,7 @@ pub(crate) fn drain(r: &mut dyn Read, budget: &Budget<'_>, path: &Path) -> Resul
         budget.check(path)?;
         let n = r
             .read(&mut buf)
-            .map_err(|e| archive_error(format!("broken data: {e}"), path))?;
+            .map_err(|e| read_error(&e, "broken data", path))?;
         if n == 0 {
             return Ok(());
         }

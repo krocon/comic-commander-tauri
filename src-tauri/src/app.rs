@@ -12,8 +12,10 @@
 use crate::book_registry::BookRegistry;
 use crate::categories::{self, CategoriesConfig, CategoriesLoaded, Category};
 use crate::cover::{self, CoverService, Reply};
-use crate::duplicates::model::{DupEvent, DupOptions};
+use crate::duplicates::model::{DupEvent, DupOptions, Relation};
+use crate::duplicates::{covers, move_dir, script};
 use crate::error::{FsError, FsErrorCode};
+use crate::exports;
 use crate::folders::{self, FolderListing};
 use crate::jobs::dedupe::{self, DedupeEvent, DedupeGroup};
 use crate::jobs::thumbs::{self, JobEvent};
@@ -59,6 +61,9 @@ pub struct Options {
     /// Covers may also be written next to the books when the user switches that on (design 009
     /// E6). `false` = never: a server writes only into its own folders.
     pub library_writes: bool,
+    /// The duplicates folder of a server (design 018 C.3), checked at its start. The desktop app
+    /// takes it from the settings instead; a server without it moves nothing.
+    pub duplicates_move_dir: Option<PathBuf>,
 }
 
 impl Default for Options {
@@ -68,6 +73,7 @@ impl Default for Options {
             max_open_books: reader::MAX_SESSIONS,
             // fail closed: a host says so when it may write next to the books (review 010)
             library_writes: false,
+            duplicates_move_dir: None,
         }
     }
 }
@@ -76,6 +82,8 @@ impl Default for Options {
 type ThumbsBus = (String, Arc<Broadcast<JobEvent>>);
 /// The listeners of the running duplicate search, with its id (design 010 §8).
 type DupBus = (String, Arc<Broadcast<DupEvent>>);
+/// The listeners of the job that takes copies away, with its id (design 018 C.3).
+type DedupeBus = (String, Arc<Broadcast<DedupeEvent>>);
 
 pub struct AppCore {
     dirs: Dirs,
@@ -107,6 +115,10 @@ pub struct AppCore {
     /// How alike two pages had to be in the last search: the job that removes copies never
     /// checks with more room than that, whatever the request says (review 010).
     dup_threshold: Mutex<Option<u8>>,
+    /// Set while copies are taken away: late listeners join (design 018 C.3).
+    dedupe_bus: Mutex<Option<DedupeBus>>,
+    /// One script at a time goes to the exports folder: its limits hold (design 018 E15).
+    exports_lock: Mutex<()>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -119,6 +131,17 @@ fn unknown_book() -> FsError {
         "the book is not in the scanned list",
         None,
     )
+}
+
+/// The name extensions of the cover sizes of a category – where its sidecar images are.
+fn cover_suffixes(category: &Category) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for dim in &category.thumbs_dims {
+        if !out.contains(&dim.name_extension) {
+            out.push(dim.name_extension.clone());
+        }
+    }
+    out
 }
 
 fn default_threads() -> usize {
@@ -144,6 +167,8 @@ impl AppCore {
             settings_lock: Mutex::new(()),
             dup_bus: Mutex::new(None),
             dup_threshold: Mutex::new(None),
+            dedupe_bus: Mutex::new(None),
+            exports_lock: Mutex::new(()),
         })
     }
 
@@ -352,17 +377,19 @@ impl AppCore {
     }
 
     /// Takes over the settings of an export file (hostile input, sanitised like any save).
-    /// One setting is never taken from a file: writing covers next to the books is switched on
-    /// by the person at the keyboard only (legacy §10.2, review 010) – it keeps what it was.
+    /// Two settings are never taken from a file ([`settings::BY_HAND`]): writing covers next to
+    /// the books and the folder duplicates go to are chosen by the person at the keyboard only
+    /// (legacy §10.2, review 010, design 018 E7) – they keep what they were.
     pub fn import_settings_from(&self, file: &Path) -> Result<ImportReport, FsError> {
-        const BY_HAND: &str = "covers.writeSidecars";
         let mut incoming = settings::read_bundle(file)?;
         let mut skipped = Vec::new();
-        if incoming.remove(BY_HAND).is_some() {
-            skipped.push(SettingsWarning::new("not_imported", Some(BY_HAND), None));
-        }
-        if let Some(current) = self.current_settings().get(BY_HAND) {
-            incoming.insert(BY_HAND.to_owned(), current.clone());
+        for key in settings::BY_HAND {
+            if incoming.remove(key).is_some() {
+                skipped.push(SettingsWarning::new("not_imported", Some(key), None));
+            }
+            if let Some(current) = self.current_settings().get(key) {
+                incoming.insert(key.to_owned(), current.clone());
+            }
         }
         let mut warnings = self.save_settings(incoming)?;
         warnings.extend(skipped);
@@ -695,13 +722,15 @@ impl AppCore {
     }
 
     /// Searches the duplicates of one category in the background (design 010): identical
-    /// files always, similar books and equal names as `options` say. Progress and the result go
+    /// files always, similar books and equal names as `options` say; `only`: just these books
+    /// (ids) – what is open in the view (design 018 E8). Progress and the result go
     /// to `sink` and to everyone who joins with [`Self::attach_duplicates_while`]. The id names
     /// the run for pause/cancel.
     pub fn start_find_duplicates(
         self: &Arc<Self>,
         category_id: &str,
         options: DupOptions,
+        only: Option<Vec<String>>,
         sink: dup_job::Sink,
     ) -> Result<String, FsError> {
         let all = self.current_categories().categories;
@@ -717,6 +746,7 @@ impl AppCore {
             base_dir: category.base_dir,
             extensions: category.book_extensions,
             live_categories: all.into_iter().map(|c| c.id).collect(),
+            only: only.map(|ids| ids.into_iter().collect()),
         };
         let running = self.jobs.start(dup_job::KIND)?;
         *lock(&self.dup_threshold) = Some(if options.similar {
@@ -776,43 +806,231 @@ impl AppCore {
         sink: dedupe::Sink,
     ) -> Result<String, FsError> {
         let category = self.find_category(category_id)?;
+        self.start_away(category, groups, threshold, sink, move |_| trash.clone())
+    }
+
+    /// Moves copies into the duplicates folder (design 018 C.2/C.3), with the same checks as
+    /// [`Self::start_dedupe`]. Which folder that is no caller can say: it is the one of the
+    /// settings (desktop app) or of the configuration (server). A server moves only copies
+    /// that are certain ([`dedupe::only_certain`]).
+    pub fn start_move_duplicates(
+        self: &Arc<Self>,
+        category_id: &str,
+        groups: Vec<DedupeGroup>,
+        threshold: u8,
+        sink: dedupe::Sink,
+    ) -> Result<String, FsError> {
+        let category = self.find_category(category_id)?;
+        if !self.options.library_writes {
+            dedupe::only_certain(&groups)?;
+        }
+        dedupe::validate(&groups)?;
+        self.check_library(&category.base_dir)?;
+        let target = self.duplicates_folder()?;
+        self.start_away(category, groups, threshold, sink, move |base_dir| {
+            Arc::new(move |path: &Path| {
+                let rel = path.strip_prefix(&base_dir).map_err(|_| {
+                    FsError::new(FsErrorCode::MoveFailed, "not in the category", None)
+                })?;
+                move_dir::move_into(&target, rel, path)
+            })
+        })
+    }
+
+    /// The duplicates folder, checked against the categories of now and marked.
+    fn duplicates_folder(&self) -> Result<PathBuf, FsError> {
+        let unset = || FsError::new(FsErrorCode::InvalidMoveDir, "no duplicates folder", None);
+        let (dir, create) = match &self.options.duplicates_move_dir {
+            Some(dir) => (dir.clone(), false),
+            // the setting counts in the desktop app only
+            None if self.options.library_writes => {
+                let dir = settings::duplicates_move_dir(&self.current_settings());
+                (dir.ok_or_else(unset)?, true)
+            }
+            None => return Err(unset()),
+        };
+        self.check_duplicates_folder(&dir, create)
+    }
+
+    /// [`move_dir::prepare`] with the categories and the folders of this app.
+    pub fn check_duplicates_folder(&self, dir: &Path, create: bool) -> Result<PathBuf, FsError> {
+        let categories: Vec<PathBuf> = self
+            .current_categories()
+            .categories
+            .iter()
+            .map(|c| PathBuf::from(&c.base_dir))
+            .collect();
+        move_dir::prepare(
+            dir,
+            create,
+            &categories,
+            &[&self.dirs.config, &self.dirs.cache],
+        )
+    }
+
+    /// The job behind both ways: `way` makes the function that takes one file away, given the
+    /// folder of the category. Cover images next to a book go the same way.
+    fn start_away(
+        self: &Arc<Self>,
+        category: Category,
+        groups: Vec<DedupeGroup>,
+        threshold: u8,
+        sink: dedupe::Sink,
+        way: impl FnOnce(PathBuf) -> dedupe::Trash,
+    ) -> Result<String, FsError> {
         self.check_library(&category.base_dir)?;
         dedupe::validate(&groups)?;
         let running = self.jobs.start(dedupe::KIND)?;
         let id = running.id.clone();
         let me = self.clone();
-        let category_id = category.id.clone();
         // never more room than the search had; without a search in this session: none
         let threshold = threshold.min(lock(&self.dup_threshold).unwrap_or(0));
+        let take = way(PathBuf::from(&category.base_dir));
+        let bus = Broadcast::new();
+        bus.subscribe(sink);
+        *lock(&self.dedupe_bus) = Some((id.clone(), bus.clone()));
         std::thread::spawn(move || {
             let control = running.control.clone();
-            // ids → paths only through the registry (and its guard), asked before every use –
-            // and only files below the folder of the category (review 010 #4: a registry entry
-            // from a tampered scan cache names no file elsewhere)
-            let base_dir = PathBuf::from(&category.base_dir);
-            let resolve = |book_id: &str| {
-                me.registry
-                    .path(&category_id, book_id)
-                    .filter(|path| path.starts_with(&base_dir))
+            let suffixes = cover_suffixes(&category);
+            let resolve = |book_id: &str| me.listed(&category, book_id);
+            let covers = |book: &Path| {
+                covers::take_along(book, &suffixes, &|image: &Path| take(image).is_ok())
             };
+            let away = dedupe::Away {
+                book: &|path| take(path),
+                covers: &covers,
+            };
+            let send = |e| bus.send(e);
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                dedupe::run(
-                    &groups,
-                    threshold,
-                    &resolve,
-                    &|path| trash(path),
-                    &control,
-                    &|e| sink(e),
-                )
+                dedupe::run(&groups, threshold, &resolve, &away, &control, &send)
             }));
             if outcome.is_err() {
-                sink(DedupeEvent::Failed {
+                send(DedupeEvent::Failed {
                     error: FsError::new(FsErrorCode::Io, "the job failed", None),
                 });
             }
+            *lock(&me.dedupe_bus) = None;
             drop(running);
+            bus.close();
         });
         Ok(id)
+    }
+
+    /// The path of a listed book: only through the registry (and its guard), asked before every
+    /// use – and only files below the folder of the category (review 010 #4: a registry entry
+    /// from a tampered scan cache names no file elsewhere).
+    fn listed(&self, category: &Category, book_id: &str) -> Option<PathBuf> {
+        self.registry
+            .path(&category.id, book_id)
+            .filter(|path| path.starts_with(&category.base_dir))
+    }
+
+    /// Joins the job that takes copies away, as [`Self::attach_duplicates_while`].
+    pub fn attach_dedupe_while(
+        &self,
+        sink: dedupe::Sink,
+        alive: Option<crate::jobs::Alive>,
+    ) -> Option<String> {
+        let (id, bus) = lock(&self.dedupe_bus).clone()?;
+        bus.subscribe_while(sink, alive).then_some(id)
+    }
+
+    /// The clean-up as a script the user runs (design 018 C.4). Books by id; nothing is changed
+    /// and nothing is run here. `preview`: only its first steps, with the numbers of the whole.
+    pub fn dedupe_script(
+        &self,
+        category_id: &str,
+        groups: &[DedupeGroup],
+        options: &script::Options,
+        preview: bool,
+    ) -> Result<script::Script, FsError> {
+        let category = self.find_category(category_id)?;
+        self.check_library(&category.base_dir)?;
+        dedupe::validate(groups)?;
+        let suffixes = cover_suffixes(&category);
+        let text = |p: &Path| {
+            let t = p.to_string_lossy();
+            if cfg!(windows) {
+                t.replace('\\', "/")
+            } else {
+                t.into_owned()
+            }
+        };
+        let rel = |p: &Path| p.strip_prefix(&category.base_dir).ok().map(text);
+        let unknown = || FsError::new(FsErrorCode::UnknownBook, "a book is not listed", None);
+        let resolve = |id: &str| self.listed(&category, id).ok_or_else(unknown);
+        let mut going = HashSet::new();
+        for r in groups.iter().flat_map(|g| &g.remove) {
+            going.insert(resolve(&r.copy.book_id)?);
+        }
+        // the images of a folder are looked up once, however many copies lie in it
+        let mut folders: HashMap<PathBuf, Option<covers::Folder>> = HashMap::new();
+        let mut out = Vec::with_capacity(groups.len());
+        for g in groups.iter().filter(|g| !g.remove.is_empty()) {
+            let keep = resolve(&g.keep.book_id)?;
+            let mut copies = Vec::with_capacity(g.remove.len());
+            for r in &g.remove {
+                let path = resolve(&r.copy.book_id)?;
+                let mut images = Vec::new();
+                // a preview shows the first steps: reading every folder of a NAS can wait
+                let look = !preview || out.is_empty() && copies.len() < script::SAMPLE_STEPS;
+                let found = if look {
+                    covers::images(&path, &suffixes)
+                } else {
+                    Vec::new()
+                };
+                if let Some(dir) = path.parent().filter(|_| !found.is_empty()) {
+                    let folder = folders
+                        .entry(dir.to_path_buf())
+                        .or_insert_with(|| covers::Folder::read(dir, &suffixes).ok());
+                    for image in found {
+                        let Some(others) = folder.as_ref().map(|f| f.others(&image, &path)) else {
+                            continue;
+                        };
+                        // a book that stays uses it: the image stays
+                        if !others.iter().all(|o| going.contains(o)) {
+                            continue;
+                        }
+                        if let Some(rel) = rel(&image) {
+                            images.push(script::Cover {
+                                path: text(&image),
+                                rel,
+                                others: others.iter().map(|o| text(o)).collect(),
+                            });
+                        }
+                    }
+                }
+                copies.push(script::Copy {
+                    rel: rel(&path).ok_or_else(unknown)?,
+                    book: script::Book {
+                        path: text(&path),
+                        size: r.copy.size,
+                    },
+                    identical: r.relation == Relation::Identical,
+                    covers: images,
+                });
+            }
+            out.push(script::Group {
+                keep: script::Book {
+                    path: text(&keep),
+                    size: g.keep.size,
+                },
+                copies,
+            });
+        }
+        let date = exports::date_text(std::time::SystemTime::now());
+        script::build(&out, options, &category.title, &date, preview)
+    }
+
+    /// Stores a script in the exports folder of the server; returns its path there. The name
+    /// is the server's own.
+    pub fn store_script(&self, script: &script::Script) -> Result<PathBuf, FsError> {
+        let _one = lock(&self.exports_lock);
+        exports::store(
+            &self.dirs.config,
+            &script.text,
+            std::time::SystemTime::now(),
+        )
     }
 
     /// Pauses / resumes a job (unknown id: it is over).
@@ -861,6 +1079,7 @@ mod tests {
                 max_open_books: 4,
                 // like the hosts: the desktop app may, a server never
                 library_writes: !roots,
+                duplicates_move_dir: None,
             },
         );
         Fixture {
@@ -1711,7 +1930,7 @@ mod tests {
     fn find_duplicates(f: &Fixture, cat: &str) -> Vec<crate::duplicates::model::DupGroup> {
         let (sink, log) = dup_recorder();
         f.core
-            .start_find_duplicates(cat, DupOptions::default(), sink)
+            .start_find_duplicates(cat, DupOptions::default(), None, sink)
             .unwrap();
         wait("duplicates", || dup_done(&log).is_some());
         // the kind is free again
@@ -1791,6 +2010,7 @@ mod tests {
                 removed,
                 skipped,
                 cancelled,
+                ..
             }) => {
                 assert!(!cancelled);
                 (
@@ -1828,7 +2048,12 @@ mod tests {
             .clone();
         assert_eq!(
             f.core
-                .start_find_duplicates("c000000000000", DupOptions::default(), dup_recorder().0)
+                .start_find_duplicates(
+                    "c000000000000",
+                    DupOptions::default(),
+                    None,
+                    dup_recorder().0
+                )
                 .unwrap_err()
                 .code,
             FsErrorCode::UnknownCategory
@@ -1839,13 +2064,13 @@ mod tests {
         let (first, first_log) = dup_recorder();
         let id = f
             .core
-            .start_find_duplicates(&cat, DupOptions::default(), first.clone())
+            .start_find_duplicates(&cat, DupOptions::default(), None, first.clone())
             .unwrap();
         assert!(id.starts_with("duplicates-"), "{id}");
         f.core.pause_job(&id, true);
         assert_eq!(
             f.core
-                .start_find_duplicates(&cat, DupOptions::default(), dup_recorder().0)
+                .start_find_duplicates(&cat, DupOptions::default(), None, dup_recorder().0)
                 .unwrap_err()
                 .code,
             FsErrorCode::JobRunning
@@ -2088,5 +2313,227 @@ mod tests {
                 .code,
             FsErrorCode::UnknownCategory
         );
+    }
+
+    /// Runs the job that moves copies; `Done` as `(removed, skipped, covers left)`.
+    fn move_now(
+        f: &Fixture,
+        cat: &str,
+        groups: Vec<DedupeGroup>,
+    ) -> Result<(Vec<String>, Vec<FsErrorCode>, usize), FsError> {
+        let log = Arc::new(Mutex::new(Vec::<DedupeEvent>::new()));
+        let l = log.clone();
+        let id =
+            f.core
+                .start_move_duplicates(cat, groups, 8, Arc::new(move |e| lock(&l).push(e)))?;
+        wait("move over", || f.core.jobs.control(&id).is_none());
+        match lock(&log).last().cloned() {
+            Some(DedupeEvent::Done {
+                removed,
+                skipped,
+                covers_left,
+                ..
+            }) => Ok((
+                removed,
+                skipped.into_iter().map(|s| s.code).collect(),
+                covers_left,
+            )),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Design 018 C.2: copies and their images move into the folder of the settings with their
+    /// path, nothing is replaced, and the next scan does not find them again.
+    #[test]
+    fn copies_move_into_the_duplicates_folder_with_their_images() {
+        let f = fixture(false);
+        let sub = f.lib.join("Serie ä");
+        std::fs::create_dir(&sub).unwrap();
+        for name in ["Band.cbz", "Band (1).cbz", "Band (2).cbz", "Band (2).pdf"] {
+            std::fs::write(sub.join(name), "same content").unwrap();
+        }
+        for name in ["Band (1).jpg", "Band (2).jpg", "Band (2).cbz.jpg"] {
+            std::fs::write(sub.join(name), name).unwrap();
+        }
+        let mut c = category(&f.lib);
+        c.thumbs_dims = vec![crate::categories::ThumbsDim {
+            width: 100,
+            height: 150,
+            name_extension: String::new(),
+        }];
+        let cat = f.core.save_categories(&config(vec![c])).unwrap().categories[0]
+            .id
+            .clone();
+        assert_eq!(scan(&f, &cat).len(), 3, "cbz only");
+        let (keep, one, two) = (
+            sub.join("Band.cbz"),
+            sub.join("Band (1).cbz"),
+            sub.join("Band (2).cbz"),
+        );
+        let groups = || vec![group_of(&keep, &[&one, &two], Relation::Identical)];
+        // not set: nothing runs
+        let code = |r: Result<_, FsError>| r.map(|_| ()).unwrap_err().code;
+        assert_eq!(
+            code(move_now(&f, &cat, groups())),
+            FsErrorCode::InvalidMoveDir
+        );
+        let set = |dir: &Path| {
+            let mut s = serde_json::Map::new();
+            s.insert(
+                "duplicates.moveDir".into(),
+                dir.to_string_lossy().into_owned().into(),
+            );
+            f.core.save_settings(s).unwrap();
+        };
+        // the category itself: refused, nothing marked
+        set(&f.lib);
+        assert_eq!(
+            code(move_now(&f, &cat, groups())),
+            FsErrorCode::InvalidMoveDir
+        );
+        assert!(!f.lib.join(move_dir::MARKER).exists());
+        // a new folder inside the category
+        let dup = f.lib.join("_Dubletten");
+        set(&dup);
+        let (removed, skipped, left) = move_now(&f, &cat, groups()).unwrap();
+        assert_eq!((removed.len(), skipped.len(), left), (2, 0, 0));
+        let there = |n: &str| dup.join("Serie ä").join(n).is_file();
+        assert!(there("Band (1).cbz") && there("Band (2).cbz"));
+        assert!(there("Band (1).jpg") && there("Band (2).cbz.jpg"));
+        assert!(
+            sub.join("Band (2).jpg").is_file(),
+            "the PDF that stays uses it too"
+        );
+        assert!(keep.is_file());
+        // not found again
+        scan(&f, &cat);
+        let listed = |p: &Path| f.core.registry.path(&cat, &shown(p).book_id).is_some();
+        assert!(listed(&keep));
+        assert!(!listed(&dup.join("Serie ä").join("Band (1).cbz")));
+        // the same name once more: taken, the copy stays
+        std::fs::write(&one, "same content").unwrap();
+        scan(&f, &cat);
+        assert!(listed(&one));
+        let again = vec![group_of(&keep, &[&one], Relation::Identical)];
+        let (removed, skipped, _) = move_now(&f, &cat, again).unwrap();
+        assert!(removed.is_empty() && one.is_file());
+        assert_eq!(skipped, [FsErrorCode::AlreadyExists]);
+        // an import never changes the folder
+        let file = f.base.join("import.json");
+        let bundle = serde_json::json!({ "format": settings::BUNDLE_FORMAT, "version": 1,
+            "settings": { "duplicates.moveDir": "/somewhere", "general.language": "de" } });
+        std::fs::write(&file, bundle.to_string()).unwrap();
+        let report = f.core.import_settings_from(&file).unwrap();
+        assert!(report.warnings.iter().any(|w| w.code == "not_imported"));
+        assert_eq!(
+            settings::duplicates_move_dir(&f.core.current_settings()),
+            Some(dup)
+        );
+    }
+
+    /// Design 018 C.3: a server moves only with a folder of its configuration – a setting a
+    /// browser saved does nothing – and only certain copies.
+    #[test]
+    fn a_server_moves_only_where_its_operator_said_so() {
+        let f = fixture(true);
+        let (keep, copy) = (f.lib.join("a.cbz"), f.lib.join("b.cbz"));
+        std::fs::write(&keep, "same content").unwrap();
+        std::fs::write(&copy, "same content").unwrap();
+        let cat = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap()
+            .categories[0]
+            .id
+            .clone();
+        scan(&f, &cat);
+        let dup = f.base.join("dup");
+        std::fs::create_dir(&dup).unwrap();
+        let mut s = serde_json::Map::new();
+        s.insert(
+            "duplicates.moveDir".into(),
+            dup.to_string_lossy().into_owned().into(),
+        );
+        f.core.save_settings(s).unwrap();
+        let err = move_now(
+            &f,
+            &cat,
+            vec![group_of(&keep, &[&copy], Relation::Identical)],
+        )
+        .unwrap_err();
+        assert_eq!(err.code, FsErrorCode::InvalidMoveDir);
+        for r in [Relation::Similar, Relation::Name, Relation::Partial] {
+            let err = move_now(&f, &cat, vec![group_of(&keep, &[&copy], r)]).unwrap_err();
+            assert_eq!(err.code, FsErrorCode::DuplicateChanged, "{r:?}");
+        }
+        assert!(copy.is_file());
+        assert_eq!(std::fs::read_dir(&dup).unwrap().count(), 0, "not marked");
+    }
+
+    /// Design 018 C.4: the script names books by id, takes images along, and nothing happens
+    /// when it is made.
+    #[test]
+    fn the_clean_up_as_a_script() {
+        let f = fixture(true);
+        let (keep, copy) = (f.lib.join("a's.cbz"), f.lib.join("b.cbz"));
+        for file in [&keep, &copy] {
+            std::fs::write(file, "same content").unwrap();
+        }
+        std::fs::write(f.lib.join("b.jpg"), "image").unwrap();
+        let mut c = category(&f.lib);
+        c.thumbs_dims = vec![crate::categories::ThumbsDim {
+            width: 100,
+            height: 150,
+            name_extension: String::new(),
+        }];
+        let cat = f.core.save_categories(&config(vec![c])).unwrap().categories[0]
+            .id
+            .clone();
+        let options = script::Options {
+            action: script::Action::Move,
+            target: "/mnt/user/dup".into(),
+            replace: Some(script::Replace {
+                from: f.lib.to_string_lossy().into_owned(),
+                to: "/mnt/user/Comics".into(),
+            }),
+        };
+        let groups = [group_of(&keep, &[&copy], Relation::Identical)];
+        assert_eq!(
+            f.core
+                .dedupe_script(&cat, &groups, &options, false)
+                .unwrap_err()
+                .code,
+            FsErrorCode::UnknownBook,
+            "not listed yet"
+        );
+        scan(&f, &cat);
+        let made = f
+            .core
+            .dedupe_script(&cat, &groups, &options, false)
+            .unwrap();
+        let step = r"copy same '/mnt/user/Comics/a'\''s.cbz' 12 '/mnt/user/Comics/b.cbz' 12 'b.cbz' &&
+  cover '/mnt/user/Comics/b.jpg' 'b.jpg'
+";
+        assert!(made.text.contains(step), "{}", made.text);
+        assert_eq!((made.copies, made.unmatched), (1, 0));
+        let p = f.core.dedupe_script(&cat, &groups, &options, true).unwrap();
+        assert_eq!(p.text, step);
+        assert!(copy.is_file() && keep.is_file());
+        // no copy at all: refused as by the job
+        assert_eq!(
+            f.core
+                .dedupe_script(
+                    &cat,
+                    &[group_of(&keep, &[&copy], Relation::Contained)],
+                    &options,
+                    false
+                )
+                .unwrap_err()
+                .code,
+            FsErrorCode::DuplicateChanged
+        );
+        let stored = f.core.store_script(&made).unwrap();
+        assert!(stored.starts_with(f.core.dirs().config.join("exports")));
+        assert_eq!(std::fs::read_to_string(stored).unwrap(), made.text);
     }
 }

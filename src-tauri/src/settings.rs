@@ -7,7 +7,7 @@
 //! frontend translates them. Also the export/import of the settings as one file.
 //!
 //! Übernommen aus files-and-folders-tauri `src-tauri/src/settings.rs` (Design 015), gekürzt:
-//! ohne Text-Werte, ohne die weiteren Teile des Bündels.
+//! mit einem Text-Wert nur für Ordner (018), ohne die weiteren Teile des Bündels.
 //! Keep in sync with `src/app/core/settings/settings.models.ts`.
 
 use crate::error::{FsError, FsErrorCode};
@@ -33,6 +33,9 @@ pub const BUNDLE_FORMAT: &str = "comic-commander-settings";
 pub const BUNDLE_VERSION: u32 = 1;
 pub const BUNDLE_FILE_NAME: &str = "comic-commander-settings.json";
 
+/// Settings an import never changes: they decide what happens in the folders of the user.
+pub const BY_HAND: [&str; 2] = ["covers.writeSidecars", "duplicates.moveDir"];
+
 const SCHEMA_JSON: &str = include_str!("settings-schema.json");
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -50,6 +53,12 @@ pub enum Spec {
         max: i64,
         default: i64,
     },
+    /// A folder (absolute) or nothing: text without control characters.
+    Path {
+        default: String,
+        #[serde(rename = "maxLength")]
+        max_length: usize,
+    },
     /// A remembered list: an array, bounded in items and bytes.
     Json {
         default: Value,
@@ -66,6 +75,7 @@ impl Spec {
             Spec::Bool { default } => Value::Bool(*default),
             Spec::Enum { default, .. } => Value::String(default.clone()),
             Spec::Int { default, .. } => Value::from(*default),
+            Spec::Path { default, .. } => Value::String(default.clone()),
             Spec::Json { default, .. } => default.clone(),
         }
     }
@@ -75,6 +85,9 @@ impl Spec {
             Spec::Bool { .. } => v.is_boolean(),
             Spec::Enum { values, .. } => v.as_str().is_some_and(|s| values.iter().any(|x| x == s)),
             Spec::Int { min, max, .. } => v.as_i64().is_some_and(|n| n >= *min && n <= *max),
+            Spec::Path { max_length, .. } => v.as_str().is_some_and(|s| {
+                s.encode_utf16().count() <= *max_length && !s.chars().any(char::is_control)
+            }),
             Spec::Json {
                 max_items,
                 max_bytes,
@@ -276,6 +289,14 @@ impl Default for Effective {
     fn default() -> Self {
         effective(&Map::new())
     }
+}
+
+/// The folder duplicates are moved to (design 018 E7); `None` = not set.
+pub fn duplicates_move_dir(settings: &Map<String, Value>) -> Option<std::path::PathBuf> {
+    value_of(settings, "duplicates.moveDir")
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .map(std::path::PathBuf::from)
 }
 
 // ---- export / import ----

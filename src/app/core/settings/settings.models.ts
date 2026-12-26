@@ -36,6 +36,8 @@ export interface SettingsValues {
   'thumbs.auto': boolean;
   /** Duplicates (design 010 E11): the stages of the search … */
   'duplicates.similar': boolean;
+  /** … another scan of the same volume (design 018): candidates are compared page by page … */
+  'duplicates.scan': boolean;
   'duplicates.name': boolean;
   /** … how different two pages may be (0–16 of 64 bits) … */
   'duplicates.threshold': number;
@@ -44,9 +46,15 @@ export interface SettingsValues {
    * byte-identical copies are – the others are a suggestion the user confirms per group.
    */
   'duplicates.markSimilar': boolean;
+  /** The same for another scan of the volume, when (nearly) all pages agree (018 E6). Off. */
+  'duplicates.markScan': boolean;
   /** … and which copy stays: read with `sanitizeRules` / `sanitizeFormatOrder` (`dup-rules.ts`). */
   'duplicates.rules': readonly unknown[];
   'duplicates.formatOrder': readonly unknown[];
+  /** What the rule "name style" prefers (design 018 B). */
+  'duplicates.nameStyle': 'underscores' | 'spaces';
+  /** Desktop app: the folder copies are moved to (design 018 E7); '' = not chosen yet. */
+  'duplicates.moveDir': string;
 }
 
 export type SettingKey = keyof SettingsValues;
@@ -62,6 +70,7 @@ export type SettingSpec = SpecBase &
     | { readonly type: 'bool'; readonly default: boolean }
     | { readonly type: 'enum'; readonly values: readonly string[]; readonly default: string }
     | { readonly type: 'int'; readonly min: number; readonly max: number; readonly default: number }
+    | { readonly type: 'path'; readonly maxLength: number; readonly default: string }
     | {
         readonly type: 'json';
         readonly default: unknown;
@@ -86,6 +95,8 @@ export function acceptsValue(spec: SettingSpec, v: unknown): boolean {
       return typeof v === 'string' && spec.values.includes(v);
     case 'int':
       return Number.isInteger(v) && (v as number) >= spec.min && (v as number) <= spec.max;
+    case 'path':
+      return typeof v === 'string' && v.length <= spec.maxLength && !/\p{Cc}/u.test(v);
     case 'json':
       return (
         Array.isArray(v) &&
@@ -110,7 +121,7 @@ export type SettingsWarningCode =
   | 'newer_version'
   | 'invalid_value'
   | 'unknown_dropped'
-  /** An import: a setting that is never taken from a file (`covers.writeSidecars`). */
+  /** An import: a setting that is never taken from a file (`BY_HAND`). */
   | 'not_imported';
 
 /** = Rust `settings::SettingsWarning`. */

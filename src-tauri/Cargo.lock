@@ -510,6 +510,7 @@ dependencies = [
  "flate2",
  "hayro",
  "image",
+ "libc",
  "lzma-rust2",
  "objc2",
  "objc2-foundation",

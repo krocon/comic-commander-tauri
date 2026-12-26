@@ -71,7 +71,7 @@ embedded in a PDF belong to the user's book, not to the app.
 
 The comics of the users stay their own business: Comic Commander only reads them, uploads nothing and writes
 nothing into the comic folders. Two things happen only when the user asks for them: moving duplicate copies to the
-trash (desktop app), and saving covers next to their books (the setting “Write new covers next to the books”, off by
+trash (desktop app) or into a duplicates folder, and saving covers next to their books (the setting “Write new covers next to the books”, off by
 default).
 
 ## What a release must contain

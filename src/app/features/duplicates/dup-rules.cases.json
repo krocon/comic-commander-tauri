@@ -1,0 +1,385 @@
+[
+  {
+    "name": "one scan, once with a page of the scanner and a bit larger: the one without it stays",
+    "members": [
+      {
+        "id": "a",
+        "path": "neu/Kaiserin_1.cbr",
+        "pages": 54,
+        "median": [2048, 2900],
+        "relation": "scan"
+      },
+      {
+        "id": "b",
+        "path": "alt/Kaiserin 1.cbr",
+        "pages": 53,
+        "median": [1920, 2719],
+        "relation": "scan"
+      }
+    ],
+    "pairs": [{ "a": "a", "b": "b", "cover": [0.98, 1], "gaps": [["end", 1, 0]] }],
+    "keep": "b",
+    "reason": "noExtras",
+    "remove": [],
+    "suggested": ["a"]
+  },
+  {
+    "name": "the same, marked when the user asked for it",
+    "options": { "markScan": true },
+    "members": [
+      { "id": "a", "path": "a.cbz", "relation": "scan" },
+      { "id": "b", "path": "b.cbz", "relation": "scan" }
+    ],
+    "pairs": [{ "a": "a", "b": "b", "cover": [0.98, 1], "gaps": [["end", 1, 0]] }],
+    "keep": "b",
+    "reason": "noExtras",
+    "remove": ["a"],
+    "suggested": []
+  },
+  {
+    "name": "80 % alike is the same volume, but nothing to mark unseen",
+    "options": { "markScan": true, "markSimilar": true },
+    "members": [
+      { "id": "a", "path": "a.cbz", "relation": "scan" },
+      { "id": "b", "path": "deep/b.cbz", "relation": "scan" }
+    ],
+    "pairs": [{ "a": "a", "b": "b", "cover": [0.85, 0.85], "gaps": [["middle", 3, 3]] }],
+    "keep": "a",
+    "reason": "shortestPath",
+    "remove": [],
+    "suggested": ["b"]
+  },
+  {
+    "name": "a page lost in the middle: the complete one stays, before every other rule",
+    "options": { "markScan": true },
+    "members": [
+      { "id": "a", "path": "a.cbz", "median": [4000, 6000], "relation": "scan" },
+      { "id": "b", "path": "deep/b - Kopie.cbr", "median": [1000, 1500], "relation": "scan" }
+    ],
+    "pairs": [{ "a": "a", "b": "b", "cover": [1, 0.98], "gaps": [["middle", 0, 1]] }],
+    "keep": "b",
+    "reason": "complete",
+    "remove": ["a"],
+    "suggested": []
+  },
+  {
+    "name": "the copy has a page the kept one lacks: never marked unseen",
+    "options": { "markScan": true, "markSimilar": true },
+    "rules": ["format"],
+    "members": [
+      { "id": "a", "path": "a.cbz", "relation": "scan", "look": 1 },
+      { "id": "b", "path": "b.cbr", "relation": "scan", "look": 1 }
+    ],
+    "pairs": [{ "a": "a", "b": "b", "cover": [1, 0.98], "gaps": [["middle", 0, 1]] }],
+    "keep": "a",
+    "reason": "format",
+    "remove": [],
+    "suggested": ["b"]
+  },
+  {
+    "name": "differently split end papers (one against one, two against one) are no missing pages",
+    "members": [
+      { "id": "a", "path": "a.cbz", "relation": "scan" },
+      { "id": "b", "path": "deep/b.cbz", "relation": "scan" }
+    ],
+    "pairs": [
+      {
+        "a": "a",
+        "b": "b",
+        "cover": [0.94, 0.96],
+        "gaps": [
+          ["middle", 1, 1],
+          ["middle", 2, 1]
+        ]
+      }
+    ],
+    "keep": "a",
+    "reason": "shortestPath",
+    "remove": [],
+    "suggested": ["b"]
+  },
+  {
+    "name": "1920 against 2048 wide does not tell apart, twice the size does",
+    "rules": ["resolution"],
+    "members": [
+      { "id": "a", "path": "a.cbz", "median": [1920, 2719], "relation": "scan" },
+      { "id": "b", "path": "b.cbz", "median": [2048, 2900], "relation": "scan" }
+    ],
+    "pairs": [{ "a": "a", "b": "b" }],
+    "keep": null,
+    "reason": null,
+    "remove": [],
+    "suggested": []
+  },
+  {
+    "name": "the median counts, not the title page",
+    "rules": ["resolution"],
+    "members": [
+      {
+        "id": "a",
+        "path": "a.cbz",
+        "width": 4000,
+        "height": 6000,
+        "median": [1000, 1500],
+        "relation": "scan"
+      },
+      {
+        "id": "b",
+        "path": "b.cbz",
+        "width": 1000,
+        "height": 1500,
+        "median": [2000, 3000],
+        "relation": "scan"
+      }
+    ],
+    "pairs": [{ "a": "a", "b": "b" }],
+    "keep": "b",
+    "reason": "resolution",
+    "remove": [],
+    "suggested": ["a"]
+  },
+  {
+    "name": "the number of pages says nothing once all pages were compared",
+    "rules": ["pages"],
+    "members": [
+      { "id": "a", "path": "a.cbz", "pages": 54, "median": [9, 9], "relation": "scan" },
+      { "id": "b", "path": "b.cbz", "pages": 53, "median": [9, 9], "relation": "scan" }
+    ],
+    "pairs": [{ "a": "a", "b": "b", "gaps": [["end", 1, 0]] }],
+    "keep": null,
+    "reason": null,
+    "remove": [],
+    "suggested": []
+  },
+  {
+    "name": "two pairs of the same bytes: decided to the last, by the path at the end",
+    "members": [
+      { "id": "a1", "path": "x/Heft 10.cbz", "exact": 1, "relation": "identical" },
+      { "id": "a2", "path": "x/Heft 09.cbz", "exact": 1, "relation": "identical" },
+      { "id": "b1", "path": "y/Heft 1.cbr", "exact": 2, "relation": "identical" },
+      { "id": "b2", "path": "z/Heft 1.cbr", "exact": 2, "relation": "identical" }
+    ],
+    "pairs": [{ "a": "a1", "b": "b1" }],
+    "keep": "a2",
+    "reason": "sameBytes",
+    "remove": ["a1"],
+    "suggested": ["b1", "b2"]
+  },
+  {
+    "name": "the last tie-break is for the same bytes only",
+    "members": [
+      { "id": "a", "path": "x/Heft.cbz", "relation": "scan" },
+      { "id": "b", "path": "y/Heft.cbz", "relation": "scan" }
+    ],
+    "pairs": [{ "a": "a", "b": "b" }],
+    "keep": null,
+    "reason": null,
+    "remove": [],
+    "suggested": []
+  },
+  {
+    "name": "one in the other: nothing to decide",
+    "members": [
+      { "id": "a", "path": "a.cbz", "relation": "contained" },
+      { "id": "b", "path": "deep/b.cbr", "relation": "contained" }
+    ],
+    "pairs": [{ "a": "a", "b": "b", "verdict": "contained", "cover": [0.3, 1] }],
+    "keep": null,
+    "reason": null,
+    "remove": [],
+    "suggested": []
+  },
+  {
+    "name": "a complete edition beside two copies of a volume is neither kept nor marked",
+    "options": { "markScan": true, "markSimilar": true },
+    "members": [
+      { "id": "g", "path": "g.cbz", "relation": "contained" },
+      { "id": "a", "path": "x/a.cbz", "relation": "scan" },
+      { "id": "b", "path": "y/deep/a.cbz", "relation": "scan" }
+    ],
+    "pairs": [
+      { "a": "a", "b": "b" },
+      { "a": "a", "b": "g", "verdict": "contained", "cover": [1, 0.3] }
+    ],
+    "keep": "a",
+    "reason": "shortestPath",
+    "remove": ["b"],
+    "suggested": []
+  },
+  {
+    "name": "the name style, when switched on",
+    "rules": ["nameStyle"],
+    "members": [
+      { "id": "a", "path": "a b/Heft 1.cbz", "relation": "scan" },
+      { "id": "b", "path": "a b/Heft_1.cbz", "relation": "scan" }
+    ],
+    "pairs": [{ "a": "a", "b": "b" }],
+    "keep": "b",
+    "reason": "nameStyle",
+    "remove": [],
+    "suggested": ["a"]
+  },
+  {
+    "name": "… or the other way round",
+    "rules": ["nameStyle"],
+    "options": { "nameStyle": "spaces" },
+    "members": [
+      { "id": "a", "path": "a_b/Heft 1.cbz", "relation": "scan" },
+      { "id": "b", "path": "a_b/Heft_1.cbz", "relation": "scan" }
+    ],
+    "pairs": [{ "a": "a", "b": "b" }],
+    "keep": "a",
+    "reason": "nameStyle",
+    "remove": [],
+    "suggested": ["b"]
+  },
+  {
+    "name": "the last five pages are missing or broken: the whole book stays",
+    "members": [
+      {
+        "id": "good",
+        "path": "a long name/Heft 1.cbz",
+        "relation": "scan"
+      },
+      {
+        "id": "bad",
+        "path": "Heft 1.cbz",
+        "relation": "scan"
+      }
+    ],
+    "options": {
+      "markScan": true,
+      "markSimilar": true
+    },
+    "pairs": [
+      {
+        "a": "good",
+        "b": "bad",
+        "cover": [0.917, 1],
+        "gaps": [["end", 5, 0]]
+      }
+    ],
+    "keep": "good",
+    "reason": "complete",
+    "remove": ["bad"],
+    "suggested": []
+  },
+  {
+    "name": "one broken page at the end is no extra page of the other",
+    "members": [
+      {
+        "id": "good",
+        "path": "a long name/Heft 1.cbz",
+        "relation": "scan"
+      },
+      {
+        "id": "bad",
+        "path": "Heft 1.cbz",
+        "relation": "scan",
+        "broken": 1
+      }
+    ],
+    "pairs": [
+      {
+        "a": "good",
+        "b": "bad",
+        "gaps": [["end", 1, 0]]
+      }
+    ],
+    "keep": "good",
+    "reason": "complete",
+    "remove": [],
+    "suggested": ["bad"]
+  },
+  {
+    "name": "… and when another rule keeps the broken one, nothing is marked unseen",
+    "rules": ["shortestPath"],
+    "options": {
+      "markScan": true,
+      "markSimilar": true
+    },
+    "members": [
+      {
+        "id": "good",
+        "path": "a long name/Heft 1.cbz",
+        "relation": "scan"
+      },
+      {
+        "id": "bad",
+        "path": "Heft 1.cbz",
+        "relation": "scan",
+        "broken": 1
+      }
+    ],
+    "pairs": [
+      {
+        "a": "good",
+        "b": "bad",
+        "gaps": [["end", 1, 0]]
+      }
+    ],
+    "keep": "bad",
+    "reason": "shortestPath",
+    "remove": [],
+    "suggested": ["good"]
+  },
+  {
+    "name": "the kept book lacks the last pages: nothing is marked unseen",
+    "rules": ["shortestPath"],
+    "options": {
+      "markScan": true,
+      "markSimilar": true
+    },
+    "members": [
+      {
+        "id": "good",
+        "path": "a long name/Heft 1.cbz",
+        "relation": "scan"
+      },
+      {
+        "id": "bad",
+        "path": "Heft 1.cbz",
+        "relation": "scan"
+      }
+    ],
+    "pairs": [
+      {
+        "a": "good",
+        "b": "bad",
+        "cover": [0.917, 1],
+        "gaps": [["end", 5, 0]]
+      }
+    ],
+    "keep": "bad",
+    "reason": "shortestPath",
+    "remove": [],
+    "suggested": ["good"]
+  },
+  {
+    "name": "begin alike, but a cancelled search did not compare the rest: not marked",
+    "rules": ["shortestPath"],
+    "options": {
+      "markSimilar": true
+    },
+    "members": [
+      {
+        "id": "a",
+        "path": "a.cbz",
+        "relation": "similar",
+        "look": 1
+      },
+      {
+        "id": "b",
+        "path": "b/b.cbz",
+        "relation": "similar",
+        "look": 1,
+        "open": true
+      }
+    ],
+    "pairs": [],
+    "keep": "a",
+    "reason": "shortestPath",
+    "remove": [],
+    "suggested": ["b"]
+  }
+]

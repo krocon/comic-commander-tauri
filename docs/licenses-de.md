@@ -73,7 +73,7 @@ Buch des Nutzers, nicht zur App.
 | Test-Archive unter `src-tauri/testdata/` | per Generator erzeugt (eigene Pixel) bzw. aus files-and-folders-tauri | Teil des Projekts |
 
 Die Comics der Nutzer bleiben ihre Sache: Comic Commander liest sie nur, lädt nichts hoch und schreibt nichts in
-die Comic-Ordner. Zwei Dinge geschehen nur auf ausdrücklichen Wunsch: doppelte Exemplare in den Papierkorb legen
+die Comic-Ordner. Zwei Dinge geschehen nur auf ausdrücklichen Wunsch: doppelte Exemplare in den Papierkorb oder einen Dubletten-Ordner legen
 (Desktop-App) und Cover neben ihre Bücher schreiben (Einstellung „Neue Cover neben die Bücher schreiben“,
 normalerweise aus).
 

@@ -3,6 +3,8 @@ import {
   dupDone,
   dupGroup,
   dupMember,
+  dupPair,
+  dupProgress,
   FakeDuplicatesApi,
 } from '../../../testing/fake-duplicates-api';
 import { book } from '../../../testing/fixtures';
@@ -21,15 +23,18 @@ const x2 = book('y/Heft.cbz', { size: 5, modifiedMs: 2 });
 const named = book('z/Band-1.cbt', { format: 'cbt', size: 60, modifiedMs: 33 });
 const ALL = [cbz, cbr, link, x1, x2, named];
 
-/** g1: two formats of one book + a hard link + a name match; g2: two files nothing separates. */
+/** g1: two formats of one book + a hard link + a name match; g2: two books nothing separates. */
 const GROUPS = () => [
   dupGroup(1, [
-    dupMember(cbz.id, { relation: 'similar', exact: undefined, distance: 0, pages: 48 }),
-    dupMember(cbr.id, { relation: 'similar', exact: undefined, distance: 3, pages: 48 }),
+    dupMember(cbz.id, { relation: 'similar', exact: undefined, distance: 0, look: 1, pages: 48 }),
+    dupMember(cbr.id, { relation: 'similar', exact: undefined, distance: 3, look: 1, pages: 48 }),
     dupMember(link.id, { relation: 'similar', exact: undefined, sameAs: cbz.id, links: 2 }),
     dupMember(named.id, { relation: 'name', exact: undefined }),
   ]),
-  dupGroup(2, [dupMember(x1.id, { exact: 7 }), dupMember(x2.id, { exact: 7 })]),
+  dupGroup(2, [
+    dupMember(x1.id, { relation: 'similar', exact: undefined, look: 1 }),
+    dupMember(x2.id, { relation: 'similar', exact: undefined, look: 1 }),
+  ]),
 ];
 
 function setup(books: BookEntry[] = ALL, canRemove = true, markSimilar = true) {
@@ -57,7 +62,7 @@ describe('DuplicatesStore – the search (design 010)', () => {
     settings.set('duplicates.threshold', 12);
     await store.start();
     expect(api.finds).toEqual([
-      { categoryId: 'c1', options: { similar: true, name: false, threshold: 12 } },
+      { categoryId: 'c1', options: { similar: true, scan: true, name: false, threshold: 12 } },
     ]);
     expect(store.phase()).toBe('starting');
     expect(store.jobId()).toBe('duplicates-1');
@@ -68,6 +73,8 @@ describe('DuplicatesStore – the search (design 010)', () => {
       total: 6,
       currentFile: 'a/Band 1.cbz',
       elapsedMs: 5,
+      phaseNo: 2,
+      phases: 4,
       paused: false,
     });
     expect(store.phase()).toBe('running');
@@ -79,6 +86,37 @@ describe('DuplicatesStore – the search (design 010)', () => {
     await store.setPaused(true);
     await store.cancel();
     expect(api.calls.slice(-2)).toEqual(['pause duplicates-1', 'cancel duplicates-1']);
+  });
+
+  it('tells the time left of the phase, but no guess and nothing while paused', async () => {
+    const { api, store } = setup();
+    await store.start();
+    api.emitFind(dupProgress({ phaseNo: 2, phases: 5, elapsedMs: 9000 }));
+    expect(store.progress()).toMatchObject({ phaseNo: 2, phases: 5, elapsedMs: 9000 });
+    expect(store.timeLeft()).toBeNull();
+    api.emitFind(dupProgress({ remainingMs: 41 * 60_000 }));
+    expect(store.timeLeft()).toBe('about 40 min');
+    api.emitFind(dupProgress({ remainingMs: 130 * 60_000 }));
+    expect(store.timeLeft()).toBe('about 2 h 10 min');
+    api.emitFind(dupProgress({ remainingMs: 120 * 60_000 }));
+    expect(store.timeLeft()).toBe('about 2 h');
+    api.emitFind(dupProgress({ remainingMs: 100 }));
+    expect(store.timeLeft()).toBe('less than a minute');
+    api.emitFind(dupProgress({ remainingMs: 41 * 60_000, paused: true }));
+    expect(store.timeLeft()).toBeNull();
+  });
+
+  it('a cancelled search is a result like any other (design 018)', async () => {
+    const { api, store } = setup();
+    await store.start();
+    const done = dupDone(GROUPS(), { left: { hashing: 0, fingerprinting: 3 } });
+    api.emitFind({ ...done, cancelled: true } as typeof done);
+    expect(store.cancelled()).toBe(true);
+    expect(store.hasResult()).toBe(true);
+    expect(store.durationMs()).toBe(65_000);
+    expect(store.stats()?.left.fingerprinting).toBe(3);
+    expect(store.decisions().get(1)?.keep).toBe(cbz.id);
+    expect(store.dedupeGroups().length).toBe(1);
   });
 
   it('a finished search is decided by the rules', async () => {
@@ -93,7 +131,14 @@ describe('DuplicatesStore – the search (design 010)', () => {
       suggested: [named.id],
     });
     expect(store.decisions().get(2)?.keep).toBeNull();
-    expect(store.summary()).toEqual({ groups: 2, books: 5, toRemove: 1, bytes: 70, undecided: 1 });
+    expect(store.summary()).toEqual({
+      groups: 2,
+      books: 5,
+      toRemove: 1,
+      bytes: 70,
+      undecided: 1,
+      onlyShown: 0,
+    });
     expect(store.copies().map((c) => c.state)).toEqual(['keep', 'remove', 'same', 'suggested']);
   });
 
@@ -158,6 +203,8 @@ describe('DuplicatesStore – the search (design 010)', () => {
       done: 1,
       total: 6,
       elapsedMs: 1,
+      phaseNo: 2,
+      phases: 4,
       paused: true,
     });
     expect(store.running()).toBe(true);
@@ -165,7 +212,53 @@ describe('DuplicatesStore – the search (design 010)', () => {
     api.emitFind(dupDone(GROUPS()));
     expect(store.groups().length).toBe(2);
     expect(store.categoryId()).toBe('c1');
-    expect(store.canRemove).toBe(false);
+    expect(store.canRemove()).toBe(false);
+  });
+});
+
+describe('DuplicatesStore – the open part, other scans (design 018)', () => {
+  it('searches only the open folder or series when asked to', async () => {
+    const { api, store } = setup();
+    store.setBookSource(() => ({
+      categoryId: 'c1',
+      books: ALL,
+      part: { name: 'x', bookIds: [x1.id] },
+    }));
+    expect(store.part()?.name).toBe('x');
+    expect(store.bookCount()).toBe(ALL.length);
+    await store.start(true);
+    expect(api.finds[0].bookIds).toEqual([x1.id]);
+    api.emitFind(dupDone([]));
+    await store.start();
+    expect(api.finds[1].bookIds).toBeUndefined();
+  });
+
+  it('a book that is only shown can neither be kept, marked nor sent', async () => {
+    const { api, store } = setup();
+    await store.start();
+    const plain = { exact: undefined } as const;
+    api.emitFind(
+      dupDone([
+        dupGroup(
+          1,
+          [
+            dupMember(cbz.id, { ...plain, relation: 'scan' }),
+            dupMember(cbr.id, { ...plain, relation: 'scan' }),
+            dupMember(named.id, { ...plain, relation: 'contained' }),
+          ],
+          undefined,
+          [dupPair(cbz.id, cbr.id), dupPair(cbz.id, named.id, 'contained', [], [1, 0.3])],
+        ),
+      ]),
+    );
+    expect(store.copies().map((c) => c.state)).toEqual(['keep', 'suggested', 'shown']);
+    store.keep(named.id);
+    expect(store.decision()?.keep).toBe(cbz.id);
+    store.toggle(named.id);
+    store.toggle(cbr.id);
+    expect(store.dedupeGroups()[0].remove).toEqual([
+      { bookId: cbr.id, size: 70, modifiedMs: 22, relation: 'scan' },
+    ]);
   });
 });
 
@@ -209,7 +302,10 @@ describe('DuplicatesStore – decisions and cursor', () => {
     store.setFormatOrder(['cbr', 'cbz', 'cb7', 'cbt', 'pdf']);
     store.applyRules();
     expect(store.decision()?.keep).toBe(cbr.id);
-    store.setRules([{ kind: 'format', on: false }]);
+    store.setRules([
+      { kind: 'format', on: false },
+      { kind: 'shortestPath', on: false },
+    ]);
     store.applyRules();
     expect(store.decision()?.keep).toBeNull();
   });
@@ -247,7 +343,7 @@ describe('DuplicatesStore – removing copies', () => {
           },
           {
             keep: { bookId: x1.id, size: 5, modifiedMs: 1 },
-            remove: [{ bookId: x2.id, size: 5, modifiedMs: 2, relation: 'identical' }],
+            remove: [{ bookId: x2.id, size: 5, modifiedMs: 2, relation: 'similar' }],
           },
         ],
       },
@@ -258,14 +354,35 @@ describe('DuplicatesStore – removing copies', () => {
     expect(JSON.stringify(api.dedupes)).not.toContain('/lib/');
   });
 
+  it('a new search does not hide the job that still takes copies away (review 018)', async () => {
+    const { api, store } = await searched();
+    await store.startDedupe();
+    api.emitDedupe({ kind: 'progress', done: 0, total: 1, bytesFreed: 0, paused: false });
+    await store.start();
+    expect(store.dedupePhase()).toBe('running');
+    await store.startDedupe();
+    expect(api.dedupes).toHaveLength(1);
+  });
+
   it('what went to the trash leaves the result; the category view is told', async () => {
     const { api, store } = await searched();
     await store.startDedupe();
     api.emitDedupe({ kind: 'progress', done: 1, total: 1, bytesFreed: 70, paused: false });
     expect(store.dedupeProgress()?.bytesFreed).toBe(70);
-    api.emitDedupe({ kind: 'done', removed: [cbr.id], skipped: [], cancelled: false });
+    api.emitDedupe({
+      kind: 'done',
+      removed: [cbr.id],
+      skipped: [],
+      coversLeft: 0,
+      cancelled: false,
+    });
     expect(store.dedupePhase()).toBe('done');
-    expect(store.dedupeResult()).toEqual({ removed: 1, skipped: [], cancelled: false });
+    expect(store.dedupeResult()).toEqual({
+      removed: 1,
+      skipped: [],
+      coversLeft: 0,
+      cancelled: false,
+    });
     expect(store.removed()).toEqual({ categoryId: 'c1', ids: [cbr.id] });
     // group 1 still has the kept book and the name match
     expect(store.copies().map((c) => c.book.id)).toEqual([cbz.id, link.id, named.id]);
@@ -279,7 +396,13 @@ describe('DuplicatesStore – removing copies', () => {
     store.selectGroup(1);
     store.keep(x1.id);
     await store.startDedupe();
-    api.emitDedupe({ kind: 'done', removed: [x2.id, cbz.id], skipped: [], cancelled: false });
+    api.emitDedupe({
+      kind: 'done',
+      removed: [x2.id, cbz.id],
+      skipped: [],
+      coversLeft: 0,
+      cancelled: false,
+    });
     expect(store.groups().map((g) => g.id)).toEqual([1]);
     expect(store.groupIndex()).toBe(0);
     expect(store.decision()?.keep).toBeNull();
@@ -292,11 +415,13 @@ describe('DuplicatesStore – removing copies', () => {
       kind: 'done',
       removed: [],
       skipped: [{ bookId: cbr.id, code: 'duplicate_changed' }],
+      coversLeft: 0,
       cancelled: true,
     });
     expect(store.dedupeResult()).toEqual({
       removed: 0,
       skipped: [{ bookId: cbr.id, code: 'duplicate_changed' }],
+      coversLeft: 0,
       cancelled: true,
     });
     expect(store.removed()).toBeNull();

@@ -30,6 +30,14 @@ export type FsErrorCode =
   | 'invalid_settings'
   | 'duplicate_changed'
   | 'trash_failed'
+  | 'already_exists'
+  | 'other_drive'
+  | 'read_only'
+  | 'move_failed'
+  | 'invalid_move_dir'
+  | 'exports_full'
+  | 'export_too_large'
+  | 'invalid_export'
   /** Frontend only: no backend answers (`pnpm start` without one, or the connection is gone). */
   | 'backend_unavailable'
   /** Frontend only: something that is no `FsError` was thrown. */
@@ -67,6 +75,14 @@ const KNOWN: readonly FsErrorCode[] = [
   'invalid_settings',
   'duplicate_changed',
   'trash_failed',
+  'already_exists',
+  'other_drive',
+  'read_only',
+  'move_failed',
+  'invalid_move_dir',
+  'exports_full',
+  'export_too_large',
+  'invalid_export',
   'backend_unavailable',
   'unknown',
 ];

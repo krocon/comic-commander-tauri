@@ -420,6 +420,20 @@ describe('GridStore', () => {
       expect(grid.filterText()).toBe('asterix');
     });
 
+    it('names the open part for the duplicate search – with all its books (design 018 E8)', async () => {
+      const { grid } = await ready();
+      expect(grid.openPart()).toBeNull();
+      grid.setView('folders');
+      expect(grid.openPart()).toBeNull();
+      grid.level.set('A');
+      grid.applyFilterNow('nothing like this');
+      const part = grid.openPart()!;
+      expect(part.name).toBe('A');
+      expect(part.bookIds.length).toBeGreaterThan(1);
+      grid.setView('flat');
+      expect(grid.openPart()).toBeNull();
+    });
+
     it('remembers view and level, leaves a level that is gone', async () => {
       const { grid, categories, data } = await ready();
       grid.setView('series');

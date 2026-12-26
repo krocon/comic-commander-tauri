@@ -4,8 +4,8 @@
 //! choose a cover). Only regular files are listed.
 
 use super::{
-    Budget, Entry, MAX_ENTRIES, MAX_TAR_META, OnRead, Take, archive_error, fatal, read_limited,
-    take_from, too_large, too_many,
+    Budget, Entry, MAX_ENTRIES, MAX_TAR_META, OnRead, Take, archive_error, fatal, read_error,
+    read_limited, take_from, too_large, too_many,
 };
 use crate::error::FsError;
 use std::fs::File;
@@ -14,7 +14,7 @@ use std::path::Path;
 use tar::{Archive, EntryType};
 
 fn broken(e: std::io::Error, path: &Path) -> FsError {
-    archive_error(format!("broken TAR: {e}"), path)
+    read_error(&e, "broken TAR", path)
 }
 
 type OnEntry<'a> =

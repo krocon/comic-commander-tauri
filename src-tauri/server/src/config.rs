@@ -34,6 +34,9 @@ pub struct Config {
     pub password: Option<String>,
     pub allowed_hosts: AllowedHosts,
     pub max_open_books: usize,
+    /// `CC_DUPLICATES_MOVE_DIR` (design 018 C.3): copies of books may be moved here. Not set –
+    /// the default – means the server has no way to change the library.
+    pub duplicates_move_dir: Option<PathBuf>,
 }
 
 fn absolute(name: &str, value: &str) -> Result<PathBuf, String> {
@@ -160,6 +163,30 @@ impl Config {
                 })?,
             None => DEFAULT_OPEN_BOOKS,
         };
+        // not trimmed: a password may begin or end with a blank
+        let password = get("CC_PASSWORD").filter(|p| !p.is_empty());
+        let duplicates_move_dir = match var("CC_DUPLICATES_MOVE_DIR") {
+            Some(v) => {
+                let dir = absolute("CC_DUPLICATES_MOVE_DIR", &v)?;
+                // whoever reaches the port could move the library about otherwise
+                if password.is_none() {
+                    return Err(
+                        "CC_DUPLICATES_MOVE_DIR lets browsers move books: it needs CC_PASSWORD"
+                            .into(),
+                    );
+                }
+                for (what, own) in [("CC_CONFIG_DIR", &config_dir), ("CC_CACHE_DIR", &cache_dir)] {
+                    if dir.starts_with(own) || own.starts_with(&dir) {
+                        return Err(format!(
+                            "CC_DUPLICATES_MOVE_DIR ({}) and {what} overlap: the duplicates need a folder of their own",
+                            dir.display()
+                        ));
+                    }
+                }
+                Some(dir)
+            }
+            None => None,
+        };
         Ok(Config {
             bind,
             port,
@@ -167,10 +194,10 @@ impl Config {
             cache_dir,
             web_dir,
             library_roots,
-            // not trimmed: a password may begin or end with a blank
-            password: get("CC_PASSWORD").filter(|p| !p.is_empty()),
+            password,
             allowed_hosts,
             max_open_books,
+            duplicates_move_dir,
         })
     }
 }
@@ -344,5 +371,32 @@ mod tests {
         }
         // names that only begin alike are other folders
         assert!(with(&[("CC_CACHE_DIR", "/comics-cache")]).is_ok());
+    }
+
+    #[test]
+    fn moving_duplicates_is_off_and_needs_a_password() {
+        assert_eq!(config(IMAGE).unwrap().duplicates_move_dir, None);
+        let dir = ("CC_DUPLICATES_MOVE_DIR", "/comics/_Dubletten");
+        let err = with(&[dir]).unwrap_err();
+        assert!(err.contains("CC_PASSWORD"), "{err}");
+        assert!(with(&[dir, ("CC_PASSWORD", "")]).is_err());
+        let c = with(&[dir, ("CC_PASSWORD", "x")]).unwrap();
+        assert_eq!(
+            c.duplicates_move_dir.as_deref(),
+            Some(Path::new("/comics/_Dubletten"))
+        );
+        for bad in [
+            "Dubletten",
+            "/comics/../x",
+            "/config",
+            "/config/dup",
+            "/config/cache/x",
+            "/",
+        ] {
+            assert!(
+                with(&[("CC_DUPLICATES_MOVE_DIR", bad), ("CC_PASSWORD", "x")]).is_err(),
+                "{bad}"
+            );
+        }
     }
 }

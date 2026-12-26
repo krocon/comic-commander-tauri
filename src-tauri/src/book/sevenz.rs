@@ -7,8 +7,8 @@
 //! `memory_need` and the error mapping follow files-and-folders `archive/sevenz.rs`.
 
 use super::{
-    Budget, Entry, MAX_DICT, OnRead, Take, archive_error, drain, encrypted, fatal, read_limited,
-    take_from, too_large,
+    Budget, Entry, MAX_DICT, OnRead, Take, archive_error, drain, encrypted, fatal, read_error,
+    read_limited, take_from, too_large,
 };
 use crate::error::FsError;
 use sevenz_rust2::{Archive, Block, BlockDecoder, EncoderMethod, Password};
@@ -31,7 +31,7 @@ fn map_error(e: sevenz_rust2::Error, path: &Path) -> FsError {
             std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied => {
                 FsError::from_io(&io, path)
             }
-            _ => archive_error(format!("broken 7z: {io}"), path),
+            _ => read_error(&io, "broken 7z", path),
         },
         E::MaxMemLimited { .. } => too_large("the 7z needs too much memory", path),
         E::UnsupportedCompressionMethod(m) => {

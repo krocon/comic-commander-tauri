@@ -72,6 +72,12 @@ pub struct AppInfo {
     pub version: String,
     pub os: String,
     pub arch: String,
+    /// The duplicates folder of a server that may move copies there (design 018 C.3); `None`:
+    /// this host has no such way – or it is the desktop app, which takes it from its settings.
+    pub duplicates_move_dir: Option<String>,
+    /// A server that stores clean-up scripts in its exports folder: only one with a password
+    /// (review 018 N1).
+    pub stores_scripts: bool,
 }
 
 /// What the caches of the app hold (settings dialog, design 009).

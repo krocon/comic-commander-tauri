@@ -1,13 +1,23 @@
 {
   "general.language": {
     "type": "enum",
-    "values": ["system", "en", "de"],
+    "values": [
+      "system",
+      "en",
+      "de"
+    ],
     "default": "system",
     "scope": "device"
   },
   "appearance.theme": {
     "type": "enum",
-    "values": ["dark", "light", "system", "paper", "ink"],
+    "values": [
+      "dark",
+      "light",
+      "system",
+      "paper",
+      "ink"
+    ],
     "default": "dark",
     "scope": "device"
   },
@@ -18,25 +28,41 @@
   },
   "grid.look": {
     "type": "enum",
-    "values": ["grid", "shelf"],
+    "values": [
+      "grid",
+      "shelf"
+    ],
     "default": "grid",
     "scope": "device"
   },
   "grid.size": {
     "type": "enum",
-    "values": ["category", "smallest", "largest"],
+    "values": [
+      "category",
+      "smallest",
+      "largest"
+    ],
     "default": "category",
     "scope": "device"
   },
   "reader.mode": {
     "type": "enum",
-    "values": ["single", "continuous"],
+    "values": [
+      "single",
+      "continuous"
+    ],
     "default": "single",
     "scope": "device"
   },
   "reader.zoom": {
     "type": "enum",
-    "values": ["width", "height", "page", "full", "custom"],
+    "values": [
+      "width",
+      "height",
+      "page",
+      "full",
+      "custom"
+    ],
     "default": "width",
     "scope": "device"
   },
@@ -110,6 +136,11 @@
     "default": true,
     "scope": "app"
   },
+  "duplicates.scan": {
+    "type": "bool",
+    "default": true,
+    "scope": "app"
+  },
   "duplicates.name": {
     "type": "bool",
     "default": true,
@@ -127,12 +158,25 @@
     "default": false,
     "scope": "app"
   },
+  "duplicates.markScan": {
+    "type": "bool",
+    "default": false,
+    "scope": "app"
+  },
   "duplicates.rules": {
     "type": "json",
     "default": [
       {
+        "kind": "complete",
+        "on": true
+      },
+      {
         "kind": "noCopyName",
         "on": true
+      },
+      {
+        "kind": "nameStyle",
+        "on": false
       },
       {
         "kind": "format",
@@ -140,6 +184,10 @@
       },
       {
         "kind": "resolution",
+        "on": true
+      },
+      {
+        "kind": "noExtras",
         "on": true
       },
       {
@@ -173,9 +221,30 @@
   },
   "duplicates.formatOrder": {
     "type": "json",
-    "default": ["cbz", "cbr", "cb7", "cbt", "pdf"],
+    "default": [
+      "cbz",
+      "cbr",
+      "cb7",
+      "cbt",
+      "pdf"
+    ],
     "maxItems": 8,
     "maxBytes": 128,
+    "scope": "app"
+  },
+  "duplicates.nameStyle": {
+    "type": "enum",
+    "values": [
+      "underscores",
+      "spaces"
+    ],
+    "default": "underscores",
+    "scope": "app"
+  },
+  "duplicates.moveDir": {
+    "type": "path",
+    "default": "",
+    "maxLength": 4096,
     "scope": "app"
   }
 }
