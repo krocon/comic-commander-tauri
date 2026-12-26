@@ -3,6 +3,7 @@ import {
   dupDone,
   dupGroup,
   dupMember,
+  dupPair,
   dupProgress,
   FakeDuplicatesApi,
 } from '../../../testing/fake-duplicates-api';
@@ -22,15 +23,18 @@ const x2 = book('y/Heft.cbz', { size: 5, modifiedMs: 2 });
 const named = book('z/Band-1.cbt', { format: 'cbt', size: 60, modifiedMs: 33 });
 const ALL = [cbz, cbr, link, x1, x2, named];
 
-/** g1: two formats of one book + a hard link + a name match; g2: two files nothing separates. */
+/** g1: two formats of one book + a hard link + a name match; g2: two books nothing separates. */
 const GROUPS = () => [
   dupGroup(1, [
-    dupMember(cbz.id, { relation: 'similar', exact: undefined, distance: 0, pages: 48 }),
-    dupMember(cbr.id, { relation: 'similar', exact: undefined, distance: 3, pages: 48 }),
+    dupMember(cbz.id, { relation: 'similar', exact: undefined, distance: 0, look: 1, pages: 48 }),
+    dupMember(cbr.id, { relation: 'similar', exact: undefined, distance: 3, look: 1, pages: 48 }),
     dupMember(link.id, { relation: 'similar', exact: undefined, sameAs: cbz.id, links: 2 }),
     dupMember(named.id, { relation: 'name', exact: undefined }),
   ]),
-  dupGroup(2, [dupMember(x1.id, { exact: 7 }), dupMember(x2.id, { exact: 7 })]),
+  dupGroup(2, [
+    dupMember(x1.id, { relation: 'similar', exact: undefined, look: 1 }),
+    dupMember(x2.id, { relation: 'similar', exact: undefined, look: 1 }),
+  ]),
 ];
 
 function setup(books: BookEntry[] = ALL, canRemove = true, markSimilar = true) {
@@ -58,7 +62,7 @@ describe('DuplicatesStore – the search (design 010)', () => {
     settings.set('duplicates.threshold', 12);
     await store.start();
     expect(api.finds).toEqual([
-      { categoryId: 'c1', options: { similar: true, name: false, threshold: 12 } },
+      { categoryId: 'c1', options: { similar: true, scan: true, name: false, threshold: 12 } },
     ]);
     expect(store.phase()).toBe('starting');
     expect(store.jobId()).toBe('duplicates-1');
@@ -127,7 +131,14 @@ describe('DuplicatesStore – the search (design 010)', () => {
       suggested: [named.id],
     });
     expect(store.decisions().get(2)?.keep).toBeNull();
-    expect(store.summary()).toEqual({ groups: 2, books: 5, toRemove: 1, bytes: 70, undecided: 1 });
+    expect(store.summary()).toEqual({
+      groups: 2,
+      books: 5,
+      toRemove: 1,
+      bytes: 70,
+      undecided: 1,
+      onlyShown: 0,
+    });
     expect(store.copies().map((c) => c.state)).toEqual(['keep', 'remove', 'same', 'suggested']);
   });
 
@@ -205,6 +216,52 @@ describe('DuplicatesStore – the search (design 010)', () => {
   });
 });
 
+describe('DuplicatesStore – the open part, other scans (design 018)', () => {
+  it('searches only the open folder or series when asked to', async () => {
+    const { api, store } = setup();
+    store.setBookSource(() => ({
+      categoryId: 'c1',
+      books: ALL,
+      part: { name: 'x', bookIds: [x1.id] },
+    }));
+    expect(store.part()?.name).toBe('x');
+    expect(store.bookCount()).toBe(ALL.length);
+    await store.start(true);
+    expect(api.finds[0].bookIds).toEqual([x1.id]);
+    api.emitFind(dupDone([]));
+    await store.start();
+    expect(api.finds[1].bookIds).toBeUndefined();
+  });
+
+  it('a book that is only shown can neither be kept, marked nor sent', async () => {
+    const { api, store } = setup();
+    await store.start();
+    const plain = { exact: undefined } as const;
+    api.emitFind(
+      dupDone([
+        dupGroup(
+          1,
+          [
+            dupMember(cbz.id, { ...plain, relation: 'scan' }),
+            dupMember(cbr.id, { ...plain, relation: 'scan' }),
+            dupMember(named.id, { ...plain, relation: 'contained' }),
+          ],
+          undefined,
+          [dupPair(cbz.id, cbr.id), dupPair(cbz.id, named.id, 'contained', [], [1, 0.3])],
+        ),
+      ]),
+    );
+    expect(store.copies().map((c) => c.state)).toEqual(['keep', 'suggested', 'shown']);
+    store.keep(named.id);
+    expect(store.decision()?.keep).toBe(cbz.id);
+    store.toggle(named.id);
+    store.toggle(cbr.id);
+    expect(store.dedupeGroups()[0].remove).toEqual([
+      { bookId: cbr.id, size: 70, modifiedMs: 22, relation: 'scan' },
+    ]);
+  });
+});
+
 describe('DuplicatesStore – decisions and cursor', () => {
   it('Enter keeps a copy: the others go, also the one that only shares the name', async () => {
     const { store } = await searched();
@@ -245,7 +302,10 @@ describe('DuplicatesStore – decisions and cursor', () => {
     store.setFormatOrder(['cbr', 'cbz', 'cb7', 'cbt', 'pdf']);
     store.applyRules();
     expect(store.decision()?.keep).toBe(cbr.id);
-    store.setRules([{ kind: 'format', on: false }]);
+    store.setRules([
+      { kind: 'format', on: false },
+      { kind: 'shortestPath', on: false },
+    ]);
     store.applyRules();
     expect(store.decision()?.keep).toBeNull();
   });
@@ -283,7 +343,7 @@ describe('DuplicatesStore – removing copies', () => {
           },
           {
             keep: { bookId: x1.id, size: 5, modifiedMs: 1 },
-            remove: [{ bookId: x2.id, size: 5, modifiedMs: 2, relation: 'identical' }],
+            remove: [{ bookId: x2.id, size: 5, modifiedMs: 2, relation: 'similar' }],
           },
         ],
       },

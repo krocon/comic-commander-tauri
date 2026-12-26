@@ -36,6 +36,8 @@ export interface SettingsValues {
   'thumbs.auto': boolean;
   /** Duplicates (design 010 E11): the stages of the search … */
   'duplicates.similar': boolean;
+  /** … another scan of the same volume (design 018): candidates are compared page by page … */
+  'duplicates.scan': boolean;
   'duplicates.name': boolean;
   /** … how different two pages may be (0–16 of 64 bits) … */
   'duplicates.threshold': number;
@@ -44,9 +46,13 @@ export interface SettingsValues {
    * byte-identical copies are – the others are a suggestion the user confirms per group.
    */
   'duplicates.markSimilar': boolean;
+  /** The same for another scan of the volume, when (nearly) all pages agree (018 E6). Off. */
+  'duplicates.markScan': boolean;
   /** … and which copy stays: read with `sanitizeRules` / `sanitizeFormatOrder` (`dup-rules.ts`). */
   'duplicates.rules': readonly unknown[];
   'duplicates.formatOrder': readonly unknown[];
+  /** What the rule "name style" prefers (design 018 B). */
+  'duplicates.nameStyle': 'underscores' | 'spaces';
 }
 
 export type SettingKey = keyof SettingsValues;

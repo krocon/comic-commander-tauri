@@ -142,7 +142,7 @@ export class CategoryView {
     // what it moved to the trash leaves the list at once – then the scan confirms it (E10)
     this.dup.setBookSource(() => {
       const id = this.categories.active()?.id;
-      return id ? { categoryId: id, books: this.store.books() } : null;
+      return id ? { categoryId: id, books: this.store.books(), part: this.grid.openPart() } : null;
     });
     inject(DestroyRef).onDestroy(() => this.dup.setBookSource(() => null));
     effect(() => {

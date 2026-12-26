@@ -7,22 +7,26 @@ import {
   inject,
 } from '@angular/core';
 import { CoversApi } from '../../core/covers/covers-api';
-import { Relation } from '../../core/duplicates/duplicates.models';
+import { comparisonOf, DupMember, Relation } from '../../core/duplicates/duplicates.models';
 import { date } from '../../core/i18n/format';
 import { BookEntry } from '../../core/scan/scan.models';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { CategoriesStore } from '../categories/categories.store';
 import { ReaderService } from '../reader/reader.service';
+import { onlyToShow } from './dup-rules';
 import { DUPLICATES_TEXTS } from './duplicates-texts';
 import { CopyRow, DuplicatesStore } from './duplicates.store';
+
+/** Differences told one by one; more are only counted. */
+const MAX_GAPS = 4;
 
 interface GroupRow {
   id: number;
   name: string;
   kind: Relation;
   copies: number;
-  /** `decided`, `undecided` or `nothing` (a kept book, no copy marked). */
-  state: 'decided' | 'undecided' | 'nothing';
+  /** `nothing`: a kept book, no copy marked; `shown`: no copies, only to look at. */
+  state: 'decided' | 'undecided' | 'nothing' | 'shown';
   label: string;
 }
 
@@ -71,11 +75,18 @@ export class DuplicatesView {
       const first = g.members[0];
       const name = this.nameOf(first?.bookId);
       const copies = g.members.filter((m) => m.sameAs === undefined).length;
-      const state = !d?.keep ? 'undecided' : d.remove.length ? 'decided' : 'nothing';
+      const state = onlyToShow(g)
+        ? 'shown'
+        : !d?.keep
+          ? 'undecided'
+          : d.remove.length
+            ? 'decided'
+            : 'nothing';
       const stateText = {
         decided: this.t.groupDecided,
         undecided: this.t.groupUndecided,
         nothing: this.t.groupNothing,
+        shown: this.t.groupShown,
       }[state];
       return {
         id: g.id,
@@ -131,11 +142,39 @@ export class DuplicatesView {
       out.push(this.t.containerNote(m.container.toUpperCase()));
     }
     if (m.pages !== undefined) out.push(this.t.pages(m.pages));
-    if (m.width && m.height) out.push(this.t.pixels(m.width, m.height));
+    if (m.pages) out.push(this.t.perPage(c.book.size / m.pages));
+    if (m.medianWidth && m.medianHeight) {
+      out.push(this.t.medianPixels(m.medianWidth, m.medianHeight));
+    } else if (m.width && m.height) out.push(this.t.pixels(m.width, m.height));
     if (c.book.modifiedMs !== null) out.push(this.date(c.book.modifiedMs));
     out.push(this.t.kind[m.relation]);
     if (m.relation === 'similar' && m.distance !== undefined) out.push(this.t.distance(m.distance));
     if (m.links && m.links > 1) out.push(this.t.links(m.links));
+    return out;
+  }
+
+  /** What the comparison of all pages says about a copy – against the one that stays. */
+  protected differences(c: CopyRow): string[] {
+    const g = this.dup.group();
+    if (!g || c.state === 'same') return [];
+    const keep = g.members.find((m) => m.bookId === this.dup.decision()?.keep);
+    const against = (m: DupMember | undefined) =>
+      m && m !== c.member ? comparisonOf(g, c.member, m) : null;
+    // without a kept book (or for it): against the first other one it was compared with
+    const other = against(keep) ? keep : g.members.find((m) => against(m));
+    const cmp = against(other);
+    if (!other || !cmp) return [];
+    const name = this.nameOf(other.bookId);
+    const out: string[] = [];
+    if (cmp.verdict === 'contained') {
+      out.push(cmp.cover >= cmp.coverOther ? this.t.containedIn(name) : this.t.contains(name));
+    }
+    out.push(this.t.cover(cmp.cover, other === keep ? null : name));
+    // two other books: that says it all
+    if (cmp.verdict === 'different') return out;
+    if (cmp.gaps.length === 0) out.push(this.t.samePages);
+    out.push(...cmp.gaps.slice(0, MAX_GAPS).map((x) => this.t.gap(x.at, x.mine, x.theirs)));
+    if (cmp.gaps.length > MAX_GAPS) out.push(this.t.moreGaps(cmp.gaps.length - MAX_GAPS));
     return out;
   }
 

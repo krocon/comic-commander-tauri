@@ -1,12 +1,18 @@
-import { DupLeft, DupPhase, Relation } from '../../core/duplicates/duplicates.models';
+import { DupLeft, DupPhase, PageGap, Relation } from '../../core/duplicates/duplicates.models';
 import { bytes, num } from '../../core/i18n/format';
 import { translatable } from '../../core/i18n/i18n';
-import { RuleKind } from './dup-rules';
+import { GroupDecision } from './dup-rules';
 import { DUPLICATES_TEXTS_DE } from './duplicates-texts.de';
 import { CopyState } from './duplicates.store';
 
 const books = (n: number) => (n === 1 ? '1 book' : `${num(n)} books`);
 const groups = (n: number) => (n === 1 ? '1 group' : `${num(n)} groups`);
+const pages = (n: number) => (n === 1 ? '1 page' : `${num(n)} pages`);
+const AT: Record<PageGap['at'], string> = {
+  start: 'at the start',
+  middle: 'in the middle',
+  end: 'at the end',
+};
 
 /** Texts of the duplicate search (design 010; English = source, German in `duplicates-texts.de.ts`). */
 const EN = {
@@ -15,29 +21,41 @@ const EN = {
   // search dialog
   findTitle: 'Find duplicates',
   intro: (category: string) =>
-    `Looks for books of “${category}” that are there twice: the same file, the same pages in another file or format, or the same name.`,
+    `Looks for books of “${category}” that are there twice: the same file, the same volume in another scan, file or format, or the same name.`,
   noCategory: 'Open a category with books first.',
   stages: 'Look for',
   stageIdentical: 'Identical files (always)',
-  stageSimilar: 'The same pages in another file or format',
+  stageSimilar: 'The same first pages in another file or format',
+  stageScan: 'The same volume in another scan – compares all pages of likely candidates',
   stageName: 'The same name (Band 01 / Band 1) – a suggestion you confirm',
   markSimilar:
     'Mark copies with the same pages for the trash right away (otherwise only identical files – the others you confirm per group)',
-  threshold: 'How alike the pages must be',
+  markScan:
+    'Mark another scan of the same volume, too, when at least 90 % of the pages agree (black and white or another language may look the same)',
+  scope: 'Where to look',
+  scopeAll: (n: number) => `The whole category (${books(n)})`,
+  scopePart: (name: string, n: number) => `Only “${name}” (${books(n)})`,
+  threshold: 'How alike the first pages must be',
   thresholds: { strict: 'Very alike', normal: 'Normal', loose: 'Roughly' },
   rulesTitle: 'Which copy stays',
   rulesHint: 'From top to bottom: the first rule that tells the copies apart decides.',
   rule: {
+    complete: 'No pages missing',
     noCopyName: 'A name without “copy”',
+    nameStyle: 'The preferred name style',
     format: 'The preferred format',
-    resolution: 'The larger pages',
+    resolution: 'The larger pages (from 15 %)',
+    noExtras: 'No extra pages at the start or end',
     pages: 'More pages',
     shortestPath: 'The shorter path',
     largerFile: 'The larger file',
     newest: 'The newest',
     oldest: 'The oldest',
     hasComicInfo: 'With ComicInfo',
-  } satisfies Record<RuleKind, string>,
+    sameBytes: 'The first of identical files',
+  } satisfies Record<Exclude<GroupDecision['reason'], 'manual' | null>, string>,
+  nameStyle: 'Name style',
+  nameStyles: { underscores: 'With underscores (Asterix_01)', spaces: 'With spaces (Asterix 01)' },
   ruleUp: (name: string) => `Move “${name}” up`,
   ruleDown: (name: string) => `Move “${name}” down`,
   formatOrder: 'Formats, the preferred one first',
@@ -52,7 +70,8 @@ const EN = {
   phase: {
     listing: 'Listing the books…',
     hashing: 'Comparing files…',
-    fingerprinting: 'Comparing pages…',
+    fingerprinting: 'Comparing first pages…',
+    scanning: 'Comparing all pages of the candidates…',
     grouping: 'Sorting out…',
   } satisfies Record<DupPhase, string>,
   starting: 'Starting…',
@@ -66,6 +85,8 @@ const EN = {
     const parts = [
       ...(left.hashing > 0 ? [`${books(left.hashing)} not compared byte by byte`] : []),
       ...(left.fingerprinting > 0 ? [`${books(left.fingerprinting)} not opened`] : []),
+      ...(left.scanning === undefined ? ['other scans not looked for'] : []),
+      ...(left.scanning ? [`${books(left.scanning)} not compared page by page`] : []),
     ];
     return `The search was cancelled – what it shows is certain, but not complete${parts.length ? `: ${parts.join(', ')}` : ''}. Searching again goes on from there.`;
   },
@@ -82,6 +103,8 @@ const EN = {
   truncatedNote: 'More than 200,000 books – the rest was not looked at.',
   notComparable: (n: number) =>
     `${books(n)} could not be compared by their pages (a title page of one colour).`,
+  scanNotComparable: (n: number) =>
+    `${books(n)} could not be compared page by page (fewer than 5 pages, too large or broken).`,
   failedBooks: (n: number) => `${books(n)} could not be read.`,
   toolbar: (percent: number | null, left: string | null) =>
     percent === null
@@ -100,9 +123,14 @@ const EN = {
   groupDecided: 'decided',
   groupUndecided: 'undecided',
   groupNothing: 'nothing to remove',
+  groupShown: 'for your information',
+  onlyShown: (n: number) => `${num(n)} for your information`,
   kind: {
     identical: 'identical',
-    similar: 'same pages',
+    scan: 'same volume',
+    similar: 'same first pages',
+    contained: 'one in the other',
+    partial: 'partly the same',
     name: 'same name',
   } satisfies Record<Relation, string>,
   state: {
@@ -111,6 +139,7 @@ const EN = {
     suggested: 'A copy? – your call',
     same: 'Same file (another name)',
     open: 'Undecided',
+    shown: 'No copy – only shown',
   } satisfies Record<CopyState, string>,
   /** In a browser nothing is removed: the same states, said as what they are. */
   stateWeb: {
@@ -119,13 +148,32 @@ const EN = {
     suggested: 'A copy? – look at it',
     same: 'Same file (another name)',
     open: 'Undecided',
+    shown: 'No copy – only shown',
   } satisfies Record<CopyState, string>,
   spare: (n: number, size: number) => `${num(n)} spare (${bytes(size)})`,
   reason: (rule: string) => `because: ${rule.charAt(0).toLowerCase()}${rule.slice(1)}`,
   reasonManual: 'chosen by you',
   facts: (format: string, size: number) => `${format} · ${bytes(size)}`,
   containerNote: (container: string) => `is ${container} inside`,
-  pages: (n: number) => (n === 1 ? '1 page' : `${num(n)} pages`),
+  pages,
+  perPage: (size: number) => `${bytes(size)} per page`,
+  medianPixels: (w: number, h: number) => `${num(w)} × ${num(h)} px (median)`,
+  /** Against the kept copy, or against the book `name`. */
+  cover: (share: number, name: string | null) =>
+    `${num(Math.round(share * 100))} % of its pages are in ${name === null ? 'the kept copy' : `“${name}”`}`,
+  containedIn: (name: string) => `contained in “${name}”`,
+  contains: (name: string) => `contains “${name}”`,
+  samePages: 'all pages the same',
+  /** Pages in a row that differ: `mine` here, `theirs` in the other book. */
+  gap: (at: PageGap['at'], mine: number, theirs: number) =>
+    theirs === 0
+      ? `${pages(mine)} only here, ${AT[at]}`
+      : mine === 0
+        ? `${pages(theirs)} missing here, ${AT[at]}`
+        : mine === theirs
+          ? `${pages(mine)} ${mine === 1 ? 'differs' : 'differ'} ${AT[at]}`
+          : `${pages(mine)} here, ${num(theirs)} there, ${AT[at]}`,
+  moreGaps: (n: number) => `and ${num(n)} more ${n === 1 ? 'difference' : 'differences'}`,
   pixels: (w: number, h: number) => `${num(w)} × ${num(h)} px`,
   distance: (d: number) => (d === 0 ? 'the reference' : `differs by ${d} of 64`),
   links: (n: number) => `${num(n)} names for this file`,

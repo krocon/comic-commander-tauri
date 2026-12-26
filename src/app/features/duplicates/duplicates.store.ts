@@ -11,6 +11,7 @@ import {
   DupOptions,
   DupPhase,
   DupStats,
+  liveGroup,
   relationBetween,
 } from '../../core/duplicates/duplicates.models';
 import { FsError, toFsError } from '../../core/errors/fs-error';
@@ -22,7 +23,9 @@ import {
   DupRule,
   DupSummary,
   GroupDecision,
+  isOnlyShown,
   keepManually,
+  removable,
   sanitizeFormatOrder,
   sanitizeRules,
   summarize,
@@ -48,7 +51,7 @@ export interface FindProgress {
 }
 
 /** What a copy of the shown group is right now. */
-export type CopyState = 'keep' | 'remove' | 'suggested' | 'same' | 'open';
+export type CopyState = 'keep' | 'remove' | 'suggested' | 'same' | 'open' | 'shown';
 
 export interface CopyRow {
   member: DupMember;
@@ -63,7 +66,18 @@ export interface DedupeResult {
 }
 
 /** The books of a category, for the result of a search (the category view provides them). */
-export type BookSource = () => { categoryId: string; books: readonly BookEntry[] } | null;
+export type BookSource = () => {
+  categoryId: string;
+  books: readonly BookEntry[];
+  /** The open folder or series, when one is open (design 018 E8). */
+  part?: SearchPart | null;
+} | null;
+
+/** A part of the category to search in: what the view shows. */
+export interface SearchPart {
+  name: string;
+  bookIds: readonly string[];
+}
 
 /**
  * Duplicates of one category (design 010, root): the search as a job, its result with the
@@ -116,7 +130,7 @@ export class DuplicatesStore {
   readonly groups = computed<DupGroup[]>(() => {
     const books = this.books();
     return this.allGroups()
-      .map((g) => ({ ...g, members: g.members.filter((m) => books.has(m.bookId)) }))
+      .map((g) => liveGroup(g, (id) => books.has(id)))
       .filter((g) => g.members.filter((m) => m.sameAs === undefined).length >= 2);
   });
   readonly decisions = computed<ReadonlyMap<number, GroupDecision>>(() => {
@@ -161,6 +175,7 @@ export class DuplicatesStore {
       if (!book) return [];
       let state: CopyState = 'open';
       if (member.sameAs !== undefined) state = 'same';
+      else if (isOnlyShown(member)) state = 'shown';
       else if (d?.keep === member.bookId) state = 'keep';
       else if (d?.remove.includes(member.bookId)) state = 'remove';
       else if (d?.suggested.includes(member.bookId)) state = 'suggested';
@@ -202,6 +217,7 @@ export class DuplicatesStore {
     const v = this.settings.values();
     return {
       similar: v['duplicates.similar'],
+      scan: v['duplicates.scan'],
       name: v['duplicates.name'],
       threshold: v['duplicates.threshold'],
     };
@@ -217,8 +233,18 @@ export class DuplicatesStore {
 
   // --- the search -----------------------------------------------------------------------------
 
-  /** Searches the duplicates of the category the view shows. */
-  async start(): Promise<void> {
+  /** The open folder or series the search may stay in; `null` = the view shows the whole category. */
+  part(): SearchPart | null {
+    return this.source()?.part ?? null;
+  }
+
+  /** Books of the category the view shows. */
+  bookCount(): number {
+    return this.source()?.books.length ?? 0;
+  }
+
+  /** Searches the duplicates of the category the view shows, or only of the open `part`. */
+  async start(onlyPart = false): Promise<void> {
     if (this.running()) return;
     const from = this.source();
     if (!from) return;
@@ -227,8 +253,9 @@ export class DuplicatesStore {
     this.phase.set('starting');
     const options = this.options();
     this.threshold = options.threshold;
+    const bookIds = onlyPart ? (from.part?.bookIds ?? null) : null;
     try {
-      const id = await this.api.startFind(from.categoryId, options, (e) => {
+      const id = await this.api.startFind(from.categoryId, options, bookIds, (e) => {
         if (run === this.run) this.onFind(e);
       });
       // `done` of an empty category may come before the answer
@@ -344,11 +371,13 @@ export class DuplicatesStore {
     const options = {
       formatOrder: this.formatOrder(),
       markSimilar: this.settings.values()['duplicates.markSimilar'],
+      markScan: this.settings.values()['duplicates.markScan'],
+      nameStyle: this.settings.values()['duplicates.nameStyle'],
     };
     this.decided.set(new Map(this.groups().map((g) => [g.id, decide(g, books, rules, options)])));
   }
 
-  /** „This one stays“: every other book of the shown group is a copy to remove. */
+  /** „This one stays“: every other copy of the shown group is one to remove. */
   keep(bookId: string): void {
     const g = this.group();
     if (!g) return;
@@ -363,6 +392,10 @@ export class DuplicatesStore {
     const d = this.decision();
     const member = g?.members.find((m) => m.bookId === bookId);
     if (!g || !d?.keep || !member || member.sameAs !== undefined || d.keep === bookId) return;
+    // in another book, or in part: no copy, there is nothing to mark
+    if (isOnlyShown(member)) return;
+    const keep = g.members.find((m) => m.bookId === d.keep);
+    if (!keep || !removable(relationBetween(g, member, keep))) return;
     const marked = d.remove.includes(bookId);
     const next: GroupDecision = {
       keep: d.keep,
@@ -409,7 +442,8 @@ export class DuplicatesStore {
         const book = books.get(id);
         const member = g.members.find((m) => m.bookId === id);
         if (!book || !member || member.sameAs !== undefined || id === d.keep) return [];
-        return [{ ...shown(book), relation: relationBetween(member, keepMember) }];
+        const relation = relationBetween(g, member, keepMember);
+        return removable(relation) ? [{ ...shown(book), relation }] : [];
       });
       if (remove.length > 0) out.push({ keep: shown(keepBook), remove });
     }

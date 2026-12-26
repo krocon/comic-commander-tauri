@@ -35,7 +35,7 @@ function api(host: Host): BackendDuplicatesApi {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('duplicates in a browser (design 010 §8)', () => {
-  const options = { similar: true, name: false, threshold: 8 };
+  const options = { similar: true, scan: true, name: false, threshold: 8 };
 
   it('starts the search on the server with the arguments of the command', async () => {
     const dup = api('web');
@@ -57,11 +57,21 @@ describe('duplicates in a browser (design 010 §8)', () => {
         frame('end', {}),
     );
     const seen: DupEvent[] = [];
-    expect(await dup.startFind('c1', options, (e) => seen.push(e))).toBe('duplicates-1');
+    expect(await dup.startFind('c1', options, null, (e) => seen.push(e))).toBe('duplicates-1');
     expect(calls[0].url).toBe('api/start_find_duplicates');
     expect(JSON.parse(calls[0].init.body as string)).toEqual({ categoryId: 'c1', options });
     await vi.waitFor(() => expect(seen.map((e) => e.kind)).toEqual(['progress', 'done']));
     expect(seen[1]).toEqual(done);
+  });
+
+  it('names the books to search in, when it is only a part (design 018 E8)', async () => {
+    const calls = stubFetch(frame('result', 'duplicates-1') + frame('end', {}));
+    await api('web').startFind('c1', options, ['a', 'b'], () => undefined);
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({
+      categoryId: 'c1',
+      options,
+      bookIds: ['a', 'b'],
+    });
   });
 
   it('joins the search that runs on the server', async () => {
@@ -97,7 +107,7 @@ describe('duplicates in a browser (design 010 §8)', () => {
         }),
     );
     const seen: DupEvent[] = [];
-    await dup.startFind('c1', options, (e) => seen.push(e));
+    await dup.startFind('c1', options, null, (e) => seen.push(e));
     await vi.waitFor(() => expect(seen).toHaveLength(2));
     expect(seen[1]).toMatchObject({ kind: 'failed', error: { code: 'backend_unavailable' } });
   });
@@ -148,21 +158,22 @@ describe('duplicates in the desktop app', () => {
 
 describe('the relation between two books of a group (design 010 E5)', () => {
   it('is the same bytes, the same pages or the same name', () => {
-    const a = dupMember('a', { relation: 'identical', exact: 1, distance: 0 });
-    const twin = dupMember('b', { relation: 'identical', exact: 1, distance: 0 });
-    const repacked = dupMember('c', { relation: 'similar', exact: undefined, distance: 3 });
-    const otherPair = dupMember('d', { relation: 'identical', exact: 2, distance: 2 });
+    const a = dupMember('a', { relation: 'identical', exact: 1, look: 1 });
+    const twin = dupMember('b', { relation: 'identical', exact: 1, look: 1 });
+    const repacked = dupMember('c', { relation: 'similar', exact: undefined, look: 1 });
+    const otherPair = dupMember('d', { relation: 'identical', exact: 2, look: 1 });
     const named = dupMember('e', { relation: 'name', exact: undefined });
-    expect(relationBetween(a, twin)).toBe('identical');
-    expect(relationBetween(a, repacked)).toBe('similar');
-    expect(relationBetween(a, otherPair)).toBe('similar');
-    expect(relationBetween(a, named)).toBe('name');
-    expect(relationBetween(named, repacked)).toBe('name');
+    const g = dupGroup(1, [a, twin, repacked, otherPair, named]);
+    expect(relationBetween(g, a, twin)).toBe('identical');
+    expect(relationBetween(g, a, repacked)).toBe('similar');
+    expect(relationBetween(g, a, otherPair)).toBe('similar');
+    expect(relationBetween(g, a, named)).toBe('name');
+    expect(relationBetween(g, named, repacked)).toBe('name');
     // two pairs of the same bytes that only share a name are not `similar`
     const pairOne = dupMember('f', { exact: 1 });
     const pairTwo = dupMember('g', { exact: 2 });
-    expect(relationBetween(pairOne, pairTwo)).toBe('name');
-    expect(relationBetween(named, dupMember('h', { relation: 'name', exact: undefined }))).toBe(
+    expect(relationBetween(g, pairOne, pairTwo)).toBe('name');
+    expect(relationBetween(g, named, dupMember('h', { relation: 'name', exact: undefined }))).toBe(
       'name',
     );
   });
@@ -172,8 +183,11 @@ describe('FakeDuplicatesApi', () => {
   it('records the starts and hands the listener to the test', async () => {
     const fake = new FakeDuplicatesApi();
     const seen: string[] = [];
-    const id = await fake.startFind('c1', { similar: true, name: true, threshold: 8 }, (e) =>
-      seen.push(e.kind),
+    const id = await fake.startFind(
+      'c1',
+      { similar: true, scan: true, name: true, threshold: 8 },
+      null,
+      (e) => seen.push(e.kind),
     );
     fake.emitFind(dupDone([]));
     const job = await fake.startDedupe('c1', [], 8, (e) => seen.push(e.kind));
@@ -184,8 +198,8 @@ describe('FakeDuplicatesApi', () => {
     expect(fake.calls).toEqual(['find c1', 'dedupe c1', 'pause duplicates-1', 'cancel dedupe-2']);
     expect(fake.finds[0].options.threshold).toBe(8);
     fake.failWith = { code: 'job_running', message: 'x' };
-    await expect(fake.startFind('c1', fake.finds[0].options, () => undefined)).rejects.toEqual(
-      fake.failWith,
-    );
+    await expect(
+      fake.startFind('c1', fake.finds[0].options, null, () => undefined),
+    ).rejects.toEqual(fake.failWith);
   });
 });

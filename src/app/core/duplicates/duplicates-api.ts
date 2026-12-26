@@ -17,11 +17,13 @@ export abstract class DuplicatesApi {
   abstract readonly canRemove: boolean;
   /**
    * Starts the search for duplicates of one category; returns the job id (for `pause`/`cancel`).
+   * `bookIds`: only these books – the open folder or series (design 018 E8); `null` = all.
    * Rejects with `job_running`, `unknown_category`, `outside_library`.
    */
   abstract startFind(
     categoryId: string,
     options: DupOptions,
+    bookIds: readonly string[] | null,
     onEvent: (event: DupEvent) => void,
   ): Promise<string>;
   /**
@@ -73,12 +75,13 @@ export class BackendDuplicatesApi extends DuplicatesApi {
   startFind(
     categoryId: string,
     options: DupOptions,
+    bookIds: readonly string[] | null,
     onEvent: (event: DupEvent) => void,
   ): Promise<string> {
     const run = untilOver<DupEvent>(onEvent);
     return callStream<string, DupEvent>(
       'start_find_duplicates',
-      { categoryId, options },
+      bookIds ? { categoryId, options, bookIds } : { categoryId, options },
       run.see,
       run.lost,
     );

@@ -10,6 +10,9 @@
       @if (s.undecided) {
         · {{ t.undecided(s.undecided) }}
       }
+      @if (s.onlyShown) {
+        · {{ t.onlyShown(s.onlyShown) }}
+      }
     </p>
     <span class="grow"></span>
     <button type="button" class="btn" (click)="openRules()">{{ t.rules }}</button>
@@ -54,6 +57,9 @@
               @if (g.state === 'undecided') {
                 · {{ t.groupUndecided }}
               }
+              @if (g.state === 'shown') {
+                · {{ t.groupShown }}
+              }
             </span>
           </li>
         }
@@ -93,9 +99,18 @@
                   <span>{{ f }}</span>
                 }
               </span>
+              @if (differences(c); as list) {
+                @if (list.length) {
+                  <span class="facts differences">
+                    @for (d of list; track $index) {
+                      <span>{{ d }}</span>
+                    }
+                  </span>
+                }
+              }
               <span class="path">{{ c.book.relPath }}</span>
               <span class="buttons">
-                @if (dup.canRemove && c.state !== 'same') {
+                @if (dup.canRemove && c.state !== 'same' && c.state !== 'shown') {
                   @if (c.state !== 'keep') {
                     <button type="button" class="btn" (click)="keep(c, i)">{{ t.keepThis }}</button>
                   }

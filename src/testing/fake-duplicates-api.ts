@@ -7,6 +7,7 @@ import {
   DupGroup,
   DupMember,
   DupOptions,
+  DupPair,
   DupStats,
 } from '../app/core/duplicates/duplicates.models';
 import { FsError } from '../app/core/errors/fs-error';
@@ -21,7 +22,7 @@ export class FakeDuplicatesApi extends DuplicatesApi {
   canRemove = true;
   readonly calls: string[] = [];
   /** The arguments of the starts, in order. */
-  readonly finds: { categoryId: string; options: DupOptions }[] = [];
+  readonly finds: { categoryId: string; options: DupOptions; bookIds?: readonly string[] }[] = [];
   readonly dedupes: { categoryId: string; groups: DedupeGroup[]; threshold: number }[] = [];
   emitFind: (event: DupEvent) => void = () => undefined;
   emitDedupe: (event: DedupeEvent) => void = () => undefined;
@@ -33,11 +34,12 @@ export class FakeDuplicatesApi extends DuplicatesApi {
   startFind(
     categoryId: string,
     options: DupOptions,
+    bookIds: readonly string[] | null,
     onEvent: (event: DupEvent) => void,
   ): Promise<string> {
     this.calls.push(`find ${categoryId}`);
     if (this.failWith) return Promise.reject(this.failWith);
-    this.finds.push({ categoryId, options });
+    this.finds.push({ categoryId, options, ...(bookIds ? { bookIds } : {}) });
     this.emitFind = onEvent;
     return Promise.resolve(`duplicates-${++this.seq}`);
   }
@@ -80,8 +82,10 @@ export function dupStats(overrides: Partial<DupStats> = {}): DupStats {
     fingerprinted: 0,
     fromCache: 0,
     notComparable: 0,
+    scanned: 0,
+    scanNotComparable: 0,
     truncated: false,
-    left: { hashing: 0, fingerprinting: 0 },
+    left: { hashing: 0, fingerprinting: 0, scanning: 0 },
     ...overrides,
   };
 }
@@ -90,11 +94,34 @@ export function dupMember(bookId: string, overrides: Partial<DupMember> = {}): D
   return { bookId, relation: 'identical', exact: 1, ...overrides };
 }
 
-export function dupGroup(id: number, members: DupMember[], kind?: DupGroup['kind']): DupGroup {
-  const weakest = (['name', 'similar', 'identical'] as const).find((r) =>
-    members.some((m) => m.relation === r),
+export function dupGroup(
+  id: number,
+  members: DupMember[],
+  kind?: DupGroup['kind'],
+  pairs: DupPair[] = [],
+): DupGroup {
+  const weakest = (['name', 'partial', 'contained', 'similar', 'scan', 'identical'] as const).find(
+    (r) => members.some((m) => m.relation === r),
   );
-  return { id, kind: kind ?? weakest ?? 'identical', members };
+  return { id, kind: kind ?? weakest ?? 'identical', members, pairs };
+}
+
+/** Two books compared page by page; `gaps` as `[at, pages of a, pages of b]`. */
+export function dupPair(
+  a: string,
+  b: string,
+  verdict: DupPair['verdict'] = 'same',
+  gaps: [DupPair['gaps'][number]['at'], number, number][] = [],
+  cover: [number, number] = [1, 1],
+): DupPair {
+  return {
+    a,
+    b,
+    verdict,
+    coverA: cover[0],
+    coverB: cover[1],
+    gaps: gaps.map(([at, x, y]) => ({ at, a: x, b: y, pageA: 1, pageB: 1 })),
+  };
 }
 
 /** The event a finished search sends. */

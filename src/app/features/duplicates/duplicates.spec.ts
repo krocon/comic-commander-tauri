@@ -3,6 +3,7 @@ import {
   dupDone,
   dupGroup,
   dupMember,
+  dupPair,
   dupProgress,
   FakeDuplicatesApi,
 } from '../../../testing/fake-duplicates-api';
@@ -31,18 +32,27 @@ const x1 = book('x/Heft.cbz', { size: 5, modifiedMs: 1 });
 const x2 = book('y/Heft.cbz', { size: 5, modifiedMs: 2 });
 const GROUPS = () => [
   dupGroup(1, [
-    dupMember(cbz.id, { relation: 'similar', exact: undefined, distance: 0, pages: 48 }),
+    dupMember(cbz.id, { relation: 'similar', exact: undefined, distance: 0, look: 1, pages: 48 }),
     dupMember(cbr.id, {
       relation: 'similar',
       exact: undefined,
       distance: 3,
+      look: 1,
       pages: 48,
       width: 1988,
       height: 3056,
       container: 'zip',
     }),
   ]),
-  dupGroup(2, [dupMember(x1.id, { exact: 7 }), dupMember(x2.id, { exact: 7 })]),
+  dupGroup(
+    2,
+    [
+      dupMember(x1.id, { relation: 'scan', exact: undefined }),
+      dupMember(x2.id, { relation: 'scan', exact: undefined }),
+    ],
+    undefined,
+    [dupPair(x1.id, x2.id, 'same', [['middle', 1, 1]], [0.95, 0.95])],
+  ),
 ];
 
 async function setup(canRemove = true) {
@@ -100,16 +110,23 @@ describe('FindDuplicatesDialog', () => {
     expect(el.textContent).toContain('Looks for books of “Comics”');
     const checks = [...el.querySelectorAll<HTMLInputElement>('fieldset input[type=checkbox]')];
     expect(checks[0].disabled && checks[0].checked).toBe(true);
-    checks[2].click();
+    expect(checks[2].checked).toBe(true);
+    checks[3].click();
     expect(TestBed.inject(SettingsStore).get('duplicates.name')).toBe(false);
     // marking copies with the same pages is a deliberate choice
-    const mark = checks[3];
+    expect(checks[5].checked).toBe(false);
+    const mark = checks[4];
     expect(mark.checked).toBe(true);
     mark.click();
     expect(TestBed.inject(SettingsStore).get('duplicates.markSimilar')).toBe(false);
     button('Search')!.click();
     await update();
-    expect(api.finds[0].options).toEqual({ similar: true, name: false, threshold: 8 });
+    expect(api.finds[0].options).toEqual({
+      similar: true,
+      scan: true,
+      name: false,
+      threshold: 8,
+    });
     api.emitFind({
       kind: 'progress',
       phase: 'fingerprinting',
@@ -122,7 +139,7 @@ describe('FindDuplicatesDialog', () => {
       paused: false,
     });
     await update();
-    expect(el.querySelector('[role=status]')?.textContent).toContain('Comparing pages…');
+    expect(el.querySelector('[role=status]')?.textContent).toContain('Comparing first pages…');
     expect(el.querySelector('progress')?.getAttribute('max')).toBe('4');
     expect(el.textContent).toContain('1 / 4');
     button('Pause')!.click();
@@ -159,7 +176,9 @@ describe('FindDuplicatesDialog', () => {
     api.emitFind({ ...done, cancelled: true } as typeof done);
     await update();
     const result = el.querySelector('.result')?.textContent;
-    expect(result).toContain('certain, but not complete: 5 books not opened.');
+    expect(result).toContain(
+      'certain, but not complete: 5 books not opened, other scans not looked for.',
+    );
     expect(result).toContain('Duration 1:05');
     expect(button('Show 2 groups')).toBeDefined();
     // the view and the confirmation say it, too
@@ -179,7 +198,11 @@ describe('FindDuplicatesDialog', () => {
     const { el, update } = mount(FindDuplicatesDialog);
     await update();
     const label = (text: string) => el.querySelector<HTMLButtonElement>(`[aria-label="${text}"]`)!;
-    expect(label('Move “A name without “copy”” up').disabled).toBe(true);
+    expect(label('Move “No pages missing” up').disabled).toBe(true);
+    label('Move “The preferred format” up').click();
+    await update();
+    label('Move “The preferred format” up').click();
+    await update();
     label('Move “The preferred format” up').click();
     await update();
     expect(
@@ -187,7 +210,7 @@ describe('FindDuplicatesDialog', () => {
         .rules()
         .slice(0, 2)
         .map((r) => r.kind),
-    ).toEqual(['format', 'noCopyName']);
+    ).toEqual(['format', 'complete']);
     const first = el.querySelector<HTMLInputElement>('.rules input')!;
     first.click();
     expect(store.rules()[0]).toEqual({ kind: 'format', on: false });
@@ -208,6 +231,37 @@ describe('FindDuplicatesDialog', () => {
   });
 });
 
+describe('FindDuplicatesDialog – scope and name style (design 018)', () => {
+  it('offers the open folder and searches only there', async () => {
+    const { api, store, dialogs } = await setup();
+    store.setBookSource(() => ({
+      categoryId: 'c1',
+      books: [cbz, cbr, x1, x2],
+      part: { name: 'x', bookIds: [x1.id, x2.id] },
+    }));
+    dialogs.show('duplicates');
+    const { el, update, button } = mount(FindDuplicatesDialog);
+    await update();
+    const radios = [...el.querySelectorAll<HTMLInputElement>('input[type=radio]')];
+    expect(radios.map((r) => r.parentElement?.textContent?.trim())).toEqual([
+      'The whole category (4 books)',
+      'Only “x” (2 books)',
+    ]);
+    expect(radios[0].checked).toBe(true);
+    radios[1].click();
+    button('Search')!.click();
+    await update();
+    expect(api.finds[0].bookIds).toEqual([x1.id, x2.id]);
+    api.emitFind(dupDone([], { scanNotComparable: 3 }));
+    await update();
+    expect(el.textContent).toContain('3 books could not be compared page by page');
+    const style = [...el.querySelectorAll('select')].at(-1)!;
+    style.value = 'spaces';
+    style.dispatchEvent(new Event('change'));
+    expect(TestBed.inject(SettingsStore).get('duplicates.nameStyle')).toBe('spaces');
+  });
+});
+
 describe('DuplicatesView', () => {
   it('lists the groups and shows the copies with state, facts and covers – names as text', async () => {
     const { store } = await withResult();
@@ -223,8 +277,8 @@ describe('DuplicatesView', () => {
     expect(document.activeElement).toBe(groups);
     const options = [...groups.querySelectorAll('[role=option]')];
     expect(options.map((o) => o.getAttribute('aria-label'))).toEqual([
-      'Band 1, same pages, 2 books, decided',
-      'Heft, identical, 2 books, undecided',
+      'Band 1, same first pages, 2 books, decided',
+      'Heft, same volume, 2 books, undecided',
     ]);
     expect(options[0].getAttribute('aria-selected')).toBe('true');
     const copies = [...el.querySelectorAll<HTMLElement>('.copy')];
@@ -240,8 +294,71 @@ describe('DuplicatesView', () => {
     expect(facts).toContain('48 pages');
     expect(facts).toContain('1,988 × 3,056 px');
     expect(facts).toContain('differs by 3 of 64');
+    expect(facts).toContain('42.7 KB per page');
+    expect(el.querySelector('.differences')).toBeNull();
     expect(copies[0].querySelector('img')?.getAttribute('src')).toContain(cbz.id);
     expect(el.querySelector('.copies')?.getAttribute('aria-orientation')).toBe('horizontal');
+  });
+
+  it('tells the differences of two scans in words', async () => {
+    const { api, store } = await setup();
+    await store.start();
+    const plain = { exact: undefined, medianWidth: 1920, medianHeight: 2719 } as const;
+    api.emitFind(
+      dupDone([
+        dupGroup(
+          1,
+          [
+            dupMember(cbz.id, { ...plain, relation: 'scan' }),
+            dupMember(cbr.id, { ...plain, relation: 'scan' }),
+            dupMember(x1.id, { ...plain, relation: 'contained' }),
+          ],
+          undefined,
+          [
+            dupPair(
+              cbz.id,
+              cbr.id,
+              'same',
+              [
+                ['middle', 1, 1],
+                ['end', 0, 2],
+              ],
+              [0.96, 0.94],
+            ),
+            dupPair(cbz.id, x1.id, 'contained', [['end', 0, 90]], [1, 0.34]),
+          ],
+        ),
+      ]),
+    );
+    const { el, update } = mount(DuplicatesView);
+    await update();
+    const told = () =>
+      [...el.querySelectorAll('.copy')].map((c) =>
+        [...c.querySelectorAll('.differences span')].map((s) => s.textContent),
+      );
+    expect(told()).toEqual([
+      [
+        '96 % of its pages are in “<i>Band<i> 01”',
+        '1 page differs in the middle',
+        '2 pages missing here, at the end',
+      ],
+      [
+        '94 % of its pages are in the kept copy',
+        '1 page differs in the middle',
+        '2 pages only here, at the end',
+      ],
+      [
+        'contains “Band 1”',
+        '34 % of its pages are in the kept copy',
+        '90 pages only here, at the end',
+      ],
+    ]);
+    expect(el.textContent).toContain('1,920 × 2,719 px (median)');
+    const last = el.querySelectorAll('.copy')[2];
+    expect(last.querySelector('.state')?.textContent).toBe('No copy – only shown');
+    expect([...last.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
+      'Read',
+    ]);
   });
 
   it('is driven by the keyboard: groups, copies, keep, mark, delete, close', async () => {
