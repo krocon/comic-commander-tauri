@@ -37,8 +37,11 @@ in beliebiger Reihenfolge, 008 → 009, dann 010–013.
 | 014 | [014-zoom-modi.md](done/014-zoom-modi.md) | Leser: Zoom-Modi (Fit width/height/page, Full size), Zoom-Regler, Drehen links/rechts, dezente Toolbar mit sanftem Aus-/Einblenden | 005, 006, 008 | M | ✅ 23.10.2026 |
 | 015 | [015-regalansicht.md](done/015-regalansicht.md) | Darstellung „Regal“ wie die iBooks-Fotos (`img*.png`): Holzrückwand, Seitenwände, Böden mit Schatten, Bildfragmente; umschaltbar zum Raster | 004, 008, 011 | M–L | ✅ 24.10.2026 |
 | 016 | [016-unraid-docker.design.md](done/016-unraid-docker.design.md) | Unraid/Docker: Server-Modus (HTTP statt Tauri-IPC, Oberfläche im Browser), Container-Image, Unraid-Vorlage – Auftrag steht im Design-Dokument | 002–008, 011, 014, 015 | L | ✅ 07.12.2026 (Abnahme auf Unraid teilweise offen: `docs/unraid.md`) |
+| 018 | [018-dubletten-anderer-scan.md](018-dubletten-anderer-scan.md) | Dubletten: derselbe Band als anderer Scan (Kandidaten + Abgleich aller Seiten), Regeln „welches bleibt“ (vollständiger, Toleranz bei der Auflösung, Schlussentscheid für byte-gleiche), Aufräumen in einen Dubletten-Ordner (im Server nur mit Schalter am Container) oder als Skript, Vorschaubilder gehen mit; Abbrechen zeigt ein Zwischenergebnis, der Cache wird während des Laufs gespeichert, Dauer und Restzeit je Phase; Messwerkzeug [`018-messung/`](018-messung/) | 010, 011, 016 | L | offen – vor dem Design: größere Demo-Basis von Marc vermessen |
+| 019 | [019-filter-wortfolge.md](019-filter-wortfolge.md) | Filter: Wortfolge in `'…'` oder `"…"` (Wörter direkt hintereinander, Trennzeichen egal), auch als `+'…'` und Ausschluss `-'…'` | 004, 011 | S | offen |
 
-Alle Prompts dieser Liste sind umgesetzt (Stand 07.12.2026); in `prompts/` liegen nur noch die Regeln.
+001–016 sind umgesetzt (Stand 07.12.2026). **Offen: 018 und 019** (unabhängig voneinander; 019 ist klein und
+reines Frontend).
 
 ## Weitere Aufträge (keine Features der App)
 
@@ -61,8 +64,8 @@ Alle Prompts dieser Liste sind umgesetzt (Stand 07.12.2026); in `prompts/` liege
   Grenzen, Sperre nach falschen Passwörtern, Warteschlange der Ströme nach Bytes; außerdem Benutzerkonten, OPDS.
 - Dialog „Generate thumbnails“: Fokus geht nach dem Ende des Laufs verloren, `Esc` schließt dann nicht (auch Desktop).
 - Einstellungen (009): eigene Farbschemata bearbeiten (E2), Ansichtszustand je Kategorie zwischen Geräten teilen.
-- Duplikate (010): endgültig löschen oder in einen Ordner verschieben (E9), Suche über mehrere Kategorien (E4),
-  gedrehte Seiten als ähnlich erkennen.
+- Duplikate (010): endgültig löschen (E9; in einen Ordner verschieben → Prompt 018), Suche über mehrere Kategorien
+  (E4), gedrehte Seiten als ähnlich erkennen.
 - Release (012): Auto-Update nach der Signierung (E2), ein Fenster statt zwei bei „Öffnen mit“ unter Windows/Linux
   (Single-Instance), Build ohne RAR für Paketquellen mit reinen OSI-Lizenzen.
 - Messung mit Marcs echter Sammlung (013, `docs/feature-parity.md`).
