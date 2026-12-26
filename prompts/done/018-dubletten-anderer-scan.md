@@ -1,8 +1,8 @@
 # Prompt 018: Dubletten – derselbe Band als anderer Scan, Regeln, Aufräumen, Zwischenergebnis
 
 > Braucht: 010 (Duplikate), 011 (Serie/Nummer), 016 (Server) · Umfang: L · Branch `feat/dubletten-anderer-scan`
-> Gemeinsame Regeln: [`000-arbeitsweise.md`](000-arbeitsweise.md). Vorgänger-Design (zuerst lesen):
-> [`done/010-duplikate.design.md`](done/010-duplikate.design.md) – E1 Regeln, E2 Fingerabdruck, E5 Stufen, E9 Löschjob,
+> Gemeinsame Regeln: [`000-arbeitsweise.md`](../000-arbeitsweise.md). Vorgänger-Design (zuerst lesen):
+> [`done/010-duplikate.design.md`](010-duplikate.design.md) – E1 Regeln, E2 Fingerabdruck, E5 Stufen, E9 Löschjob,
 > §9 „Bekannte Grenzen“, §10 Review. Messwerkzeug und Zahlen dieses Auftrags: [`018-messung/`](018-messung/).
 
 ## Ziel

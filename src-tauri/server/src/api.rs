@@ -8,9 +8,13 @@
 //! needs a window or a desktop (`pick_folder`, `open_book_external`, `reveal_book`,
 //! `toggle_fullscreen`, `set_app_menu`, `quit_app`) does not exist here – and neither does
 //! `start_dedupe` (design 010 §8): the server is a network face, it never deletes a book.
+//! `start_move_duplicates` exists only when the operator named a folder for duplicates
+//! (`CC_DUPLICATES_MOVE_DIR`, design 018 C.3); without it the answer is that of any unknown
+//! command. `store_dedupe_script` writes into the server's own exports folder and exists only with
+//! a password (`CC_PASSWORD`).
 
 use crate::events::{self, Outbox};
-use crate::server::{MAX_BODY, NAME, Server, VERSION};
+use crate::server::{MAX_BODY, MAX_BODY_BOOKS, NAME, Server, VERSION};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Request, State};
@@ -19,7 +23,9 @@ use axum::response::{IntoResponse, Response};
 use cc_lib::app::AppCore;
 use cc_lib::categories::CategoriesConfig;
 use cc_lib::duplicates::model::DupOptions;
+use cc_lib::duplicates::script;
 use cc_lib::error::{FsError, FsErrorCode};
+use cc_lib::jobs::dedupe::{DedupeEvent, DedupeGroup};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -36,10 +42,14 @@ pub fn status_of(code: FsErrorCode) -> StatusCode {
         | C::InvalidLegacyConfig
         | C::InvalidSettings
         | C::InvalidMenu
+        | C::InvalidExport
         | C::OutsideLibrary => StatusCode::BAD_REQUEST,
         C::PermissionDenied => StatusCode::FORBIDDEN,
-        // both only come from the job that removes copies – which the server does not offer
-        C::JobRunning | C::DuplicateChanged => StatusCode::CONFLICT,
+        C::JobRunning | C::DuplicateChanged | C::AlreadyExists | C::InvalidMoveDir => {
+            StatusCode::CONFLICT
+        }
+        C::ExportTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        C::ExportsFull => StatusCode::INSUFFICIENT_STORAGE,
         C::ArchiveError
         | C::ArchiveTooLarge
         | C::ArchiveEncrypted
@@ -48,9 +58,13 @@ pub fn status_of(code: FsErrorCode) -> StatusCode {
         | C::NoImage => StatusCode::UNPROCESSABLE_ENTITY,
         C::Busy => StatusCode::SERVICE_UNAVAILABLE,
         C::Timeout => StatusCode::GATEWAY_TIMEOUT,
-        C::NoHomeDirectory | C::Io | C::ProgramNotFound | C::TrashFailed => {
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
+        C::NoHomeDirectory
+        | C::Io
+        | C::ProgramNotFound
+        | C::TrashFailed
+        | C::OtherDrive
+        | C::ReadOnly
+        | C::MoveFailed => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
 
@@ -93,9 +107,20 @@ const BODY_TIMEOUT: std::time::Duration = if cfg!(test) {
     std::time::Duration::from_secs(30)
 };
 
-/// The body of a command: at most [`MAX_BODY`], within [`BODY_TIMEOUT`].
-async fn read_body(request: Request) -> Result<Bytes, Box<Response>> {
-    let body = axum::body::to_bytes(request.into_body(), MAX_BODY);
+/// The largest body of a command.
+fn max_body(command: &str) -> usize {
+    match command {
+        "start_find_duplicates"
+        | "start_move_duplicates"
+        | "dedupe_script"
+        | "store_dedupe_script" => MAX_BODY_BOOKS,
+        _ => MAX_BODY,
+    }
+}
+
+/// The body of a command: at most `max` bytes, within [`BODY_TIMEOUT`].
+async fn read_body(request: Request, max: usize) -> Result<Bytes, Box<Response>> {
+    let body = axum::body::to_bytes(request.into_body(), max);
     match tokio::time::timeout(BODY_TIMEOUT, body).await {
         Err(_) => Err(Box::new(refused(
             StatusCode::REQUEST_TIMEOUT,
@@ -204,6 +229,51 @@ struct FindDuplicates {
     category_id: String,
     #[serde(default)]
     options: DupOptions,
+    /// Only these books (design 018 E8).
+    #[serde(default)]
+    book_ids: Option<Vec<String>>,
+}
+
+/// Where the copies go is no argument: a request that names a place is refused as a whole.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MoveDuplicates {
+    category_id: String,
+    groups: Vec<DedupeGroup>,
+    threshold: u8,
+}
+
+/// Nor is the name of a stored script.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DedupeScript {
+    category_id: String,
+    groups: Vec<DedupeGroup>,
+    options: script::Options,
+    #[serde(default)]
+    preview: bool,
+}
+
+/// One line in the log per run that moved books: how many and how much, no path, no title.
+fn log_move(event: &DedupeEvent, bytes: &std::sync::atomic::AtomicU64) -> Option<String> {
+    use std::sync::atomic::Ordering::Relaxed;
+    match event {
+        DedupeEvent::Progress { bytes_freed, .. } => {
+            bytes.store(*bytes_freed, Relaxed);
+            None
+        }
+        DedupeEvent::Done {
+            removed, skipped, ..
+        } => Some(format!(
+            "moved {} duplicates ({} bytes) to the duplicates folder, {} left",
+            removed.len(),
+            bytes.load(Relaxed),
+            skipped.len()
+        )),
+        DedupeEvent::Failed { .. } => {
+            Some("moving duplicates to the duplicates folder failed".to_owned())
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -266,7 +336,7 @@ pub async fn command(
     Path(name): Path<String>,
     request: Request,
 ) -> Response {
-    let body = match read_body(request).await {
+    let body = match read_body(request, max_body(&name)).await {
         Ok(body) => body,
         Err(response) => return *response,
     };
@@ -280,7 +350,16 @@ pub async fn command(
         };
     }
     match name.as_str() {
-        "get_app_info" => Json(cc_lib::about::app_info(NAME, VERSION)).into_response(),
+        "get_app_info" => {
+            let mut info = cc_lib::about::app_info(NAME, VERSION);
+            info.duplicates_move_dir = server
+                .config
+                .duplicates_move_dir
+                .as_ref()
+                .map(|d| d.to_string_lossy().into_owned());
+            info.stores_scripts = server.config.password.is_some();
+            Json(info).into_response()
+        }
         "default_comics_dir" => run(move || core.default_comics_dir()).await,
         "load_categories" => run(move || Ok(core.load_categories())).await,
         "save_categories" => {
@@ -382,8 +461,41 @@ pub async fn command(
                 core.start_find_duplicates(
                     &a.category_id,
                     a.options,
+                    a.book_ids,
                     Arc::new(move |e| out.send(&e)),
                 )
+            })
+            .await
+        }
+        // only where the operator allowed it: else this falls through to „no command“
+        "start_move_duplicates" if server.config.duplicates_move_dir.is_some() => {
+            let a = args!(MoveDuplicates);
+            stream(&server, move |out| {
+                let bytes = std::sync::atomic::AtomicU64::new(0);
+                core.start_move_duplicates(
+                    &a.category_id,
+                    a.groups,
+                    a.threshold,
+                    Arc::new(move |e| {
+                        if let Some(line) = log_move(&e, &bytes) {
+                            println!("{line}");
+                        }
+                        out.send(&e);
+                    }),
+                )
+            })
+            .await
+        }
+        "dedupe_script" => {
+            let a = args!(DedupeScript);
+            run(move || core.dedupe_script(&a.category_id, &a.groups, &a.options, a.preview)).await
+        }
+        // only with a password: else anybody in the network could put a script there
+        "store_dedupe_script" if server.config.password.is_some() => {
+            let a = args!(DedupeScript);
+            run(move || {
+                let script = core.dedupe_script(&a.category_id, &a.groups, &a.options, false)?;
+                core.store_script(&script)
             })
             .await
         }
@@ -395,6 +507,8 @@ pub async fn command(
                 let alive: cc_lib::jobs::Alive = Arc::new(move || stream.is_open());
                 Ok(if a.kind == cc_lib::jobs::duplicates::KIND {
                     core.attach_duplicates_while(Arc::new(move |e| out.send(&e)), Some(alive))
+                } else if a.kind == cc_lib::jobs::dedupe::KIND {
+                    core.attach_dedupe_while(Arc::new(move |e| out.send(&e)), Some(alive))
                 } else {
                     core.attach_job_while(&a.kind, Arc::new(move |e| out.send(&e)), Some(alive))
                 })
@@ -627,6 +741,9 @@ mod tests {
             "take_opened_books",
             // design 010 §8: the server never deletes a book
             "start_dedupe",
+            // design 018 C.3: only with a folder for duplicates
+            "start_move_duplicates",
+            "save_dedupe_script",
             "nonsense",
         ] {
             let (status, e) = t.call(desktop, json!({})).await;
@@ -1153,5 +1270,310 @@ mod tests {
             (StatusCode::NOT_FOUND, Some("unknown_command"))
         );
         assert_eq!(std::fs::read_dir(&t.lib).unwrap().count(), 42);
+    }
+
+    /// A server whose operator allowed moving, with two books of the same bytes, one more and
+    /// the category scanned. `call` sends the password.
+    async fn moving_server() -> (TestServer, String) {
+        let t = server_with(|c| {
+            let lib = c.library_roots.as_ref().unwrap()[0].clone();
+            std::fs::create_dir(lib.join("_Dubletten")).unwrap();
+            c.duplicates_move_dir = Some(lib.join("_Dubletten"));
+            c.password = Some("s3cret".into());
+        });
+        t.server.check_move_dir().unwrap();
+        std::fs::create_dir(t.lib.join("Serie ä")).unwrap();
+        for n in ["a.cbz", "b.cbz", "c.cbz"] {
+            std::fs::write(t.lib.join("Serie ä").join(n), "same content").unwrap();
+        }
+        let (status, saved) = t
+            .call_as(
+                "s3cret",
+                "save_categories",
+                json!({ "config": { "version": 1, "activeId": null, "categories": [{
+                    "id": "", "title": "Comics", "baseDir": t.lib.to_string_lossy(),
+                    "bookExtensions": [".cbz"], "icon": "", "thumbsDims": [], "dimIndex": 0,
+                    "initialFilter": "" }] } }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        let cat = saved["categories"][0]["id"].as_str().unwrap().to_owned();
+        let scanned = t
+            .send(with_password(
+                post("open_category", json!({ "id": cat })),
+                "s3cret",
+            ))
+            .await;
+        frames(scanned).await;
+        (t, cat)
+    }
+
+    fn move_request(t: &TestServer, cat: &str, copy: &str, relation: &str) -> Value {
+        let shown = |n: &str| {
+            let path = t.lib.join("Serie ä").join(n);
+            let meta = std::fs::metadata(&path).unwrap();
+            let ms = meta
+                .modified()
+                .unwrap()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as u64;
+            json!({ "bookId": cc_lib::scan::book_id(&path.to_string_lossy()),
+                "size": meta.len(), "modifiedMs": ms })
+        };
+        let mut remove = shown(copy);
+        remove["relation"] = json!(relation);
+        json!({ "categoryId": cat, "threshold": 8,
+            "groups": [{ "keep": shown("a.cbz"), "remove": [remove] }] })
+    }
+
+    fn done_of(frames: &[(String, Value)]) -> Value {
+        frames
+            .iter()
+            .find(|(_, d)| d["kind"] == "done")
+            .map(|(_, d)| d.clone())
+            .unwrap_or_else(|| panic!("{frames:?}"))
+    }
+
+    /// Design 018 C.3: with the switch copies move into the folder of the configuration –
+    /// not without the password, not to a place of the request, only certain copies.
+    #[tokio::test]
+    async fn duplicates_move_only_as_the_operator_allowed() {
+        let (t, cat) = moving_server().await;
+        let books = |n: &str| t.lib.join("Serie ä").join(n).is_file();
+        let good = move_request(&t, &cat, "b.cbz", "identical");
+        // no password, a wrong one
+        let (status, _) = t.fetch(post("start_move_duplicates", good.clone())).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let wrong = with_password(post("start_move_duplicates", good.clone()), "guess");
+        assert_eq!(t.fetch(wrong).await.0, StatusCode::UNAUTHORIZED);
+        // the browser is told where to
+        let (_, info) = t.call_as("s3cret", "get_app_info", json!({})).await;
+        assert_eq!(
+            info["duplicatesMoveDir"],
+            t.lib.join("_Dubletten").to_string_lossy().as_ref()
+        );
+        // a place in the request: refused as a whole
+        for key in ["target", "moveDir", "dir"] {
+            let mut bad = good.clone();
+            bad[key] = json!("/tmp");
+            let (status, _) = t.call_as("s3cret", "start_move_duplicates", bad).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{key}");
+        }
+        // copies nobody vouches for
+        for weak in ["similar", "name", "contained", "partial"] {
+            let (status, e) = t
+                .call_as(
+                    "s3cret",
+                    "start_move_duplicates",
+                    move_request(&t, &cat, "b.cbz", weak),
+                )
+                .await;
+            assert_eq!(
+                (status, e["code"].as_str()),
+                (StatusCode::CONFLICT, Some("duplicate_changed")),
+                "{weak}"
+            );
+        }
+        // „another scan“ that is none: checked anew, left
+        let run = |body: Value| {
+            let t = &t;
+            async move {
+                let r = t
+                    .send(with_password(post("start_move_duplicates", body), "s3cret"))
+                    .await;
+                done_of(&frames(r).await)
+            }
+        };
+        let done = run(move_request(&t, &cat, "b.cbz", "scan")).await;
+        assert_eq!(done["removed"], json!([]));
+        // an invented id
+        let mut invented = good.clone();
+        invented["groups"][0]["remove"][0]["bookId"] = json!("0123456789abcdef");
+        let done = run(invented).await;
+        assert_eq!(done["skipped"][0]["code"], "unknown_book");
+        assert!(books("a.cbz") && books("b.cbz") && books("c.cbz"));
+        // the real thing
+        let done = run(good.clone()).await;
+        assert_eq!(done["removed"].as_array().unwrap().len(), 1, "{done}");
+        assert!(books("a.cbz") && !books("b.cbz") && books("c.cbz"));
+        let moved = t.lib.join("_Dubletten").join("Serie ä").join("b.cbz");
+        assert_eq!(std::fs::read(&moved).unwrap(), b"same content");
+        // the book that stays changed meanwhile: its group is left alone
+        let next = move_request(&t, &cat, "c.cbz", "identical");
+        std::fs::write(t.lib.join("Serie ä").join("a.cbz"), "new content").unwrap();
+        let done = run(next).await;
+        assert_eq!(done["skipped"][0]["code"], "duplicate_changed");
+        assert!(books("c.cbz"));
+        // deleting is still no command here
+        let (status, _) = t.call_as("s3cret", "start_dedupe", good).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn the_log_line_names_no_book() {
+        let bytes = std::sync::atomic::AtomicU64::new(0);
+        let progress = DedupeEvent::Progress {
+            done: 1,
+            total: 2,
+            bytes_freed: 77,
+            paused: false,
+        };
+        assert_eq!(log_move(&progress, &bytes), None);
+        let done = DedupeEvent::Done {
+            removed: vec!["0123456789abcdef".into()],
+            skipped: Vec::new(),
+            covers_left: 0,
+            cancelled: false,
+        };
+        assert_eq!(
+            log_move(&done, &bytes).unwrap(),
+            "moved 1 duplicates (77 bytes) to the duplicates folder, 0 left"
+        );
+    }
+
+    /// A category on the duplicates folder comes from the browser: it stops the moving, never the
+    /// next start of the server (review 018 M3).
+    #[tokio::test]
+    async fn a_category_on_the_duplicates_folder_does_not_stop_the_start() {
+        let (t, _) = moving_server().await;
+        let dir = t.lib.join("_Dubletten");
+        let (status, _) = t
+            .call_as(
+                "s3cret",
+                "save_categories",
+                json!({ "config": { "version": 1, "activeId": null, "categories": [{
+                    "id": "", "title": "Aside", "baseDir": dir.to_string_lossy(),
+                    "bookExtensions": [".cbz"], "icon": "", "thumbsDims": [], "dimIndex": 0,
+                    "initialFilter": "" }] } }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(t.server.check_move_dir().is_ok());
+        assert!(t.server.core.check_duplicates_folder(&dir, false).is_err());
+    }
+
+    /// A folder that cannot work stops the start (design 018 C.3).
+    #[test]
+    fn a_wrong_duplicates_folder_is_found_at_the_start() {
+        let check = |make: &dyn Fn(&std::path::Path) -> std::path::PathBuf| {
+            let t = server_with(|c| {
+                let lib = c.library_roots.as_ref().unwrap()[0].clone();
+                c.duplicates_move_dir = Some(make(&lib));
+            });
+            t.server.check_move_dir()
+        };
+        assert!(check(&|lib| lib.join("missing")).is_err());
+        assert!(
+            check(&|lib| {
+                std::fs::write(lib.join("a.cbz"), "x").unwrap();
+                lib.to_path_buf()
+            })
+            .unwrap_err()
+            .contains("not empty")
+        );
+        assert!(
+            check(&|lib| {
+                let dir = lib.join("dup");
+                std::fs::create_dir(&dir).unwrap();
+                dir
+            })
+            .is_ok()
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{PermissionsExt, symlink};
+            assert!(
+                check(&|lib| {
+                    std::fs::create_dir(lib.join("real")).unwrap();
+                    symlink(lib.join("real"), lib.join("link")).unwrap();
+                    lib.join("link")
+                })
+                .is_err()
+            );
+            let read_only = check(&|lib| {
+                let dir = lib.join("dup");
+                std::fs::create_dir(&dir).unwrap();
+                std::fs::write(dir.join(".cc-duplicates"), "").unwrap();
+                std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+                dir
+            });
+            // root writes anywhere
+            if std::env::var("USER").as_deref() != Ok("root") {
+                assert!(read_only.unwrap_err().contains("cannot be written"));
+            }
+        }
+    }
+
+    /// Without a password everybody in the network could put a script next to those of the
+    /// operator: there is no such command then, the download stays (review 018 N1).
+    #[tokio::test]
+    async fn a_script_is_stored_only_with_a_password() {
+        let t = server();
+        for (command, status) in [
+            ("store_dedupe_script", StatusCode::NOT_FOUND),
+            ("dedupe_script", StatusCode::BAD_REQUEST),
+        ] {
+            let (got, _) = t.call(command, json!({})).await;
+            assert_eq!(got, status, "{command}");
+        }
+        assert!(!t.server.config.config_dir.join("exports").exists());
+        let (_, info) = t.call("get_app_info", json!({})).await;
+        assert_eq!(info["storesScripts"], json!(false));
+        let t = server_with(|c| c.password = Some("s3cret".into()));
+        let (_, info) = t.call_as("s3cret", "get_app_info", json!({})).await;
+        assert_eq!(info["storesScripts"], json!(true));
+        let (got, _) = t.call_as("s3cret", "store_dedupe_script", json!({})).await;
+        assert_eq!(got, StatusCode::BAD_REQUEST);
+    }
+
+    /// Design 018 C.4: the script as text and in the exports folder – the same bytes, a name of
+    /// the server, nothing executable.
+    #[tokio::test]
+    async fn a_script_is_answered_or_stored() {
+        let (t, cat) = moving_server().await;
+        let mut request = move_request(&t, &cat, "b.cbz", "name");
+        request.as_object_mut().unwrap().remove("threshold");
+        request["options"] = json!({ "action": "move", "target": "/mnt/user/dup",
+            "replace": { "from": t.lib.to_string_lossy(), "to": "/mnt/user/Comics" } });
+        let (status, script) = t.call_as("s3cret", "dedupe_script", request.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{script}");
+        let text = script["text"].as_str().unwrap();
+        assert!(text.contains("copy other '/mnt/user/Comics/Serie ä/a.cbz' 12"));
+        let (status, path) = t
+            .call_as("s3cret", "store_dedupe_script", request.clone())
+            .await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        let path = std::path::PathBuf::from(path.as_str().unwrap());
+        assert_eq!(
+            path.parent().unwrap(),
+            t.server.config.config_dir.join("exports")
+        );
+        let stored = std::fs::read_to_string(&path).unwrap();
+        let without_date = |s: &str| {
+            s.lines()
+                .filter(|l| !l.starts_with("# Created:"))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(without_date(&stored), without_date(text));
+        // a name or a place in the request
+        for key in ["name", "path", "file"] {
+            let mut bad = request.clone();
+            bad[key] = json!("../../evil.sh");
+            let (status, _) = t.call_as("s3cret", "store_dedupe_script", bad).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{key}");
+        }
+        let mut bad = request;
+        bad["options"]["target"] = json!("dup");
+        let (status, e) = t.call_as("s3cret", "dedupe_script", bad).await;
+        assert_eq!(
+            (status, e["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("invalid_export"))
+        );
+        assert_eq!(
+            std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
+            1
+        );
     }
 }

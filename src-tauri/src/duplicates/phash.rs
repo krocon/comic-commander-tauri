@@ -113,6 +113,44 @@ fn blocks(threshold: u32) -> Vec<(u32, u64)> {
     out
 }
 
+/// Gets a key's index and what is near to it.
+pub type OnNear<'a> = dyn FnMut(usize, &[(usize, u32)]) + 'a;
+
+/// For every key the later ones within `threshold` bits, as `(index, distance)`, the nearest
+/// first – the same multi-index as [`cluster`] (design 018 A.1).
+pub fn near(keys: &[u64], threshold: u32, on: &mut OnNear<'_>) {
+    let blocks = blocks(threshold.min(63));
+    let mut map: HashMap<(usize, u64), Vec<usize>> = HashMap::new();
+    for (i, &k) in keys.iter().enumerate() {
+        for (b, &(shift, mask)) in blocks.iter().enumerate() {
+            map.entry((b, (k >> shift) & mask)).or_default().push(i);
+        }
+    }
+    let mut found: Vec<(usize, u32)> = Vec::new();
+    for (i, &k) in keys.iter().enumerate() {
+        found.clear();
+        for (b, &(shift, mask)) in blocks.iter().enumerate() {
+            let list = &map[&(b, (k >> shift) & mask)];
+            // the lists are in order: only what comes behind
+            let from = list.partition_point(|&j| j <= i);
+            for &j in &list[from..] {
+                let d = hamming(k, keys[j]);
+                // told by the first block they agree in
+                let first = || {
+                    blocks[..b]
+                        .iter()
+                        .all(|&(s, m)| (k >> s) & m != (keys[j] >> s) & m)
+                };
+                if d <= threshold && first() {
+                    found.push((j, d));
+                }
+            }
+        }
+        found.sort_by_key(|&(j, d)| (d, j));
+        on(i, &found);
+    }
+}
+
 /// Groups `items` (see the module docs): `order` decides who becomes a centre first,
 /// `dist` is `None` for "never similar". Returns groups of ≥ 2 members as
 /// `(index, distance to the centre)`, the centre first with distance 0, the others by

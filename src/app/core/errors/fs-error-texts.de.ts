@@ -26,8 +26,18 @@ export const ERROR_TEXTS_DE: Translation<ErrorTextsEn> = {
   invalid_menu: 'Das Menü konnte nicht aufgebaut werden.',
   outside_library: 'Der Ordner muss in der Bibliothek des Servers liegen.',
   invalid_settings: 'Diese Datei ist kein Export der Comic-Commander-Einstellungen.',
-  duplicate_changed: 'Die Datei hat sich seit der Suche geändert – nichts wurde gelöscht.',
+  duplicate_changed: 'Die Datei hat sich seit der Suche geändert – sie blieb, wo sie ist.',
   trash_failed: 'Die Datei konnte nicht in den Papierkorb gelegt werden.',
+  already_exists: 'Im Dubletten-Ordner gibt es schon eine Datei mit diesem Namen.',
+  other_drive:
+    'Der Dubletten-Ordner liegt auf einem anderen Laufwerk – Dateien werden nur verschoben, nie kopiert.',
+  read_only: 'Die Sammlung ist schreibgeschützt: Nichts lässt sich verschieben.',
+  move_failed: 'Die Datei konnte nicht verschoben werden.',
+  invalid_move_dir:
+    'Dieser Ordner kann keine Dubletten aufnehmen. Wähle einen leeren Ordner (oder den bisherigen), der keine Kategorie ist und keine enthält.',
+  exports_full: 'Der Ordner für Skripte auf dem Server ist voll – räume dort alte weg.',
+  export_too_large: 'Das Skript würde zu groß. Räume zuerst einen Teil der Exemplare auf.',
+  invalid_export: 'Bitte absolute Pfade eingeben, etwa /mnt/user/Comics.',
   backend_unavailable: 'Das Backend antwortet nicht.',
   unknown: 'Etwas ist schiefgegangen.',
 };

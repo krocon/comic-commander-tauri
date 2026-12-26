@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { describeFsError } from '../../core/errors/fs-error';
 import { BookFormat } from '../../core/scan/scan.models';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { Modal } from '../../shared/dialog/modal';
 import { CategoriesStore } from '../categories/categories.store';
+import { formatDuration } from '../jobs/job-time';
 import { DupRule } from './dup-rules';
 import { DUPLICATES_TEXTS } from './duplicates-texts';
 import { DuplicatesStore } from './duplicates.store';
@@ -35,12 +36,18 @@ export class FindDuplicatesDialog {
   private readonly dialogs = inject(DialogService);
   protected readonly t = DUPLICATES_TEXTS;
   protected readonly thresholds = THRESHOLDS;
+  protected readonly nameStyles = ['underscores', 'spaces'] as const;
+  protected readonly duration = formatDuration;
 
   protected readonly category = computed(() => this.categories.active());
   protected readonly errorText = computed(() => {
     const e = this.dup.error();
     return e ? describeFsError(e) : '';
   });
+  /** The open folder or series (design 018 E8) – as it was when the dialog opened. */
+  protected readonly part = this.dup.part();
+  protected readonly bookCount = this.dup.bookCount();
+  protected readonly onlyPart = signal(false);
   /** The step that is nearest to the stored threshold. */
   protected readonly thresholdStep = computed(() => {
     const value = this.dup.options().threshold;
@@ -52,13 +59,21 @@ export class FindDuplicatesDialog {
     return s.groups === 0 ? this.t.none : this.t.found(s.groups, s.books);
   });
 
-  protected setStage(key: 'duplicates.similar' | 'duplicates.name', event: Event): void {
+  protected setStage(
+    key: 'duplicates.similar' | 'duplicates.scan' | 'duplicates.name',
+    event: Event,
+  ): void {
     this.settings.set(key, (event.target as HTMLInputElement).checked);
   }
 
-  protected setMarkSimilar(event: Event): void {
-    this.settings.set('duplicates.markSimilar', (event.target as HTMLInputElement).checked);
+  protected setMark(key: 'duplicates.markSimilar' | 'duplicates.markScan', event: Event): void {
+    this.settings.set(key, (event.target as HTMLInputElement).checked);
     if (this.dup.phase() === 'done') this.dup.applyRules();
+  }
+
+  protected setNameStyle(event: Event): void {
+    const style = (event.target as HTMLSelectElement).value;
+    this.settings.set('duplicates.nameStyle', style === 'spaces' ? 'spaces' : 'underscores');
   }
 
   protected setThreshold(event: Event): void {
@@ -87,7 +102,7 @@ export class FindDuplicatesDialog {
   }
 
   protected start(): void {
-    void this.dup.start();
+    void this.dup.start(this.part !== null && this.onlyPart());
   }
 
   protected togglePause(): void {

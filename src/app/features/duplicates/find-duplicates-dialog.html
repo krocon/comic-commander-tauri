@@ -13,6 +13,12 @@
     } @else {
       <progress [attr.aria-label]="t.progressLabel"></progress>
     }
+    <!-- not in the live region: the time changes with every event -->
+    @if (p) {
+      <p class="times">
+        {{ t.times(p.phaseNo, p.phases, duration(p.elapsedMs), dup.timeLeft()) }}
+      </p>
+    }
     <p class="file">{{ p?.currentFile ?? '' }}</p>
     <div class="footer">
       <button type="button" class="btn" (click)="togglePause()">
@@ -37,18 +43,45 @@
       <div class="result" role="status">
         <p>{{ resultText() }}</p>
         @if (dup.cancelled()) {
-          <p>{{ t.cancelledNote }}</p>
+          <p>{{ t.cancelledNote(dup.stats()!.left) }}</p>
         }
+        <p>{{ t.duration(duration(dup.durationMs())) }}</p>
         @if (dup.stats()?.truncated) {
           <p>{{ t.truncatedNote }}</p>
         }
         @if (dup.stats()?.notComparable; as n) {
           <p>{{ t.notComparable(n) }}</p>
         }
+        @if (dup.stats()?.scanNotComparable; as n) {
+          <p>{{ t.scanNotComparable(n) }}</p>
+        }
         @if (dup.errorList().length; as n) {
           <p>{{ t.failedBooks(n) }}</p>
         }
       </div>
+    }
+    @if (part; as p) {
+      <fieldset>
+        <legend>{{ t.scope }}</legend>
+        <label class="check">
+          <input
+            type="radio"
+            name="cc-dup-scope"
+            [checked]="!onlyPart()"
+            (change)="onlyPart.set(false)"
+          />
+          <span>{{ t.scopeAll(bookCount) }}</span>
+        </label>
+        <label class="check">
+          <input
+            type="radio"
+            name="cc-dup-scope"
+            [checked]="onlyPart()"
+            (change)="onlyPart.set(true)"
+          />
+          <span>{{ t.scopePart(p.name, p.bookIds.length) }}</span>
+        </label>
+      </fieldset>
     }
     <fieldset>
       <legend>{{ t.stages }}</legend>
@@ -67,22 +100,37 @@
       <label class="check">
         <input
           type="checkbox"
+          [checked]="dup.options().scan"
+          (change)="setStage('duplicates.scan', $event)"
+        />
+        <span>{{ t.stageScan }}</span>
+      </label>
+      <label class="check">
+        <input
+          type="checkbox"
           [checked]="dup.options().name"
           (change)="setStage('duplicates.name', $event)"
         />
         <span>{{ t.stageName }}</span>
       </label>
-      @if (dup.canRemove) {
-        <label class="check">
-          <input
-            type="checkbox"
-            [checked]="settings.values()['duplicates.markSimilar']"
-            [disabled]="!dup.options().similar"
-            (change)="setMarkSimilar($event)"
-          />
-          <span>{{ t.markSimilar }}</span>
-        </label>
-      }
+      <label class="check">
+        <input
+          type="checkbox"
+          [checked]="settings.values()['duplicates.markSimilar']"
+          [disabled]="!dup.options().similar"
+          (change)="setMark('duplicates.markSimilar', $event)"
+        />
+        <span>{{ t.markSimilar }}</span>
+      </label>
+      <label class="check">
+        <input
+          type="checkbox"
+          [checked]="settings.values()['duplicates.markScan']"
+          [disabled]="!dup.options().scan"
+          (change)="setMark('duplicates.markScan', $event)"
+        />
+        <span>{{ t.markScan }}</span>
+      </label>
       <label class="line">
         <span>{{ t.threshold }}</span>
         <select class="input" [disabled]="!dup.options().similar" (change)="setThreshold($event)">
@@ -141,6 +189,19 @@
           }
         </span>
       </div>
+      <label class="line">
+        <span>{{ t.nameStyle }}</span>
+        <select class="input" (change)="setNameStyle($event)">
+          @for (style of nameStyles; track style) {
+            <option
+              [value]="style"
+              [selected]="settings.values()['duplicates.nameStyle'] === style"
+            >
+              {{ t.nameStyles[style] }}
+            </option>
+          }
+        </select>
+      </label>
     </details>
     <div class="footer">
       @if (dup.hasResult() && dup.summary().groups > 0) {

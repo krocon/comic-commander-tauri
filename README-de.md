@@ -78,13 +78,16 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   „Auf dem NAS“.
 - Natürliche Reihenfolge (`Band 2` vor `Band 10`), Umlaute in beiden Unicode-Formen gleich behandelt.
 - **Duplikate** (Ablage → „Find duplicates…“): findet in einer Kategorie identische Dateien, dasselbe Buch in
-  anderem Format oder neu gepackt (Vergleich der ersten Seiten, auch PDF ↔ CBZ) und gleiche Namen
-  (`Band 01.cbr` / `Band 1.cbz`). Die Gruppen stehen nebeneinander mit Cover, Format, Größe, Seiten und Pfad; Regeln
-  schlagen vor, welches Exemplar bleibt (ohne „Kopie“ im Namen, CBZ, größere Seiten, mehr Seiten, kürzerer Pfad –
-  an-/abschaltbar und sortierbar). Von selbst markiert werden nur byte-identische Kopien; die anderen sind
-  Vorschläge, die du je Gruppe bestätigst. Überzählige Exemplare gehen nach einer Rückfrage in den **Papierkorb**; jede Datei
-  wird unmittelbar davor noch einmal geprüft, das behaltene Exemplar wird nie angefasst. Im Browser (Server-Modus)
-  werden die Gruppen nur gezeigt – der Server löscht nie ein Buch.
+  anderem Format oder neu gepackt (Vergleich der ersten Seiten, auch PDF ↔ CBZ), denselben Band in einem **anderen
+  Scan** (Vergleich aller Seiten der möglichen Treffer) und gleiche Namen (`Band 01.cbr` / `Band 1.cbz`). Die Gruppen stehen nebeneinander mit Cover, Format, Größe, Seiten und Pfad; Regeln
+  schlagen vor, welches Exemplar bleibt (keine Seite fehlt, ohne „Kopie“ im Namen, CBZ, größere Seiten, ohne
+  Scanner-Seiten, kürzerer Pfad – an-/abschaltbar und sortierbar). Die Suche lässt sich abbrechen: Gezeigt wird, was
+  schon sicher ist, die nächste setzt fort. Von selbst markiert werden nur byte-identische Kopien; die anderen sind
+  Vorschläge, die du je Gruppe bestätigst. Überzählige Exemplare gehen nach einer Rückfrage in den **Papierkorb** oder in
+  einen **Dubletten-Ordner**, Vorschaubilder daneben gehen mit; jede Datei wird unmittelbar davor noch einmal geprüft,
+  das behaltene Exemplar wird nie angefasst. Oder du exportierst ein **Shell-Skript**, das du liest und selbst
+  ausführst. Der Server löscht nie ein Buch; in einen Ordner verschieben kann er nur, wenn der Betreiber es erlaubt
+  ([`docs/server-de.md`](docs/server-de.md#duplikate-aufräumen)).
 - **„Öffnen mit Comic Commander“ & Standard-App**: die Pakete melden die App für `.cbz`, `.cbr`, `.cb7`, `.cbt` an,
   und unter **Einstellungen → Allgemein** (oder über Datei → „Als Standard-App für Comics festlegen …“ sowie die
   Befehlspalette) lässt sich der aktuelle Stand prüfen und Comic Commander für alle vier Comic-Formate oder einzelne
@@ -168,7 +171,8 @@ erscheint mit jedem Release.
 - **Unraid** Schritt für Schritt (Vorlage für „Add Container“, appdata, Update): [`docs/unraid-de.md`](docs/unraid-de.md).
   Auf einem echten Unraid-Server ist das noch nicht vollständig abgenommen.
 - **Betrieb** (Einstellungen, Passwort, Reverse Proxy, mehrere Geräte): [`docs/server-de.md`](docs/server-de.md).
-- Die Sammlung wird nie beschrieben (`:ro` genügt); Kategorien, Lesestand und Cache liegen unter `/config`.
+- Die Sammlung wird nicht beschrieben (`:ro` genügt) – außer du lässt den Server Duplikate
+  verschieben; Kategorien, Lesestand und Cache liegen unter `/config`.
 - Gedacht für das **eigene Netz**: ohne `CC_PASSWORD` darf jeder lesen, der den Server erreicht. Von außen nur
   hinter einem Reverse Proxy mit HTTPS.
 - Im Browser anders: Ordner wählt man aus einer Liste des Servers; statt „Mit Standard-App öffnen“, „Im Finder

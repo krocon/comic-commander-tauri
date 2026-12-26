@@ -1,9 +1,19 @@
-import { dupGroup, dupMember } from '../../../testing/fake-duplicates-api';
+import { dupGroup, dupMember, dupPair } from '../../../testing/fake-duplicates-api';
 import { book } from '../../../testing/fixtures';
-import { DupMember } from '../../core/duplicates/duplicates.models';
+import {
+  comparisonOf,
+  DupMember,
+  DupPair,
+  liveGroup,
+  Relation,
+  relationBetween,
+  Verdict,
+} from '../../core/duplicates/duplicates.models';
 import { BookEntry } from '../../core/scan/scan.models';
+import cases from './dup-rules.cases.json';
 import {
   decide,
+  DecideOptions,
   DEFAULT_FORMAT_ORDER,
   DEFAULT_RULES,
   DupRule,
@@ -76,7 +86,7 @@ describe('decide – which copy stays (design 010 E1)', () => {
   it('nothing separates: undecided, nothing is marked – never the whole group', () => {
     const a = book('x/Band 1.cbz');
     const b = book('y/Band 1.cbz');
-    const { g, books } = group([a], [b]);
+    const { g, books } = group([a, { exact: 1 }], [b, { exact: 2 }]);
     expect(decide(g, books, DEFAULT_RULES)).toEqual({
       keep: null,
       reason: null,
@@ -130,14 +140,14 @@ describe('decide – which copy stays (design 010 E1)', () => {
   it('a value somebody lacks does not separate (no fingerprint, no date)', () => {
     const a = book('a/x.cbz', { modifiedMs: null });
     const b = book('b/x.cbz', { modifiedMs: 5 });
-    const { g, books } = group([a, { pages: 48 }], [b]);
+    const { g, books } = group([a, { pages: 48, exact: 1 }], [b, { exact: 2 }]);
     expect(decide(g, books, only('pages', 'resolution', 'newest', 'oldest')).keep).toBeNull();
   });
 
   it("rules that are off do not count, the order of the format is the user's", () => {
     const cbz = book('a/x.cbz');
     const pdf = book('b/x.pdf', { format: 'pdf' });
-    const { g, books } = group([cbz], [pdf]);
+    const { g, books } = group([cbz, { exact: 1 }], [pdf, { exact: 2 }]);
     expect(decide(g, books, [{ kind: 'format', on: false }]).keep).toBeNull();
     expect(
       decide(g, books, only('format'), { formatOrder: ['pdf', 'cbz', 'cbr', 'cb7', 'cbt'] }).keep,
@@ -181,8 +191,8 @@ describe('decide – which copy stays (design 010 E1)', () => {
     // the same pages are a suggestion too – unless the user asked to mark them (E2E 010: books
     // whose pages look alike were grouped, and nobody had looked at the group)
     const sim = group(
-      [keep, { relation: 'similar', exact: undefined, distance: 0 }],
-      [named, { relation: 'similar', exact: undefined, distance: 3 }],
+      [keep, { relation: 'similar', exact: undefined, distance: 0, look: 1 }],
+      [named, { relation: 'similar', exact: undefined, distance: 3, look: 1 }],
     );
     expect(decide(sim.g, sim.books, DEFAULT_RULES)).toMatchObject({
       keep: keep.id,
@@ -233,7 +243,7 @@ describe('decide – which copy stays (design 010 E1)', () => {
 });
 
 describe('rules and format order from the settings', () => {
-  it('takes known kinds once and appends new ones switched off', () => {
+  it('takes known kinds once; new ones get their default at their place', () => {
     expect(sanitizeRules(null)).toEqual(DEFAULT_RULES);
     expect(sanitizeRules('x')).toEqual(DEFAULT_RULES);
     const stored = sanitizeRules([
@@ -243,12 +253,27 @@ describe('rules and format order from the settings', () => {
       { kind: 'format', on: 'yes' },
       null,
     ]);
-    expect(stored.slice(0, 2)).toEqual([
+    expect(stored.filter((r) => ['pages', 'format'].includes(r.kind))).toEqual([
       { kind: 'pages', on: true },
       { kind: 'format', on: false },
     ]);
     expect(stored.map((r) => r.kind).sort()).toEqual([...RULE_KINDS].sort());
-    expect(stored.slice(2).every((r) => !r.on)).toBe(true);
+    // what version 1.1 stored: the order of the user stays, the new rules come in between
+    const old = ['format', 'noCopyName', 'resolution', 'pages', 'shortestPath'] as const;
+    expect(
+      sanitizeRules(old.map((kind) => ({ kind, on: kind !== 'pages' })))
+        .slice(0, 8)
+        .map((r) => `${r.kind}${r.on ? '' : ' off'}`),
+    ).toEqual([
+      'complete',
+      'format',
+      'noCopyName',
+      'nameStyle off',
+      'resolution',
+      'noExtras',
+      'pages off',
+      'shortestPath',
+    ]);
   });
 
   it('keeps every format once', () => {
@@ -276,17 +301,143 @@ describe('summarize', () => {
       dupMember(b.id),
       dupMember(link.id, { sameAs: a.id }),
     ]);
-    const g2 = dupGroup(2, [dupMember(c.id), dupMember(d.id)]);
+    const g2 = dupGroup(2, [dupMember(c.id), dupMember(d.id, { exact: 2 })]);
+    const g3 = dupGroup(3, [
+      dupMember(c.id, { relation: 'partial', exact: undefined }),
+      dupMember(d.id, { relation: 'partial', exact: undefined }),
+    ]);
     const decisions = new Map([
       [1, decide(g1, books, DEFAULT_RULES)],
       [2, decide(g2, books, DEFAULT_RULES)],
     ]);
-    expect(summarize([g1, g2], decisions, books)).toEqual({
-      groups: 2,
-      books: 4,
+    expect(summarize([g1, g2, g3], decisions, books)).toEqual({
+      groups: 3,
+      books: 6,
       toRemove: 1,
       bytes: 70,
       undecided: 1,
+      onlyShown: 1,
     });
+  });
+});
+
+interface Case {
+  name: string;
+  rules?: RuleKind[];
+  options?: DecideOptions;
+  members: {
+    id: string;
+    path: string;
+    relation: Relation;
+    exact?: number;
+    look?: number;
+    pages?: number;
+    width?: number;
+    height?: number;
+    median?: [number, number];
+    broken?: number;
+    open?: boolean;
+  }[];
+  pairs: {
+    a: string;
+    b: string;
+    verdict?: Verdict;
+    cover?: [number, number];
+    gaps?: ['start' | 'middle' | 'end', number, number][];
+  }[];
+  keep: string | null;
+  reason: string | null;
+  remove: string[];
+  suggested: string[];
+}
+
+/** The catalogue `dup-rules.cases.json` as group and books; ids are the names in the case. */
+function fromCase(c: Case) {
+  const entries = c.members.map((m) => {
+    const format = m.path.slice(m.path.lastIndexOf('.') + 1) as BookEntry['format'];
+    return { ...book(m.path, { format }), id: m.id };
+  });
+  const members = c.members.map((m) => ({
+    ...dupMember(m.id, { relation: m.relation, exact: m.exact, look: m.look, pages: m.pages }),
+    ...(m.broken ? { broken: m.broken } : {}),
+    ...(m.open ? { open: true } : {}),
+    ...(m.width ? { width: m.width, height: m.height } : {}),
+    ...(m.median ? { medianWidth: m.median[0], medianHeight: m.median[1] } : {}),
+  }));
+  const pairs: DupPair[] = c.pairs.map((p) => dupPair(p.a, p.b, p.verdict, p.gaps, p.cover));
+  return {
+    g: dupGroup(1, members, undefined, pairs),
+    books: new Map(entries.map((b) => [b.id, b] as const)),
+  };
+}
+
+describe('another scan of the volume (design 018 B, catalogue)', () => {
+  for (const c of cases as unknown as Case[]) {
+    it(c.name, () => {
+      const { g, books } = fromCase(c);
+      const rules = c.rules ? only(...c.rules) : DEFAULT_RULES;
+      expect(decide(g, books, rules, c.options)).toEqual({
+        keep: c.keep,
+        reason: c.reason,
+        remove: c.remove,
+        suggested: c.suggested,
+      });
+    });
+  }
+
+  it('Enter keeps no book that is only shown and marks none', () => {
+    const c = (cases as unknown as Case[]).find((x) => x.members.some((m) => m.id === 'g'))!;
+    const { g, books } = fromCase(c);
+    expect(keepManually(g, books, 'g').keep).toBeNull();
+    expect(keepManually(g, books, 'b')).toMatchObject({ keep: 'b', remove: ['a'], suggested: [] });
+  });
+
+  it('a name match whose pages were compared and are others needs a mark of its own', () => {
+    const [a, b] = [book('a/Heft 1.cbz'), book('b/Heft 01.cbz')];
+    const { books } = group([a], [b]);
+    const named = { relation: 'name', exact: undefined } as const;
+    const g = dupGroup(1, [dupMember(a.id, named), dupMember(b.id, named)], 'name', [
+      dupPair(a.id, b.id, 'different', [], [0, 0]),
+    ]);
+    expect(keepManually(g, books, a.id)).toMatchObject({ remove: [], suggested: [b.id] });
+  });
+});
+
+describe('the relation between two books of a group', () => {
+  const plain = (id: string, m: Partial<DupMember> = {}) =>
+    dupMember(id, { relation: 'similar', exact: undefined, ...m });
+
+  it('goes by the bytes, then all pages, then the first ones, then the name', () => {
+    const [a, a2, b, c, d] = [
+      plain('a', { exact: 1, look: 1 }),
+      plain('a2', { exact: 1, look: 1 }),
+      plain('b', { look: 1 }),
+      plain('c', { look: 1 }),
+      plain('d'),
+    ];
+    const g = dupGroup(1, [a, a2, b, c, d], undefined, [
+      dupPair('a', 'b', 'same', [['end', 1, 0]], [0.9, 1]),
+      dupPair('b', 'c', 'different', [], [0.1, 0.1]),
+      dupPair('b', 'd', 'contained', [], [1, 0.2]),
+    ]);
+    expect(relationBetween(g, a, a2)).toBe('identical');
+    // the pair stands for all books with the same bytes, in both directions
+    expect(relationBetween(g, a2, b)).toBe('scan');
+    expect(comparisonOf(g, b, a2)).toEqual({
+      verdict: 'same',
+      cover: 1,
+      coverOther: 0.9,
+      gaps: [{ at: 'end', mine: 0, theirs: 1 }],
+    });
+    expect(relationBetween(g, a, c)).toBe('similar');
+    // begin alike, go on differently
+    expect(relationBetween(g, b, c)).toBe('partial');
+    expect(relationBetween(g, d, b)).toBe('contained');
+    expect(relationBetween(g, d, a)).toBe('name');
+    // the representative is gone: another book of the same bytes takes its place
+    const live = liveGroup(g, (id) => id !== 'a');
+    expect(relationBetween(live, live.members[0], live.members[1])).toBe('scan');
+    const without = liveGroup(g, (id) => id !== 'a' && id !== 'a2');
+    expect(without.pairs?.length).toBe(2);
   });
 });

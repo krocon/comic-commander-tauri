@@ -74,12 +74,14 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   `{"version": 1, "bindings": {"book.copyPath": ["Mod+Shift+K"], "app.quit": []}}` – replaces the shortcuts of the
   action (`[]` removes them; `Mod` = ⌘ or Ctrl).
 - **Duplicates** (File → “Find duplicates…”): finds, in one category, identical files, the same book in another
-  format or packed again (by comparing its first pages, also PDF ↔ CBZ) and equal names (`Band 01.cbr` /
-  `Band 1.cbz`). The groups stand side by side with cover, format, size, pages and path; rules suggest which copy
-  stays (no “copy” in the name, CBZ, larger pages, more pages, the shorter path – each can be switched off and
-  reordered). Only byte-identical copies are marked on their own; the others are suggestions you confirm per group.
-  Spare copies go to the **trash** after a question; every file is checked again right before, the copy that stays
-  is never touched. In the browser (server mode) the groups are only shown – the server never deletes a book.
+  format or packed again (by comparing its first pages, also PDF ↔ CBZ), the same volume in **another scan** (by
+  comparing all pages of likely candidates) and equal names (`Band 01.cbr` / `Band 1.cbz`). The groups stand side by side with cover, format, size, pages and path; rules suggest which copy
+  stays (no pages missing, no “copy” in the name, CBZ, larger pages, no extra scanner pages, the shorter path – each
+  can be switched off and reordered). A search can be cancelled: what it found so far is shown, the next one goes on. Only byte-identical copies are marked on their own; the others are suggestions you confirm per group.
+  Spare copies go to the **trash** or into a **duplicates folder** after a question, cover images next to them go
+  along; every file is checked again right before, the copy that stays is never touched. Or export a **shell script**
+  that you read and run yourself. The server never deletes a book; moving copies into a folder is possible there only
+  when its operator allows it ([`docs/server.md`](docs/server.md#cleaning-up-duplicates)).
 - **“Open with Comic Commander” & default app**: the packages register the app for `.cbz`, `.cbr`, `.cb7`, `.cbt`,
   and in **Settings → General** (or File → “Set as default app for comics…”, also in the command palette) you can
   check and set Comic Commander as the default app for all four comic formats or individual ones. A book opened that
@@ -167,13 +169,13 @@ Then open `http://<server>:8080` – the first start offers `/comics` as a categ
 - **Unraid** step by step (template for “Add Container”, appdata, updates): [`docs/unraid.md`](docs/unraid.md).
   This has not been fully accepted on a real Unraid server yet.
 - **Operation** (settings, password, reverse proxy, several devices): [`docs/server.md`](docs/server.md).
-- The collection is never written to (`:ro` is enough); categories, reading positions and the cache live under
-  `/config`.
+- The collection is not written to (`:ro` is enough) – unless you let the server move
+  duplicates; categories, reading positions and the cache live under `/config`.
 - Meant for **your own network**: without `CC_PASSWORD` everybody who reaches the server may read. From outside only
   behind a reverse proxy with HTTPS.
 - Different in the browser: folders are chosen from a list of the server; instead of “Open with default app”, “Show
   in Finder” and “Copy path” there is **Download**; the menu bar is in the window on every system (`F10`);
-  duplicates are shown but never removed; reading positions are the same on all devices, the view state and the
+  duplicates are not deleted, but moved into a folder if you allow it, or cleaned up by a script; reading positions are the same on all devices, the view state and the
   settings of the device are kept per browser. Shortcuts like `Ctrl/⌘ + W`, `T`, `N`, `Q` stay with the browser.
 
 ## Development

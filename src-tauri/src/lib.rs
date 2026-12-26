@@ -46,6 +46,7 @@ pub mod config_file;
 pub mod cover;
 pub mod duplicates;
 pub mod error;
+pub mod exports;
 pub mod folders;
 pub mod fs_atomic;
 pub mod jobs;
@@ -165,6 +166,9 @@ pub fn run() {
             commands::start_generate_thumbs,
             commands::start_find_duplicates,
             commands::start_dedupe,
+            commands::start_move_duplicates,
+            commands::dedupe_script,
+            commands::save_dedupe_script,
             commands::pause_job,
             commands::cancel_job,
             commands::set_app_menu,

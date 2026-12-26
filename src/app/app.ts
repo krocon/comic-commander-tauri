@@ -4,6 +4,7 @@ import { CategoriesStore } from './features/categories/categories.store';
 import { ImportDialog } from './features/categories/import-dialog';
 import { CategoryView } from './features/category/category-view';
 import { DedupeDialog } from './features/duplicates/dedupe-dialog';
+import { DedupeScriptDialog } from './features/duplicates/dedupe-script-dialog';
 import { DuplicatesView } from './features/duplicates/duplicates-view';
 import { DuplicatesStore } from './features/duplicates/duplicates.store';
 import { FindDuplicatesDialog } from './features/duplicates/find-duplicates-dialog';
@@ -49,6 +50,7 @@ const WHILE_READING = new Set([
     SettingsDialog,
     FindDuplicatesDialog,
     DedupeDialog,
+    DedupeScriptDialog,
     DuplicatesView,
     MenuBar,
     Reader,
@@ -90,6 +92,9 @@ const WHILE_READING = new Set([
       }
       @case ('dedupe') {
         <app-dedupe-dialog />
+      }
+      @case ('dedupeScript') {
+        <app-dedupe-script-dialog />
       }
     }
   `,
@@ -146,6 +151,9 @@ export class App {
     // itself, which may be started again while the page stays open
     void inject(ThumbsJobStore).attach();
     void this.duplicates.attach();
+    void this.duplicates.attachDedupe().then((runs) => {
+      if (runs && this.dialogs.open() === null) this.dialogs.show('dedupe');
+    });
     // comics the system handed over („Open with“, design 012 E1) go straight to the reader
     inject(OpenedFiles).start(inject(DestroyRef));
     inject(BackendStatus).start(inject(DestroyRef));

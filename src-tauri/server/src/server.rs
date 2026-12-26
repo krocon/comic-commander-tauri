@@ -23,6 +23,8 @@ pub const NAME: &str = "Comic Commander";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Largest request body: `categories.json` and an old config are at most 1 MiB each.
 pub const MAX_BODY: usize = 2 << 20;
+/// … but the commands of the duplicates name books one by one: a large library has many.
+pub const MAX_BODY_BOOKS: usize = 16 << 20;
 /// Connections open at once; more wait in the listen queue of the system.
 pub const MAX_CONNECTIONS: usize = 512;
 /// Downloads running at once; more are refused with 503.
@@ -57,6 +59,8 @@ impl Server {
                 max_open_books: config.max_open_books,
                 // a server writes only into its own folders (design 009 E6)
                 library_writes: false,
+                // … unless its operator named a folder for duplicates (design 018 C.3)
+                duplicates_move_dir: config.duplicates_move_dir.clone(),
             },
         );
         let nanos = std::time::SystemTime::now()
@@ -76,6 +80,31 @@ impl Server {
             downloads: Arc::new(AtomicUsize::new(0)),
             refused_hosts: Mutex::new(HashSet::new()),
         })
+    }
+
+    /// The duplicates folder is usable (design 018 C.3): there, no link, no category, not
+    /// full of something else, writable. Asked once before the server starts to answer – a
+    /// switch that cannot work should say so at once. Then every move checks again.
+    pub fn check_move_dir(&self) -> Result<(), String> {
+        let Some(dir) = &self.config.duplicates_move_dir else {
+            return Ok(());
+        };
+        let wrong = |why: String| format!("CC_DUPLICATES_MOVE_DIR ({}): {why}", dir.display());
+        // the folder itself first; a category on it was made in the browser and must not keep the
+        // server from starting – moving is refused until it is gone
+        let own = [
+            self.core.dirs().config.as_path(),
+            self.core.dirs().cache.as_path(),
+        ];
+        cc_lib::duplicates::move_dir::prepare(dir, false, &[], &own)
+            .map_err(|e| wrong(e.message))?;
+        if let Err(e) = self.core.check_duplicates_folder(dir, false) {
+            println!("{} – moving duplicates is refused", wrong(e.message));
+        }
+        let probe = dir.join(format!(".write-test-{}", std::process::id()));
+        std::fs::write(&probe, b"")
+            .and_then(|()| std::fs::remove_file(&probe))
+            .map_err(|e| wrong(format!("cannot be written ({e})")))
     }
 
     /// A place for an event stream, `None` when [`events::MAX_STREAMS`] are open.
@@ -238,6 +267,7 @@ pub mod testing {
             password: None,
             allowed_hosts: AllowedHosts::Private(Vec::new()),
             max_open_books: 4,
+            duplicates_move_dir: None,
         }
     }
 
@@ -285,6 +315,14 @@ pub mod testing {
             .unwrap()
     }
 
+    pub fn with_password(mut req: Request<Body>, password: &str) -> Request<Body> {
+        use base64::Engine;
+        let value = base64::engine::general_purpose::STANDARD.encode(format!("me:{password}"));
+        req.headers_mut()
+            .insert("authorization", format!("Basic {value}").parse().unwrap());
+        req
+    }
+
     pub fn get(path: &str) -> Request<Body> {
         Request::get(path)
             .header("host", "tower:8080")
@@ -303,6 +341,21 @@ pub mod testing {
             let status = response.status();
             let body = response.into_body().collect().await.unwrap().to_bytes();
             (status, body.to_vec())
+        }
+
+        /// [`Self::call`] with a password.
+        pub async fn call_as(
+            &self,
+            password: &str,
+            command: &str,
+            args: serde_json::Value,
+        ) -> (StatusCode, serde_json::Value) {
+            let (status, body) = self
+                .fetch(with_password(post(command, args), password))
+                .await;
+            let json = serde_json::from_slice(&body)
+                .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&body)));
+            (status, json)
         }
 
         /// A command that answers with JSON.

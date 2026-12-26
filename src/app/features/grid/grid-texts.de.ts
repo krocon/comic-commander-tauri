@@ -66,4 +66,5 @@ export const GRID_TEXTS_DE: Translation<GridTextsEn> = {
   filterSeries: 'Serie filtern',
   copyPath: 'Pfad kopieren',
   copied: 'Pfad kopiert.',
+  notCopied: 'Der Pfad ließ sich nicht kopieren – ein Browser erlaubt das nur über HTTPS.',
 };

@@ -165,8 +165,8 @@ fn squeeze(s: &str) -> String {
     out.trim_end().to_owned()
 }
 
-/// The normalised name, whatever is left of it.
-fn raw_key(name: &str) -> String {
+/// NFC, lower case, bounded, without the extension.
+fn lower_stem(name: &str) -> String {
     let name: String = name.chars().take(MAX_CHARS).collect();
     // lower case can leave NFC (rare) – normalise again
     let lower: String = name
@@ -175,8 +175,12 @@ fn raw_key(name: &str) -> String {
         .to_lowercase()
         .nfc()
         .collect();
-    let stem = strip_extension(lower.trim());
-    squeeze(&strip_brackets(strip_copy_marks(stem)))
+    strip_extension(lower.trim()).to_owned()
+}
+
+/// The normalised name, whatever is left of it.
+fn raw_key(name: &str) -> String {
+    squeeze(&strip_brackets(strip_copy_marks(&lower_stem(name))))
 }
 
 /// The key of a file name; `None` when nothing is left to compare – also when only numbers
@@ -185,6 +189,93 @@ fn raw_key(name: &str) -> String {
 pub fn name_key(name: &str) -> Option<String> {
     let key = raw_key(name);
     key.chars().any(char::is_alphabetic).then_some(key)
+}
+
+/// Words in front of a volume number that say nothing about the series.
+const VOLUME_WORDS: &[&str] = &[
+    "band", "bd", "vol", "volume", "v", "nr", "no", "t", "tome", "heft", "issue",
+];
+
+/// Only digits, perhaps with decimal points.
+fn is_number(token: &str) -> bool {
+    token.starts_with(|c: char| c.is_ascii_digit())
+        && token.chars().all(|c| c.is_ascii_digit() || c == '.')
+}
+
+fn is_year(token: &str) -> bool {
+    token.len() == 4 && token.parse().is_ok_and(|y: u32| (1900..2100).contains(&y))
+}
+
+/// Bracket groups off, unless they are a bare number of up to three digits (a volume).
+fn strip_all_brackets(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(open) = rest.find(['(', '[', '{']) {
+        let close = match rest.as_bytes()[open] {
+            b'(' => ')',
+            b'[' => ']',
+            _ => '}',
+        };
+        let Some(len) = rest[open + 1..].find(close) else {
+            break;
+        };
+        let inner = rest[open + 1..open + 1 + len].trim();
+        out.push_str(&rest[..open]);
+        out.push(' ');
+        if (1..=3).contains(&inner.len()) && inner.bytes().all(|b| b.is_ascii_digit()) {
+            out.push_str(inner);
+            out.push(' ');
+        }
+        rest = &rest[open + 1 + len + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The **loose** key (design 018 E2): series and volume number, without publisher, year, `c2c`,
+/// the scanner's group and the title of the volume – what the names of two scans of one volume
+/// share. Only good for candidates: everything it suggests is compared page by page.
+pub fn loose_key(name: &str) -> Option<String> {
+    let lower = lower_stem(name);
+    let text = squeeze(&strip_all_brackets(strip_copy_marks(&lower)).replace('#', " "));
+    let mut out: Vec<&str> = Vec::new();
+    let mut letters = false;
+    let mut numbered = false;
+    let tokens: Vec<&str> = text.split(' ').filter(|t| !t.is_empty()).collect();
+    for (i, token) in tokens.iter().copied().enumerate() {
+        if is_year(token) || token == "c2c" {
+            continue;
+        }
+        let next_is_number = || {
+            tokens
+                .get(i + 1)
+                .is_some_and(|t| is_number(t) && !is_year(t))
+        };
+        // `Vol 3`, `v3`
+        if VOLUME_WORDS.contains(&token) && next_is_number() {
+            continue;
+        }
+        let digits = VOLUME_WORDS
+            .iter()
+            .find_map(|w| token.strip_prefix(w).filter(|rest| is_number(rest)))
+            .unwrap_or(token);
+        if is_number(digits) {
+            out.push(digits);
+            numbered |= letters;
+        } else {
+            // behind the number of the volume comes its title
+            if numbered {
+                break;
+            }
+            out.push(token);
+            letters |= token.chars().any(char::is_alphabetic);
+        }
+    }
+    if letters {
+        Some(out.join(" "))
+    } else {
+        name_key(name)
+    }
 }
 
 /// A key as its words with every number taken out, and the numbers in order.
@@ -246,6 +337,17 @@ mod tests {
     struct Catalogue {
         keys: Vec<KeyCase>,
         pairs: Vec<PairCase>,
+    }
+
+    #[test]
+    fn loose_keys_of_the_catalogue() {
+        let cases: Vec<KeyCase> =
+            serde_json::from_str(include_str!("../../testdata/dup-loose.cases.json")).unwrap();
+        for case in cases {
+            assert_eq!(loose_key(&case.name), case.key, "{:?}", case.name);
+        }
+        let long = format!("x{}", "(1".repeat(100_000));
+        assert!(loose_key(&long).unwrap().len() < 5000);
     }
 
     fn catalogue() -> Catalogue {

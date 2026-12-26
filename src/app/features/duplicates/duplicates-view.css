@@ -207,3 +207,12 @@
   gap: var(--space-1);
   margin-top: auto;
 }
+
+.differences {
+  flex-direction: column;
+  color: inherit;
+}
+
+.copy.is-shown {
+  border-style: dashed;
+}

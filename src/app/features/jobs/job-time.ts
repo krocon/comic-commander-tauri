@@ -21,6 +21,18 @@ export function remainingMs(processed: number, total: number, elapsedMs: number)
   return Math.round((elapsedMs / processed) * (total - processed));
 }
 
+/**
+ * A time left as whole minutes, rounded the coarser the longer it is – nobody waits for the
+ * minute after two hours: up to 10 min exact, then to 5, from an hour on to 10. `0` = less than
+ * a minute.
+ */
+export function roughMinutes(ms: number): number {
+  const minutes = Math.max(0, ms) / 60_000;
+  if (minutes < 1) return 0;
+  const step = minutes < 10 ? 1 : minutes < 60 ? 5 : 10;
+  return Math.round(minutes / step) * step;
+}
+
 export function percent(processed: number, total: number): number {
   if (total <= 0) return 0;
   return Math.min(100, Math.floor((processed / total) * 100));

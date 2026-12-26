@@ -77,6 +77,7 @@ läuft der Server direkt als dieser Benutzer – dann muss `/config` ihm schon g
 | `CC_CACHE_DIR` | `/config/cache` | Cache |
 | `CC_PORT` / `CC_BIND` | `8080` / `0.0.0.0` | Port und Adresse im Container (den Host-Port legt das Port-Mapping fest) |
 | `CC_MAX_OPEN_BOOKS` | `8` | Bücher, die der Leser gleichzeitig offen hält (1–64); ein offenes PDF liegt ganz im Speicher |
+| `CC_DUPLICATES_MOVE_DIR` | – | gesetzt → Browser dürfen Duplikate in diesen Ordner verschieben ([unten](#duplikate-aufräumen)); braucht `CC_PASSWORD` und eine beschreibbare Sammlung |
 | `CC_WEB_DIR` | `/app/web` | das gebaute Frontend |
 
 Falsche Werte beenden den Start mit einer Meldung im Log (`docker logs comic-commander`).
@@ -133,7 +134,7 @@ Der Proxy muss den `Host`-Header durchreichen (bei NPM Standard). Antworten werd
 | „Beenden“ | entfällt |
 | Ansichtszustand je Kategorie | im Browser gespeichert – je Gerät eigen |
 | Lesestand | auf dem Server – auf allen Geräten gleich |
-| Duplikate: überzählige Exemplare in den Papierkorb | Duplikate werden gesucht und nebeneinander gezeigt, aber **nie gelöscht** – der Server hat keinen Befehl dafür (die Sammlung ist meist nur lesbar eingehängt, einen Papierkorb gibt es im Container nicht). Aufräumen kann die Desktop-App auf einem Rechner, der die Sammlung eingehängt hat |
+| Duplikate: überzählige Exemplare in den Papierkorb | vom Server **nie gelöscht**; dafür ein Skript zum Selbst-Ausführen oder – wenn du es erlaubst – Verschieben in einen Dubletten-Ordner ([unten](#duplikate-aufräumen)) |
 | „Öffnen mit Comic Commander“ | nur Desktop-App |
 
 **Einstellungen** (`Ctrl/⌘ + ,`): Sprache, Farbschema, Raster und Leser gehören zum **Gerät** und bleiben in dessen
@@ -157,6 +158,32 @@ Leser `n`, `1`, `2`, `3`, `+`; die Kombinationen mit `⌘` sind dort nicht probi
 - Wird der Server neu gestartet (Update des Containers), kennt er die offenen Bücher der alten Seiten nicht mehr:
   offene Seiten zeigen „The server was started again“ mit einem Knopf zum Neuladen.
 
+## Duplikate aufräumen
+
+Der Server löscht nie ein Buch. Kopien wirst du auf zwei Wegen los:
+
+**Ein Skript, das du selbst ausführst** – geht auch mit einer nur lesbar eingehängten Sammlung. In der
+Duplikat-Ansicht „Skript exportieren …“ wählen, den Ordner für die Exemplare eintragen und „Anfang der Pfade ersetzen“
+einschalten: Im Container heißt die Sammlung `/comics`, auf dem Host zum Beispiel `/mnt/user/Media/comics`. Der Dialog
+zeigt die ersten Schritte. „Herunterladen“ speichert die Datei auf deinem Rechner. Mit `CC_PASSWORD` gibt es auch
+„Auf dem Server ablegen“: Das schreibt sie nach `/config/exports/` (höchstens 50 Dateien und 256 MB; aufräumen musst
+du dort selbst). Lies sie und führe sie
+dann auf dem Host mit `sh <Datei>` aus. Das Skript prüft jede Datei noch einmal; ein zweiter Lauf schadet nicht. Der
+Comic Commander führt nie ein Skript aus.
+
+**Den Server verschieben lassen** – ab Werk aus. Der Container braucht dann
+- `CC_DUPLICATES_MOVE_DIR`, z. B. `/comics/_Dubletten` – ein Ordner, den es gibt und der beim ersten Start leer ist,
+- `CC_PASSWORD` – ohne startet der Server nicht,
+- die Sammlung **beschreibbar** eingehängt (ohne `:ro`).
+
+Der Ordner muss **in derselben Einhängung** liegen wie die Comics: Zwei eingehängte Ordner gelten als zwei Laufwerke,
+auch wenn sie auf derselben Platte liegen, und Dateien werden nur umbenannt, nie kopiert („Der Dubletten-Ordner liegt
+auf einem anderen Laufwerk“). Der Server kennzeichnet den Ordner mit einer Datei `.cc-duplicates`; Scans lassen einen
+so gekennzeichneten Ordner aus. Verschoben werden nur Exemplare mit denselben Bytes oder durchgehend denselben Seiten;
+ihr Pfad unterhalb der Kategorie bleibt erhalten, keine Datei wird ersetzt, und geleert wird der Ordner nur von dir.
+Der Browser kann keinen anderen Ordner wählen. Im Log steht je Lauf eine Zeile mit Zahl und Größe der Bücher, ohne
+Namen. Jeder, der das Passwort kennt, kann auf diesem Weg Kopien verschieben.
+
 ## Ohne Docker
 
 ```bash
@@ -176,7 +203,7 @@ jedes Archiv und PDF des Rechners für das ganze Netz nur eine Kategorie entfern
 
 `POST /api/<command>` mit den Argumenten als JSON und dem Header `X-CC-Request: 1` – dieselben Namen wie die
 Tauri-Commands (`docs/architecture.md`). Commands mit Ereignissen (`open_category`, `open_book`,
-`start_generate_thumbs`, `start_find_duplicates`, `attach_job`) antworten als `text/event-stream`: `result`, dann `message` je Ereignis,
+`start_generate_thumbs`, `start_find_duplicates`, `start_move_duplicates`, `attach_job`) antworten als `text/event-stream`: `result`, dann `message` je Ereignis,
 am Ende `end`. Bilder: `GET /cover/<Kategorie>.<Buch>.<Größe>`, `GET /page/<Token>.<Seite>.<Breite>`,
 `GET /download/<Kategorie>.<Buch>`. `GET /api/health` → `{ status, version, instance }`. Die Schnittstelle gehört
 zur Oberfläche und kann sich mit jeder Version ändern.

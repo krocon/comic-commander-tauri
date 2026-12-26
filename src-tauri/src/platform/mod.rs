@@ -6,7 +6,7 @@
 //!
 //! Übernommen aus files-and-folders-tauri `src-tauri/src/platform.rs` (Design 042 E4, Reviews
 //! 042 #1/#9/#10): `file_identity`, `entry_id`, `FileStamp`, `file_stamp`, `possibly_same_file`,
-//! `open_regular_file`. Abweichung: Links werden hier **verfolgt** – der Scan nimmt Links auf
+//! `open_regular_file`, seit Design 018 auch `rename_noreplace`. Abweichung: Links werden hier **verfolgt** – der Scan nimmt Links auf
 //! Dateien als Bücher (Design 002 E2), also zählt die Datei, aus der die Bytes kommen.
 
 #[cfg(feature = "desktop")]
@@ -181,6 +181,154 @@ pub fn file_id(meta: &fs::Metadata) -> Option<(u64, u64)> {
     }
 }
 
+/// Renames `from` to `to` but never replaces an existing `to` (atomic where the
+/// OS offers it: Linux `renameat2(RENAME_NOREPLACE)`, macOS `renamex_np(RENAME_EXCL)`,
+/// Windows `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`).
+/// Elsewhere – or on file systems without that flag – a regular file is hard-linked
+/// (fails atomically if `to` exists) and its old name removed; folders and links
+/// fall back to check + rename. Errors with `AlreadyExists` if `to` exists.
+pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+    match native_noreplace(from, to) {
+        Some(Ok(())) => return Ok(()),
+        Some(Err(e)) if !unsupported(&e) => return Err(e),
+        _ => {}
+    }
+    let meta = fs::symlink_metadata(from)?;
+    if meta.is_file() {
+        match fs::hard_link(from, to) {
+            Ok(()) => {
+                if let Err(e) = fs::remove_file(from) {
+                    let _ = fs::remove_file(to); // keep exactly one name
+                    return Err(e);
+                }
+                return Ok(());
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(e),
+            Err(e) if e.kind() == io::ErrorKind::CrossesDevices => return Err(e),
+            Err(_) => {} // no hard links here (FAT, exFAT, some network shares)
+        }
+    }
+    if fs::symlink_metadata(to).is_ok() {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "The target exists",
+        ));
+    }
+    fs::rename(from, to)
+}
+
+/// The flag is not supported by this file system or kernel.
+#[allow(dead_code)]
+fn unsupported(e: &io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        matches!(
+            e.raw_os_error(),
+            Some(libc::EINVAL) | Some(libc::ENOSYS) | Some(libc::ENOTSUP)
+        )
+    }
+    #[cfg(windows)]
+    {
+        // path too long for the plain Win32 call (std adds `\\?\`), or a file system
+        // that does not do it: the fallback below (it reports the real error)
+        const ERROR_INVALID_FUNCTION: i32 = 1;
+        const ERROR_PATH_NOT_FOUND: i32 = 3;
+        const ERROR_NOT_SUPPORTED: i32 = 50;
+        const ERROR_FILENAME_EXCED_RANGE: i32 = 206;
+        matches!(
+            e.raw_os_error(),
+            Some(
+                ERROR_INVALID_FUNCTION
+                    | ERROR_PATH_NOT_FOUND
+                    | ERROR_NOT_SUPPORTED
+                    | ERROR_FILENAME_EXCED_RANGE
+            )
+        )
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = e;
+        true
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn native_noreplace(from: &Path, to: &Path) -> Option<io::Result<()>> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let (Ok(f), Ok(t)) = (
+        CString::new(from.as_os_str().as_bytes()),
+        CString::new(to.as_os_str().as_bytes()),
+    ) else {
+        return Some(Err(io::Error::from(io::ErrorKind::InvalidInput)));
+    };
+    // SAFETY: two valid NUL-terminated paths, AT_FDCWD for both
+    let r = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            f.as_ptr(),
+            libc::AT_FDCWD,
+            t.as_ptr(),
+            libc::RENAME_NOREPLACE as _,
+        )
+    };
+    Some(if r == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn native_noreplace(from: &Path, to: &Path) -> Option<io::Result<()>> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let (Ok(f), Ok(t)) = (
+        CString::new(from.as_os_str().as_bytes()),
+        CString::new(to.as_os_str().as_bytes()),
+    ) else {
+        return Some(Err(io::Error::from(io::ErrorKind::InvalidInput)));
+    };
+    // SAFETY: two valid NUL-terminated paths
+    let r = unsafe { libc::renamex_np(f.as_ptr(), t.as_ptr(), libc::RENAME_EXCL) };
+    Some(if r == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    })
+}
+
+/// `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING` (and without `COPY_ALLOWED`: no
+/// copy across volumes) fails atomically with `ERROR_ALREADY_EXISTS` – files, folders and
+/// links alike.
+#[cfg(windows)]
+fn native_noreplace(from: &Path, to: &Path) -> Option<io::Result<()>> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+    let wide = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain(Some(0)).collect() };
+    let (f, t) = (wide(from), wide(to));
+    if f[..f.len() - 1].contains(&0) || t[..t.len() - 1].contains(&0) {
+        return Some(Err(io::Error::from(io::ErrorKind::InvalidInput)));
+    }
+    // SAFETY: two valid NUL-terminated wide strings that live for the call
+    let ok = unsafe { MoveFileExW(f.as_ptr(), t.as_ptr(), 0) };
+    Some(if ok != 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    })
+}
+
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "android",
+    target_os = "macos",
+    windows
+)))]
+fn native_noreplace(_from: &Path, _to: &Path) -> Option<io::Result<()>> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,5 +397,27 @@ mod tests {
         let zero = FileStamp { id: (1, 0), ..s };
         let zero2 = FileStamp { id: (2, 0), ..s };
         assert!(!possibly_same_file(&zero, &zero2));
+    }
+
+    #[test]
+    fn rename_noreplace_never_replaces() {
+        let t = tempfile::tempdir().unwrap();
+        let (a, b) = (t.path().join("a"), t.path().join("b"));
+        fs::write(&a, "A").unwrap();
+        fs::write(&b, "B").unwrap();
+        assert_eq!(
+            rename_noreplace(&a, &b).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read_to_string(&a).unwrap(), "A");
+        assert_eq!(fs::read_to_string(&b).unwrap(), "B");
+        let u = t.path().join("Grüße 🎉");
+        rename_noreplace(&a, &u).unwrap();
+        assert!(!a.exists());
+        assert_eq!(fs::read_to_string(&u).unwrap(), "A");
+        // a file never replaces a folder
+        fs::create_dir(t.path().join("d")).unwrap();
+        assert!(rename_noreplace(&u, &t.path().join("d")).is_err());
+        assert!(u.is_file());
     }
 }

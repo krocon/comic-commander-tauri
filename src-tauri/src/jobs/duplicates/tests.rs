@@ -25,6 +25,7 @@ fn fixture() -> Fixture {
         base_dir: lib.root.to_string_lossy().into_owned(),
         extensions: EXTENSIONS.iter().map(|e| (*e).to_owned()).collect(),
         live_categories: vec![CATEGORY.into()],
+        only: None,
     };
     Fixture {
         lib,
@@ -223,7 +224,7 @@ fn a_cancelled_run_keeps_what_it_read() {
             if matches!(
                 e,
                 DupEvent::Progress {
-                    phase: DupPhase::Grouping,
+                    phase: DupPhase::Fingerprinting,
                     ..
                 }
             ) {
@@ -233,12 +234,116 @@ fn a_cancelled_run_keeps_what_it_read() {
         },
     );
     let (groups, _, cancelled) = done(&events.into_inner().unwrap());
-    assert!(cancelled && groups.is_empty());
-    // the next run finds everything in the cache
+    assert!(cancelled);
+    // the two files with the same bytes were compared by then (design 018 D.1)
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].kind, Relation::Identical);
+    // the next run finds in the cache what was read
     let (groups, stats, cancelled) = done(&run_job(&f, &DupOptions::default()));
     assert!(!cancelled);
     assert_eq!(groups.len(), 2);
-    assert_eq!((stats.hashed, stats.fingerprinted), (0, 0));
+    assert_eq!(stats.hashed, 0);
+}
+
+/// Design 018 E8: the open folder only – and the cache keeps the rest.
+#[test]
+fn only_the_books_that_were_asked_for() {
+    let mut f = fixture();
+    collection(&f.lib);
+    let books = crate::duplicates::tests::scan(&f.lib.root);
+    let id = |rel: &str| books.iter().find(|b| b.rel_path == rel).unwrap().id.clone();
+    let (_, all, _) = done(&run_job(&f, &DupOptions::default()));
+    f.target.only = Some(
+        [
+            id("Asterix 01.cbz"),
+            id("neu/Asterix 01 neu.cbt"),
+            "x".into(),
+        ]
+        .into(),
+    );
+    let (groups, stats, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!(stats.books, 2);
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].members.len(), 2);
+    f.target.only = None;
+    let (_, again, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!((again.hashed, again.fingerprinted), (0, 0));
+    assert_eq!(again.books, all.books);
+}
+
+#[test]
+fn the_save_clock_counts_working_time_and_a_pause() {
+    let s = Duration::from_secs;
+    let mut c = SaveClock::new(s(180));
+    assert!(!c.due(s(0), false));
+    assert!(!c.due(s(179), false));
+    assert!(c.due(s(180), false));
+    assert!(!c.due(s(181), false));
+    // paused: once, however long it lasts (working time stands still)
+    assert!(c.due(s(200), true));
+    assert!(!c.due(s(200), true));
+    assert!(!c.due(s(201), false));
+    // counted from the last save
+    assert!(!c.due(s(379), false));
+    assert!(c.due(s(380), false));
+}
+
+/// Design 018 D.5: a run that never gets to its end leaves what it had read.
+#[test]
+fn a_run_that_dies_leaves_the_last_interval() {
+    let f = fixture();
+    collection(&f.lib);
+    let control = Control::default();
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        run_saving(
+            &f.target,
+            f.cache.path(),
+            &DupOptions::default(),
+            &|_| true,
+            &control,
+            Duration::from_millis(1),
+            &|e| {
+                // everything is read; the saver gets its turn, then the job dies
+                if matches!(
+                    e,
+                    DupEvent::Progress {
+                        phase: DupPhase::Grouping,
+                        ..
+                    }
+                ) {
+                    std::thread::sleep(Duration::from_millis(400));
+                    panic!("the container stops");
+                }
+            },
+        )
+    }));
+    assert!(outcome.is_err());
+    let (_, stats, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!(
+        (stats.hashed, stats.fingerprinted, stats.from_cache),
+        (0, 0, 7)
+    );
+}
+
+#[test]
+fn a_cache_that_cannot_be_written_does_not_stop_the_search() {
+    let f = fixture();
+    collection(&f.lib);
+    // a folder in the place of the file
+    fs::create_dir(cache::cache_file(f.cache.path())).unwrap();
+    let events = Mutex::new(Vec::new());
+    run_saving(
+        &f.target,
+        f.cache.path(),
+        &DupOptions::default(),
+        &|_| true,
+        &Control::default(),
+        Duration::from_millis(1),
+        &|e| events.lock().unwrap().push(e),
+    );
+    let (groups, _, cancelled) = done(&events.into_inner().unwrap());
+    assert!(!cancelled);
+    assert_eq!(groups.len(), 2);
 }
 
 #[test]

@@ -69,6 +69,7 @@ const EN = {
   filterSeries: 'Filter series',
   copyPath: 'Copy path',
   copied: 'Path copied.',
+  notCopied: 'The path could not be copied – a browser allows that over HTTPS only.',
 };
 
 function revealText(): string {
