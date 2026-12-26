@@ -59,7 +59,8 @@ Vergleich dasselbe Buch** – ebenso eine andere Sprache. Deshalb wird „dersel
   Verschieben legt die App dort eine Merkdatei `.cc-duplicates` ab; **der Scan lässt jeden Ordner mit dieser Datei
   aus** – auf jedem Gerät, auch wenn Desktop und Server dieselbe Freigabe lesen. So darf der Ordner in einer Kategorie
   liegen (im Container oft der einzige Weg, s. E13), muss dann aber beim ersten Mal leer sein. Er darf keine
-  Kategorie sein oder enthalten. Ziel belegt → `already_exists`, die Kopie bleibt.
+  Kategorie sein oder enthalten. *Umgesetzt strenger:* leer oder gekennzeichnet muss er **überall** sein, nicht nur in
+  einer Kategorie; er darf kein Link sein und nicht mit Konfiguration oder Cache überlappen. Ziel belegt → `already_exists`, die Kopie bleibt.
 - **E8 Umfang.** Die Suche nimmt optional die Ids der Bücher, die gerade zu sehen sind (offener Ordner oder offene
   Serie) – kein Pfad-Rechnen im Frontend, eine Schnittstelle für beides.
 - **E9 Unterschiede** als Text plus „im Leser öffnen“. Die Ansicht der Seiten nebeneinander braucht zwei offene
@@ -91,6 +92,11 @@ Vergleich dasselbe Buch** – ebenso eine andere Sprache. Deshalb wird „dersel
 `DupMember` + `look?` (Nummer der Ähnlichkeits-Gruppe: zwei Bücher mit derselben sind `similar`), `medianWidth?`,
 `medianHeight?`. `DupGroup` + `pairs[]`: `{ a, b, verdict, coverA, coverB, gaps[{ at, a, b, pageA, pageB }] }` – je
 Paar verglichener Bücher; byte-gleiche vertritt das erste.
+`start_find_duplicates` + `bookIds?` (E8). `DedupeEvent::Done` + `coversLeft`. Neu: `start_move_duplicates`,
+`dedupe_script`, `save_dedupe_script` (Desktop), `store_dedupe_script` (Server), `AppInfo.duplicatesMoveDir`
+(Server mit Schalter), Einstellungstyp `path` für `duplicates.moveDir` (nie importiert, `BY_HAND`). Fehlercodes:
+`already_exists`, `other_drive`, `read_only`, `move_failed`, `invalid_move_dir`, `exports_full`, `export_too_large`,
+`invalid_export`.
 
 Ein Buch steht weiterhin in höchstens einer Gruppe. „Enthalten“/„teilweise“ hängen ein Buch nur an, wenn es keine
 eigene Gruppe hat; solche Exemplare entscheidet keine Regel und nimmt kein Aufräum-Weg an.
@@ -101,3 +107,76 @@ eigene Gruppe hat; solche Exemplare entscheidet keine Regel und nimmt kein Aufr�
 2. A: `align`, Seitenfolgen, lockerer Schlüssel, Zusammenführen, Umfang.
 3. B: Regeln, Ansicht.
 4. C: Verschieben, Vorschaubilder, Skript, Server.
+
+## 5. Umsetzung – was sich gegenüber §2 geändert hat
+
+- **Vorschaubilder** (`duplicates::covers`): ein Bild geht mit, wenn kein bleibendes Buch desselben Ordners auf
+  dieselbe Datei schaut – jede Endung, Groß-/Kleinschreibung und NFC/NFD egal. Was nicht mitgehen kann, bleibt und wird
+  gezählt (`coversLeft`); das Buch gilt trotzdem als entfernt.
+- **Links werden nicht verschoben** (`move_failed`): ein Link im Dubletten-Ordner zeigte ins Leere oder auf das
+  behaltene Exemplar.
+- **Skript**: vergleicht Inodes, prüft das behaltene Buch nach jedem Schritt und hält an, wenn es fehlt; ein nicht
+  leeres Ziel ohne Merkdatei lehnt es ab, sonst legt es sie an. Auch Namen mit Bidi-Zeichen bleiben draußen.
+- **Browser ohne Schalter**: die Exemplare lassen sich jetzt trotzdem markieren – die Auswahl ist die Grundlage des
+  Skripts. Die eigenen Wörter „würde bleiben“/„überzählig“ aus 010 sind deshalb weg.
+- **Pfad kopieren** im Browser über `http://` meldet jetzt den Grund statt „Something went wrong“.
+
+## 6. Prüfung
+
+**Checks** (26.12.2026, macOS): `cargo test --workspace` 432 bestanden (386 + 46), 6 übersprungen; der übersprungene
+Test „anderes Laufwerk“ lief mit einem eigenen APFS-Image; clippy, fmt, 586 Frontend-Tests, lint, format und Build
+sauber. `pnpm check` bricht nur bei `notices:check` ab (Eigenheit des pnpm-Stores auf diesem Mac) –
+`THIRD-PARTY-NOTICES` ist für `libc` deshalb **nicht geprüft**.
+
+**Ende zu Ende** gegen den Server auf einer APFS-Kopie der Demo-Sammlung (82 Bücher):
+
+- 4 Gruppen mit 16 Büchern, alle mit den Default-Regeln entschieden, kein fremdes Buch.
+- Skript mit ersetztem Präfix auf einer zweiten Kopie: 12 Bücher und 24 Vorschaubilder in 0,55 s, Prüfsummen
+  vollständig, der zweite Lauf ändert nichts.
+- Verschieben im Server: dieselben 36 Dateien, Prüfsummen vollständig; Seite mitten im Lauf neu geladen → Fortschritt
+  und Ergebnis kommen wieder. Eine vollständige Suche danach findet nichts mehr.
+- Start mit falschem Schalter (ohne Passwort, Ordner fehlt, nicht leer, Link): Code 2 mit Grund.
+
+**Zeiten**
+
+| Lauf | Zeit |
+|---|---|
+| 82 Bücher ohne / mit Cache | 17,6 s / 52 ms |
+| 246 Bücher, 222 davon Kandidaten, ohne Cache | 387 s, davon 357 s Seitenabgleich (1,6 s je Kandidat) |
+| Hart beendet nach 200 s bei 97 von 222 | der nächste Lauf steht nach 6 s bei 85: 12 Bücher neu |
+
+Hart beendet vor den ersten drei Minuten ist noch nichts gespeichert (gemessen bei 18 s und 75 s).
+
+**Restzeit** im Seitenabgleich, gesagt / wirklich (s): 370/347 bei 3 %, 304/315 … 220/217 bei 39 %, 138/131 bei 63 %,
+88/88 bei 75 %, 57/45 bei 88 % (28 % daneben – nebenher lief ein Testlauf). Erste Angabe nach 10 s.
+
+**Hochrechnung auf 79 300 Bücher** (gerechnet, nicht gemessen): Fingerabdrücke höchstens 0,12 s je Buch → bis 2,7 h.
+Der Seitenabgleich hängt am Anteil der Kandidaten, den niemand kennt; bei 20 % (wie in der Demo) 15 900 Bücher × 1,6 s
+≈ 7 h, und es werden rund 2,5 TB gelesen – über Gigabit allein gut 6 h. Einmalig; danach kommt alles aus dem Cache.
+
+**Review** (eigener Agent). Behoben, je mit Test:
+
+- H1: „Ohne Zugaben“ zog ein Buch vor, dem die letzten Seiten fehlen oder das kaputte Seiten hat. Jetzt zählen an den
+  Enden nur bis zu zwei Seiten als Zugabe, mehr gilt als „fehlt“; kaputte Seiten stehen am Exemplar (`broken`) und
+  zählen dagegen; ungesehen markiert wird nie gegen ein schlechteres Exemplar, und der Job lehnt es ab.
+- M1: Im Teilergebnis sind Paare, deren Seiten noch niemand verglichen hat, gekennzeichnet (`open`) und nie markiert.
+- M2: Fehler des Laufwerks und Zeitlimits beim Rendern sind keine kaputten Seiten mehr und werden nicht gemerkt.
+- M3: Eine Kategorie auf dem Dubletten-Ordner sperrt nur das Verschieben, nicht den nächsten Serverstart.
+- M4: Das Skript lässt Exemplare liegen, wenn das Ziel auf einem anderen Laufwerk liegt (`df -P`).
+- N3: Eine neue Suche versteckt den laufenden Aufräum-Job nicht mehr.
+
+Bewusst offen: N1 (s. §7). N2: ein zwischen Buch und Bild unterbrochenes Skript lässt das Bild liegen. N4: nach dem
+Neuladen kennt der Lauf seine Kategorie nicht – steht gerade eine andere offen, frischt die richtige erst beim Öffnen
+auf. N5: die 120 s je Buch enthalten Wartezeit neben der Bild-Erzeugung. N6: die kurze Phase „Gruppieren“ lässt sich
+nicht abbrechen.
+
+**Nicht geprüft:** Docker (Dienst lief nicht), Unraid und NAS, zwei unabhängige Scans, Windows und Linux, das Skript
+mit BusyBox/GNU-Werkzeugen (nur `dash -n` und BSD), das echte Desktop-Fenster.
+
+## 7. Offen für Marc
+
+- **Skript auf dem Server ablegen ohne Passwort** (N1): Wer im Netz an die Oberfläche kommt, kann dort ein Skript
+  ablegen, auch eines, das löscht. Ausgeführt wird es nie von der App. Strenger wäre: Ablegen nur mit `CC_PASSWORD`.
+- **Vormarkieren anderer Scans** ist aus (E6). Mit `duplicates.markScan` markiert die App ab 90 % Deckung.
+- **Unraid-Vorlage** (`krocon/unraid-templates`): Feld für `CC_DUPLICATES_MOVE_DIR` fehlt; Abnahme: `docs/unraid.md`.
+- **Webseite** (`site/`): beschreibt 1.1.1 („der Server zeigt Duplikate nur“); mit dem Release anpassen.
