@@ -51,7 +51,7 @@ Den Ablageort der Vorlagen (`templates-user`) nennen die Community-Anleitungen; 
 | UMASK (advanced) | | `022` | Rechte neuer Dateien in appdata |
 
 Unraids Docker-FAQ gilt auch hier: Was eine App in einen nicht gemappten Ordner schreibt, landet in `docker.img`.
-Comic Commander schreibt nur nach `/config` – deshalb liegt auch der Cache dort.
+Comic Commander schreibt nur nach `/config` (und in den Dubletten-Ordner, wenn du einen setzt) – deshalb liegt auch der Cache dort.
 
 ## Mehrere Shares, mehrere Kategorien
 
@@ -62,6 +62,23 @@ Comic Commander schreibt nur nach `/config` – deshalb liegt auch der Cache dor
 - Die alte `config.json` des früheren Comic-Commander-Servers lässt sich importieren („Import old config…“). Ihre
   Pfade (`/comics0`, `/comics1` …) müssen im neuen Container existieren: entweder dieselben Container-Pfade mappen
   und `CC_LIBRARY_ROOTS=/comics0:/comics1` setzen, oder die Ordner nach dem Import im Dialog neu wählen.
+
+## Duplikate aufräumen
+
+Beide Wege erklärt [`server-de.md`](server-de.md#duplikate-aufräumen). Auf Unraid:
+
+- **Skript**: „Anfang der Pfade ersetzen“ von `/comics` auf den Host-Pfad des Shares, z. B.
+  `/mnt/user/Media/comics`; Ordner für die Exemplare z. B. `/mnt/user/Media/comics/_Dubletten`. „Auf dem Server
+  ablegen“ schreibt das Skript nach `/mnt/user/appdata/comic-commander/exports/`; ausführen im Unraid-Terminal mit
+  `sh <Datei>`.
+- **Verschieben durch den Server**: **Comics** auf „Read/Write“ stellen, ein **Password** setzen, im Share einen leeren
+  Ordner `_Dubletten` anlegen und über „Add another Path, Port, Variable …“ eine **Variable** mit dem Key
+  `CC_DUPLICATES_MOVE_DIR` und dem Wert `/comics/_Dubletten` ergänzen (die Vorlage hat dafür noch kein Feld). Der
+  Ordner muss im eingehängten Share selbst liegen. PUID/PGID braucht dort Schreibrechte.
+
+Beide Wege sind auf einem echten Unraid-Server noch nicht ausprobiert. Kennt das Dateisystem der User Shares (shfs)
+kein Umbenennen ohne Ersetzen, verlinkt der Server die Datei zuerst unter dem neuen Namen oder prüft, ob der Name frei
+ist, und benennt dann um.
 
 ## Erreichbarkeit
 
@@ -129,6 +146,13 @@ der Vorlage installiert; ein Share mit 48 Büchern nur lesend als `/comics` eing
 - [x] Erstscan über `/mnt/user/…` (FUSE): 48 Bücher in etwa 0,1 s.
 - [ ] Erstscan und Thumbnails einer großen Sammlung: Dauer notieren (`docs/architecture.md`, Messungen).
 - [x] Tastenkürzel in Chrome 159 (macOS): Pfeile und `Enter` im Raster, `n`, `1`, `2`, `3`, `+` und `Esc` im Leser.
+
+Seit Design 018, noch nicht ausprobiert:
+
+- [ ] „Skript exportieren …“, auf dem Server abgelegt, im Unraid-Terminal ausgeführt: Exemplare und Vorschaubilder
+      liegen im Ordner.
+- [ ] `CC_DUPLICATES_MOVE_DIR` mit beschreibbarem Share: Exemplare werden verschoben, die nächste Suche findet sie
+      nicht; mit nur lesbarem Share stoppt der Container mit dem Grund im Log.
 
 ## Community Apps
 

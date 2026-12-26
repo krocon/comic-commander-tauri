@@ -50,7 +50,7 @@ repository `ghcr.io/krocon/comic-commander:latest`, and the entries of the table
 | UMASK (advanced) | | `022` | permissions of new files in appdata |
 
 Unraid's Docker FAQ applies here too: whatever an app writes into a folder that is not mapped ends up in
-`docker.img`. Comic Commander writes only to `/config` – that is why the cache lives there as well.
+`docker.img`. Comic Commander writes only to `/config` (and into the duplicates folder, if you set one) – that is why the cache lives there as well.
 
 ## Several shares, several categories
 
@@ -61,6 +61,22 @@ Unraid's Docker FAQ applies here too: whatever an app writes into a folder that 
 - The old `config.json` of the former Comic Commander server can be imported (“Import old config…”). Its paths
   (`/comics0`, `/comics1` …) must exist in the new container: either map the same container paths and set
   `CC_LIBRARY_ROOTS=/comics0:/comics1`, or choose the folders again in the dialog after the import.
+
+## Cleaning up duplicates
+
+Both ways are explained in [`server.md`](server.md#cleaning-up-duplicates). On Unraid:
+
+- **Script**: “Replace the beginning of the paths” from `/comics` to the host path of the share, e.g.
+  `/mnt/user/Media/comics`; folder for the copies e.g. `/mnt/user/Media/comics/_Duplicates`. “Store on the server” puts
+  the script into `/mnt/user/appdata/comic-commander/exports/`; run it in the Unraid terminal with `sh <file>`.
+- **Moving by the server**: switch **Comics** to “Read/Write”, set a **Password**, create an empty folder
+  `_Duplicates` in the share, and add with “Add another Path, Port, Variable …” a **Variable** with the key
+  `CC_DUPLICATES_MOVE_DIR` and the value `/comics/_Duplicates` (the template has no field for it yet). The folder has to
+  lie in the mapped share itself. PUID/PGID needs the right to write there.
+
+Neither way has been tried on a real Unraid server yet. Where the file system of the user shares (shfs) does not know
+renaming without replacing, the server links the file under the new name first, or looks whether the name is free and
+then renames.
 
 ## Reaching it
 
@@ -129,6 +145,12 @@ from the template; a share with 48 books mapped to `/comics` read-only.
 - [ ] First scan and thumbnails of a large collection: note the time (`docs/architecture.md`, “Messungen”).
 - [x] Keyboard shortcuts in Chrome 159 (macOS): arrows and `Enter` in the grid, `n`, `1`, `2`, `3`, `+` and `Esc` in the
       reader.
+
+Since design 018, not tried yet:
+
+- [ ] “Export script…”, stored on the server, run in the Unraid terminal: copies and cover images lie in the folder.
+- [ ] `CC_DUPLICATES_MOVE_DIR` with a writable share: copies move, the next search does not find them; with a read-only
+      share the container stops with a reason in the log.
 
 ## Community Apps
 

@@ -69,7 +69,7 @@
   nur auf Wunsch, nie der Server). Design: `prompts/done/009-einstellungen-themes-i18n.design.md`.
 - **Prompt 010 (Duplikate)** ist fertig: Suche als Job in drei Stufen (identisch per SHA-256, ähnlich per pHash der
   ersten Seiten – auch PDF ↔ CBZ –, gleicher Name), Fingerabdruck-Cache im App-Cache, Ergebnis-Ebene mit Gruppen
-  und Exemplaren, Regeln „welches bleibt“, Löschjob `dedupe` (Papierkorb, Prüfung je Datei, nur Desktop). Design:
+  und Exemplaren, Regeln „welches bleibt“, Löschjob `dedupe` (Papierkorb oder Dubletten-Ordner, Prüfung je Datei). Design:
   `prompts/done/010-duplikate.design.md`.
 - **Prompt 013 (Parität)** ist fertig: `docs/feature-parity.md` (keine Lücke gegenüber der Vorlage; Messung mit
   Marcs echter Sammlung offen).
@@ -201,7 +201,7 @@ src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib
                               (macOS, Main-Thread), Ereignis menu-action (008)
   src/keymap_file.rs          <app config>/keymap.json laden (≤ 64 KiB, Syntax geprüft, 008)
   src/jobs/                   Jobs (007): mod.rs (JobHub, Control, Reporter), thumbs.rs (fehlende Cover im Stapel),
-                              duplicates.rs (Suche, 010), dedupe.rs (Kopien in den Papierkorb, Prüfung je Datei)
+                              duplicates.rs (Suche, 010), dedupe.rs (Kopien in den Papierkorb oder Dubletten-Ordner, Prüfung je Datei)
   src/reader/                 Leser (005): mod.rs (ReaderService: Sitzungen/Token, Durchlauf Maße/Entpacken, serve,
                               Gate, LRU), page_cache (App-Cache pages/, trim), image (sniff, Maße, skalieren), url, model
   src/reading_state.rs        reading-state.json (≤ 5 000 Bücher)
@@ -312,8 +312,12 @@ prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbei
   `app` = zum Backend), Typ in `settings.models.ts`, Zeile + Texte im Dialog. Gelesen wird über `SettingsStore`.
 - **Farben**: neue Tokens in **jeden** Schema-Block von `styles.css` (`theme.spec.ts` prüft es); Text und Marken auf
   dem Raster nutzen `--color-grid-text` / `--color-grid-focus` (der Grund des Rasters ist in jedem Schema dunkel).
-- **Löschen** (010): nur der Job `dedupe`, nur in der Desktop-App, nur in den Papierkorb, Bücher nur per Id; jede
-  Kopie wird unmittelbar vorher gegen das behaltene Exemplar geprüft. Der Server löscht nie ein Buch.
+- **Löschen** (010, 018): nur der Job `dedupe`, Bücher nur per Id; jede Kopie wird unmittelbar vorher gegen das
+  behaltene Exemplar geprüft. Zwei Wege: Papierkorb (nur Desktop-App) und Dubletten-Ordner – dort nur Umbenennen
+  ohne Ersetzen (`rename_noreplace`), nie Kopieren. **Der Server löscht nie ein Buch**; verschieben darf er nur, wenn
+  der Betreiber `CC_DUPLICATES_MOVE_DIR` (mit `CC_PASSWORD`) setzt, nur in diesen Ordner und nur `identical`/`scan`.
+  Das Ziel steht nie in einer Anfrage; `duplicates.moveDir` wird nie importiert (`settings::BY_HAND`). Skripte
+  schreibt die App nur, **sie führt nie eines aus**; jeder Name darin geht durch `duplicates::script::quote`.
 - **Barrierefreiheit**: sichtbarer Fokus, alles per Tastatur, Dialoge mit `role="dialog"`/`aria-modal` und
   Fokusfalle, Live-Region für Statusmeldungen, Kontraste in light und dark.
 

@@ -77,6 +77,7 @@ runs as that user right away – then `/config` must belong to it already. Three
 | `CC_CACHE_DIR` | `/config/cache` | cache |
 | `CC_PORT` / `CC_BIND` | `8080` / `0.0.0.0` | port and address inside the container (the host port is set by the port mapping) |
 | `CC_MAX_OPEN_BOOKS` | `8` | books the reader keeps open at once (1–64); an open PDF is held in memory as a whole |
+| `CC_DUPLICATES_MOVE_DIR` | – | set → browsers may move duplicates into this folder ([below](#cleaning-up-duplicates)); needs `CC_PASSWORD` and a writable collection |
 | `CC_WEB_DIR` | `/app/web` | the built frontend |
 
 Wrong values end the start with a message in the log (`docker logs comic-commander`).
@@ -133,7 +134,7 @@ The proxy must pass the `Host` header on (the default in NPM). Answers are not b
 | “Quit” | not there |
 | view state per category | stored in the browser – each device has its own |
 | reading positions | on the server – the same on all devices |
-| duplicates: spare copies go to the trash | duplicates are found and shown side by side, but **never removed** – the server has no command for it (the collection is mostly mounted read-only, and a container has no trash). Tidy up with the desktop app on a computer that has the collection mounted |
+| duplicates: spare copies go to the trash | **never deleted** by the server; a script to run yourself, or – if you allow it – moving into a duplicates folder ([below](#cleaning-up-duplicates)) |
 | “Open with Comic Commander” | desktop app only |
 
 **Settings** (`Ctrl/⌘ + ,`): language, colour scheme, grid and reader belong to the **device** and stay in its
@@ -158,6 +159,29 @@ all devices).
 - When the server is started again (an update of the container), it no longer knows the open books of the old pages:
   open pages show “The server was started again” with a button to reload.
 
+## Cleaning up duplicates
+
+The server never deletes a book. Two ways to get rid of copies:
+
+**A script you run yourself** – works with a read-only collection. In the duplicates view choose “Export script…”,
+enter the folder for the copies and switch on “Replace the beginning of the paths”: in the container the library is
+called `/comics`, on the host for example `/mnt/user/Media/comics`. The dialog shows the first steps. “Store on the
+server” puts the file into `/config/exports/` (at most 50 files and 256 MB; clean up there yourself), “Download” saves
+it on your computer. Read it, then run it on the host with `sh <file>`. The script checks every file again; a second
+run does no harm. Comic Commander never runs a script.
+
+**Let the server move copies** – off by default. The container then needs
+- `CC_DUPLICATES_MOVE_DIR`, e.g. `/comics/_Duplicates` – a folder that exists and is empty at the first start,
+- `CC_PASSWORD` – without it the server does not start,
+- the collection mounted **writable** (without `:ro`).
+
+The folder has to be **inside the same mount** as the comics: two mounted folders count as two drives, even when they
+lie on the same disk, and files are only renamed, never copied (“The duplicates folder is on another drive”). The
+server marks the folder with a file `.cc-duplicates`; scans leave a marked folder out. It moves only copies with the
+same bytes or the same pages throughout, keeps their path below the category, never replaces a file and never empties
+the folder – you do that. The browser cannot choose another folder. The log gets one line per run with the number of
+books and their size, no names. Anybody who knows the password can move copies this way.
+
 ## Without Docker
 
 ```bash
@@ -177,7 +201,7 @@ variables, `--healthcheck` asks the running server (exit code 0 = healthy).
 
 `POST /api/<command>` with the arguments as JSON and the header `X-CC-Request: 1` – the same names as the Tauri
 commands (`docs/architecture.md`, German). Commands with events (`open_category`, `open_book`,
-`start_generate_thumbs`, `start_find_duplicates`, `attach_job`) answer as `text/event-stream`: `result`, then
+`start_generate_thumbs`, `start_find_duplicates`, `start_move_duplicates`, `attach_job`) answer as `text/event-stream`: `result`, then
 `message` per event, `end` at the end. Images: `GET /cover/<category>.<book>.<size>`,
 `GET /page/<token>.<page>.<width>`, `GET /download/<category>.<book>`. `GET /api/health` →
 `{ status, version, instance }`. The interface belongs to the frontend and may change with every version.
