@@ -656,6 +656,16 @@ describe('DedupeScriptDialog (design 018 C.4)', () => {
     expect(api.scripts.map((s) => s.options.action)).toEqual(['delete']);
   });
 
+  it('a server without a password stores no script: only the download is there', async () => {
+    const all = await withResult(false);
+    all.api.canStoreScripts = false;
+    all.dialogs.show('dedupeScript');
+    const { button, update } = mount(DedupeScriptDialog);
+    await update();
+    expect(button('Download')).toBeDefined();
+    expect(button('Store on the server')).toBeUndefined();
+  });
+
   it('in a browser: the text is downloaded or stored on the server, copied only where that works', async () => {
     const { api, el, button, type, update } = await script(false);
     const written: string[] = [];

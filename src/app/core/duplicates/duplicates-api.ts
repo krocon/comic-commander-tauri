@@ -79,6 +79,8 @@ export abstract class DuplicatesApi {
     groups: DedupeGroup[],
     options: ScriptOptions,
   ): Promise<string | null>;
+  /** Browser: this server stores scripts (it has a password); else there is the download. */
+  abstract storesScripts(): Promise<boolean>;
   /** Browser: stores the script in the exports folder of the server; its path there. */
   abstract storeScript(
     categoryId: string,
@@ -204,6 +206,11 @@ export class BackendDuplicatesApi extends DuplicatesApi {
     options: ScriptOptions,
   ): Promise<string | null> {
     return call<string | null>('save_dedupe_script', { categoryId, groups, options });
+  }
+
+  async storesScripts(): Promise<boolean> {
+    if (this.host !== 'web') return false;
+    return (await call<AppInfo>('get_app_info')).storesScripts === true;
   }
 
   storeScript(categoryId: string, groups: DedupeGroup[], options: ScriptOptions): Promise<string> {

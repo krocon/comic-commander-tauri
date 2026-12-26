@@ -10,7 +10,8 @@
 //! `start_dedupe` (design 010 §8): the server is a network face, it never deletes a book.
 //! `start_move_duplicates` exists only when the operator named a folder for duplicates
 //! (`CC_DUPLICATES_MOVE_DIR`, design 018 C.3); without it the answer is that of any unknown
-//! command. `store_dedupe_script` writes into the server's own exports folder.
+//! command. `store_dedupe_script` writes into the server's own exports folder and exists only with
+//! a password (`CC_PASSWORD`).
 
 use crate::events::{self, Outbox};
 use crate::server::{MAX_BODY, MAX_BODY_BOOKS, NAME, Server, VERSION};
@@ -356,6 +357,7 @@ pub async fn command(
                 .duplicates_move_dir
                 .as_ref()
                 .map(|d| d.to_string_lossy().into_owned());
+            info.stores_scripts = server.config.password.is_some();
             Json(info).into_response()
         }
         "default_comics_dir" => run(move || core.default_comics_dir()).await,
@@ -488,7 +490,8 @@ pub async fn command(
             let a = args!(DedupeScript);
             run(move || core.dedupe_script(&a.category_id, &a.groups, &a.options, a.preview)).await
         }
-        "store_dedupe_script" => {
+        // only with a password: else anybody in the network could put a script there
+        "store_dedupe_script" if server.config.password.is_some() => {
             let a = args!(DedupeScript);
             run(move || {
                 let script = core.dedupe_script(&a.category_id, &a.groups, &a.options, false)?;
@@ -1500,6 +1503,28 @@ mod tests {
                 assert!(read_only.unwrap_err().contains("cannot be written"));
             }
         }
+    }
+
+    /// Without a password everybody in the network could put a script next to those of the
+    /// operator: there is no such command then, the download stays (review 018 N1).
+    #[tokio::test]
+    async fn a_script_is_stored_only_with_a_password() {
+        let t = server();
+        for (command, status) in [
+            ("store_dedupe_script", StatusCode::NOT_FOUND),
+            ("dedupe_script", StatusCode::BAD_REQUEST),
+        ] {
+            let (got, _) = t.call(command, json!({})).await;
+            assert_eq!(got, status, "{command}");
+        }
+        assert!(!t.server.config.config_dir.join("exports").exists());
+        let (_, info) = t.call("get_app_info", json!({})).await;
+        assert_eq!(info["storesScripts"], json!(false));
+        let t = server_with(|c| c.password = Some("s3cret".into()));
+        let (_, info) = t.call_as("s3cret", "get_app_info", json!({})).await;
+        assert_eq!(info["storesScripts"], json!(true));
+        let (got, _) = t.call_as("s3cret", "store_dedupe_script", json!({})).await;
+        assert_eq!(got, StatusCode::BAD_REQUEST);
     }
 
     /// Design 018 C.4: the script as text and in the exports folder – the same bytes, a name of

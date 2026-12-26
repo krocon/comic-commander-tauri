@@ -67,8 +67,8 @@ Unraid's Docker FAQ applies here too: whatever an app writes into a folder that 
 Both ways are explained in [`server.md`](server.md#cleaning-up-duplicates). On Unraid:
 
 - **Script**: “Replace the beginning of the paths” from `/comics` to the host path of the share, e.g.
-  `/mnt/user/Media/comics`; folder for the copies e.g. `/mnt/user/Media/comics/_Duplicates`. “Store on the server” puts
-  the script into `/mnt/user/appdata/comic-commander/exports/`; run it in the Unraid terminal with `sh <file>`.
+  `/mnt/user/Media/comics`; folder for the copies e.g. `/mnt/user/Media/comics/_Duplicates`. “Store on the server”
+  (only with a **Password**, else “Download”) puts the script into `/mnt/user/appdata/comic-commander/exports/`; run it in the Unraid terminal with `sh <file>`.
 - **Moving by the server**: switch **Comics** to “Read/Write”, set a **Password**, create an empty folder
   `_Duplicates` in the share, and add with “Add another Path, Port, Variable …” a **Variable** with the key
   `CC_DUPLICATES_MOVE_DIR` and the value `/comics/_Duplicates` (the template has no field for it yet). The folder has to

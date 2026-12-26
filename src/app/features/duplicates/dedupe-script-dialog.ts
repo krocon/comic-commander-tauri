@@ -129,7 +129,7 @@ const PREVIEW_PAUSE = 250;
             {{ t.scriptCopy }}
           </button>
         }
-        @if (web) {
+        @if (storable()) {
           <button type="button" class="btn" [disabled]="!ready()" (click)="store()">
             {{ t.scriptStore }}
           </button>
@@ -227,6 +227,8 @@ export class DedupeScriptDialog {
   protected readonly preview = signal<DupScript | null>(null);
   protected readonly message = signal<{ text: string; error: boolean } | null>(null);
   private readonly busy = signal(false);
+  /** The server takes scripts only when it has a password. */
+  protected readonly storable = signal(false);
 
   /** `null` = something is still missing. */
   private readonly options = computed<ScriptOptions | null>(() => {
@@ -247,6 +249,13 @@ export class DedupeScriptDialog {
   private seq = 0;
 
   constructor() {
+    if (this.web) {
+      // no answer: the download is there anyway
+      this.api.storesScripts().then(
+        (yes) => this.storable.set(yes),
+        () => undefined,
+      );
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     effect(() => {
       const options = this.options();

@@ -21,6 +21,8 @@ import { FsError } from '../app/core/errors/fs-error';
 @Injectable()
 export class FakeDuplicatesApi extends DuplicatesApi {
   /** `false` plays the browser: no trash. */
+  /** The server has a password and stores scripts. */
+  canStoreScripts = true;
   canRemove = true;
   readonly calls: string[] = [];
   /** The arguments of the starts, in order. */
@@ -116,6 +118,10 @@ export class FakeDuplicatesApi extends DuplicatesApi {
   saveScript(): Promise<string | null> {
     this.calls.push('saveScript');
     return Promise.resolve('cleanup.sh');
+  }
+
+  storesScripts(): Promise<boolean> {
+    return Promise.resolve(this.canStoreScripts);
   }
 
   storeScript(): Promise<string> {

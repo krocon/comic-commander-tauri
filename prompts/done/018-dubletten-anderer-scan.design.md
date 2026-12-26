@@ -165,7 +165,7 @@ Der Seitenabgleich hängt am Anteil der Kandidaten, den niemand kennt; bei 20 % 
 - M4: Das Skript lässt Exemplare liegen, wenn das Ziel auf einem anderen Laufwerk liegt (`df -P`).
 - N3: Eine neue Suche versteckt den laufenden Aufräum-Job nicht mehr.
 
-Bewusst offen: N1 (s. §7). N2: ein zwischen Buch und Bild unterbrochenes Skript lässt das Bild liegen. N4: nach dem
+N1 danach nach Marcs Entscheidung geschlossen (§7). Bewusst offen: N2: ein zwischen Buch und Bild unterbrochenes Skript lässt das Bild liegen. N4: nach dem
 Neuladen kennt der Lauf seine Kategorie nicht – steht gerade eine andere offen, frischt die richtige erst beim Öffnen
 auf. N5: die 120 s je Buch enthalten Wartezeit neben der Bild-Erzeugung. N6: die kurze Phase „Gruppieren“ lässt sich
 nicht abbrechen.
@@ -175,8 +175,8 @@ mit BusyBox/GNU-Werkzeugen (nur `dash -n` und BSD), das echte Desktop-Fenster.
 
 ## 7. Offen für Marc
 
-- **Skript auf dem Server ablegen ohne Passwort** (N1): Wer im Netz an die Oberfläche kommt, kann dort ein Skript
-  ablegen, auch eines, das löscht. Ausgeführt wird es nie von der App. Strenger wäre: Ablegen nur mit `CC_PASSWORD`.
+- ~~Skript auf dem Server ablegen ohne Passwort~~ (N1): **Marc, 26.12.2026: nur mit `CC_PASSWORD`.** Ohne Passwort gibt
+  es den Befehl nicht (404) und den Knopf nicht; der Download bleibt.
 - **Vormarkieren anderer Scans** ist aus (E6). Mit `duplicates.markScan` markiert die App ab 90 % Deckung.
 - **Unraid-Vorlage** (`krocon/unraid-templates`): Feld für `CC_DUPLICATES_MOVE_DIR` fehlt; Abnahme: `docs/unraid.md`.
 - **Webseite** (`site/`): beschreibt 1.1.1 („der Server zeigt Duplikate nur“); mit dem Release anpassen.

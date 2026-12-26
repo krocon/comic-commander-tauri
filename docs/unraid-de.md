@@ -69,7 +69,7 @@ Beide Wege erklärt [`server-de.md`](server-de.md#duplikate-aufräumen). Auf Unr
 
 - **Skript**: „Anfang der Pfade ersetzen“ von `/comics` auf den Host-Pfad des Shares, z. B.
   `/mnt/user/Media/comics`; Ordner für die Exemplare z. B. `/mnt/user/Media/comics/_Dubletten`. „Auf dem Server
-  ablegen“ schreibt das Skript nach `/mnt/user/appdata/comic-commander/exports/`; ausführen im Unraid-Terminal mit
+  ablegen“ (nur mit **Password**, sonst „Herunterladen“) schreibt das Skript nach `/mnt/user/appdata/comic-commander/exports/`; ausführen im Unraid-Terminal mit
   `sh <Datei>`.
 - **Verschieben durch den Server**: **Comics** auf „Read/Write“ stellen, ein **Password** setzen, im Share einen leeren
   Ordner `_Dubletten` anlegen und über „Add another Path, Port, Variable …“ eine **Variable** mit dem Key

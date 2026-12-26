@@ -10,6 +10,7 @@ pub fn app_info(name: &str, version: &str) -> AppInfo {
         os: std::env::consts::OS.to_owned(),
         arch: std::env::consts::ARCH.to_owned(),
         duplicates_move_dir: None,
+        stores_scripts: false,
     }
 }
 
