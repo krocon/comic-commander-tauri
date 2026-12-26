@@ -3,6 +3,7 @@ import {
   dupDone,
   dupGroup,
   dupMember,
+  dupProgress,
   FakeDuplicatesApi,
 } from '../../../testing/fake-duplicates-api';
 import { book } from '../../../testing/fixtures';
@@ -68,6 +69,8 @@ describe('DuplicatesStore – the search (design 010)', () => {
       total: 6,
       currentFile: 'a/Band 1.cbz',
       elapsedMs: 5,
+      phaseNo: 2,
+      phases: 4,
       paused: false,
     });
     expect(store.phase()).toBe('running');
@@ -79,6 +82,37 @@ describe('DuplicatesStore – the search (design 010)', () => {
     await store.setPaused(true);
     await store.cancel();
     expect(api.calls.slice(-2)).toEqual(['pause duplicates-1', 'cancel duplicates-1']);
+  });
+
+  it('tells the time left of the phase, but no guess and nothing while paused', async () => {
+    const { api, store } = setup();
+    await store.start();
+    api.emitFind(dupProgress({ phaseNo: 2, phases: 5, elapsedMs: 9000 }));
+    expect(store.progress()).toMatchObject({ phaseNo: 2, phases: 5, elapsedMs: 9000 });
+    expect(store.timeLeft()).toBeNull();
+    api.emitFind(dupProgress({ remainingMs: 41 * 60_000 }));
+    expect(store.timeLeft()).toBe('about 40 min');
+    api.emitFind(dupProgress({ remainingMs: 130 * 60_000 }));
+    expect(store.timeLeft()).toBe('about 2 h 10 min');
+    api.emitFind(dupProgress({ remainingMs: 120 * 60_000 }));
+    expect(store.timeLeft()).toBe('about 2 h');
+    api.emitFind(dupProgress({ remainingMs: 100 }));
+    expect(store.timeLeft()).toBe('less than a minute');
+    api.emitFind(dupProgress({ remainingMs: 41 * 60_000, paused: true }));
+    expect(store.timeLeft()).toBeNull();
+  });
+
+  it('a cancelled search is a result like any other (design 018)', async () => {
+    const { api, store } = setup();
+    await store.start();
+    const done = dupDone(GROUPS(), { left: { hashing: 0, fingerprinting: 3 } });
+    api.emitFind({ ...done, cancelled: true } as typeof done);
+    expect(store.cancelled()).toBe(true);
+    expect(store.hasResult()).toBe(true);
+    expect(store.durationMs()).toBe(65_000);
+    expect(store.stats()?.left.fingerprinting).toBe(3);
+    expect(store.decisions().get(1)?.keep).toBe(cbz.id);
+    expect(store.dedupeGroups().length).toBe(1);
   });
 
   it('a finished search is decided by the rules', async () => {
@@ -158,6 +192,8 @@ describe('DuplicatesStore – the search (design 010)', () => {
       done: 1,
       total: 6,
       elapsedMs: 1,
+      phaseNo: 2,
+      phases: 4,
       paused: true,
     });
     expect(store.running()).toBe(true);

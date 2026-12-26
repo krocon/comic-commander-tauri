@@ -5,9 +5,12 @@ name = "dupprobe"
 version = "0.0.0"
 edition = "2024"
 publish = false
+default-run = "dupprobe"
 
 [dependencies]
 cc_lib = { package = "comic-commander-tauri", path = "../../src-tauri", default-features = false }
 serde_json = "1.0"
+# nur `varianten`: abgewandelte Seiten erzeugen
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 
 [workspace]

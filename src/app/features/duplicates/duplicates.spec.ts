@@ -3,6 +3,7 @@ import {
   dupDone,
   dupGroup,
   dupMember,
+  dupProgress,
   FakeDuplicatesApi,
 } from '../../../testing/fake-duplicates-api';
 import { FakeCategoriesApi } from '../../../testing/fake-categories-api';
@@ -116,6 +117,8 @@ describe('FindDuplicatesDialog', () => {
       total: 4,
       currentFile: 'a/Band 1.cbz',
       elapsedMs: 1,
+      phaseNo: 2,
+      phases: 4,
       paused: false,
     });
     await update();
@@ -134,6 +137,40 @@ describe('FindDuplicatesDialog', () => {
     button('Show 2 groups')!.click();
     expect(dialogs.open()).toBeNull();
     expect(store.viewOpen()).toBe(true);
+  });
+
+  it('shows phase, duration and time left; a cancelled search says what is missing', async () => {
+    const { api, store, dialogs } = await setup();
+    dialogs.show('duplicates');
+    const { el, update, button } = mount(FindDuplicatesDialog);
+    await update();
+    button('Search')!.click();
+    await update();
+    api.emitFind(
+      dupProgress({ phaseNo: 2, phases: 4, elapsedMs: 4_320_000, remainingMs: 2_400_000 }),
+    );
+    await update();
+    expect(el.querySelector('.times')?.textContent?.trim()).toBe(
+      'Phase 2 of 4 · Duration 1:12:00 · about 40 min left in this phase',
+    );
+    // the live region does not speak with every event
+    expect(el.querySelector('[role=status]')?.textContent).not.toContain('left');
+    const done = dupDone(GROUPS(), { books: 9, left: { hashing: 0, fingerprinting: 5 } });
+    api.emitFind({ ...done, cancelled: true } as typeof done);
+    await update();
+    const result = el.querySelector('.result')?.textContent;
+    expect(result).toContain('certain, but not complete: 5 books not opened.');
+    expect(result).toContain('Duration 1:05');
+    expect(button('Show 2 groups')).toBeDefined();
+    // the view and the confirmation say it, too
+    store.viewOpen.set(true);
+    const view = mount(DuplicatesView);
+    await view.update();
+    expect(view.el.textContent).toContain('5 books not opened');
+    dialogs.show('dedupe');
+    const ask = mount(DedupeDialog);
+    await ask.update();
+    expect(ask.el.textContent).toContain('there may be a better copy');
   });
 
   it('the rules can be switched off and reordered, the formats preferred', async () => {

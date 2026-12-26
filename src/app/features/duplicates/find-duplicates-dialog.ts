@@ -5,6 +5,7 @@ import { SettingsStore } from '../../core/settings/settings.store';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { Modal } from '../../shared/dialog/modal';
 import { CategoriesStore } from '../categories/categories.store';
+import { formatDuration } from '../jobs/job-time';
 import { DupRule } from './dup-rules';
 import { DUPLICATES_TEXTS } from './duplicates-texts';
 import { DuplicatesStore } from './duplicates.store';
@@ -35,6 +36,7 @@ export class FindDuplicatesDialog {
   private readonly dialogs = inject(DialogService);
   protected readonly t = DUPLICATES_TEXTS;
   protected readonly thresholds = THRESHOLDS;
+  protected readonly duration = formatDuration;
 
   protected readonly category = computed(() => this.categories.active());
   protected readonly errorText = computed(() => {

@@ -26,6 +26,7 @@ pub mod fingerprint;
 pub mod hash;
 pub mod model;
 pub mod name_key;
+pub mod pace;
 pub mod phash;
 
 use crate::comic_info::BookMeta;
@@ -37,9 +38,10 @@ use cache::{CachedFp, DupCache};
 use fingerprint::{Fp, Outcome};
 use hash::PART;
 use model::{
-    ContainerKind, DupError, DupEvent, DupGroup, DupMember, DupOptions, DupPhase, DupStats,
-    Relation,
+    ContainerKind, DupError, DupEvent, DupGroup, DupLeft, DupMember, DupOptions, DupPhase,
+    DupStats, Relation,
 };
+use pace::Pace;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -64,6 +66,7 @@ pub struct Found {
     pub groups: Vec<DupGroup>,
     pub stats: DupStats,
     pub error_list: Vec<DupError>,
+    /// Some stage did not get to its end: the groups are the ones that were certain by then.
     pub cancelled: bool,
 }
 
@@ -100,39 +103,85 @@ impl Errors {
 struct Progress<'a> {
     control: &'a Control,
     sink: &'a (dyn Fn(DupEvent) + Sync),
-    /// (throttle, paused as last sent, last phase/done/total)
-    state: Mutex<(Reporter, bool, (DupPhase, usize, usize))>,
+    /// The phases of this run, in order.
+    phases: Vec<DupPhase>,
+    state: Mutex<ProgressState>,
+}
+
+struct ProgressState {
+    throttle: Reporter,
+    /// As last sent.
+    paused: bool,
+    /// Phase, done and total as last told.
+    last: (DupPhase, usize, usize),
+    /// The speed of the phase that runs (design 018 E14).
+    pace: Pace,
 }
 
 impl<'a> Progress<'a> {
-    fn new(control: &'a Control, sink: &'a (dyn Fn(DupEvent) + Sync)) -> Self {
+    fn new(
+        control: &'a Control,
+        phases: Vec<DupPhase>,
+        sink: &'a (dyn Fn(DupEvent) + Sync),
+    ) -> Self {
         Self {
             control,
             sink,
-            state: Mutex::new((
-                Reporter::new(REPORT_EVERY),
-                false,
-                (DupPhase::Listing, 0, 0),
-            )),
+            phases,
+            state: Mutex::new(ProgressState {
+                throttle: Reporter::new(REPORT_EVERY),
+                paused: false,
+                last: (DupPhase::Listing, 0, 0),
+                pace: Pace::new(0, 0),
+            }),
         }
+    }
+
+    fn now(&self) -> u64 {
+        self.control.elapsed().as_millis() as u64
+    }
+
+    /// A phase begins: `total` items, `work` of any unit the caller weighs them in – without
+    /// what the cache knows.
+    fn begin(&self, phase: DupPhase, total: usize, work: u64) {
+        lock(&self.state).pace = Pace::new(work, self.now());
+        self.send(phase, 0, total, None, true);
+    }
+
+    /// `work` of the phase is done.
+    fn worked(&self, work: u64) {
+        lock(&self.state).pace.add(work, self.now());
+    }
+
+    /// `work` of the phase turned out not to be needed.
+    fn spared(&self, work: u64) {
+        lock(&self.state).pace.spare(work);
     }
 
     fn send(&self, phase: DupPhase, done: usize, total: usize, current: Option<&str>, force: bool) {
         let mut st = lock(&self.state);
-        st.2 = (phase, done, total);
+        st.last = (phase, done, total);
         let paused = self.control.paused();
-        if !(force || paused != st.1 || st.0.due()) {
+        if !(force || paused != st.paused || st.throttle.due()) {
             return;
         }
-        st.1 = paused;
+        st.paused = paused;
+        let elapsed_ms = self.now();
         // sent under the lock: the events of several threads keep their order
         (self.sink)(DupEvent::Progress {
             phase,
             done,
             total,
             current_file: current.map(str::to_owned),
-            elapsed_ms: self.control.elapsed().as_millis() as u64,
+            elapsed_ms,
             paused,
+            phase_no: self
+                .phases
+                .iter()
+                .position(|p| *p == phase)
+                .map_or(1, |i| i + 1),
+            phases: self.phases.len(),
+            remaining_ms: st.pace.remaining(elapsed_ms).filter(|_| !paused),
         });
     }
 
@@ -141,7 +190,7 @@ impl<'a> Progress<'a> {
         while !over.load(Ordering::SeqCst) && !self.control.cancelled() {
             let last = {
                 let st = lock(&self.state);
-                (self.control.paused() != st.1).then_some(st.2)
+                (self.control.paused() != st.paused).then_some(st.last)
             };
             if let Some((phase, done, total)) = last {
                 self.send(phase, done, total, None, false);
@@ -237,14 +286,16 @@ fn regroup<K: std::hash::Hash + Eq>(
     out
 }
 
-/// Runs `f` for every item on a few worker threads (low decode priority, pausable);
-/// `progress(done, item just finished)` is called on this thread. Items not started before a
-/// cancel give `None`.
+/// Told on the calling thread: how many are done, and the item just finished with its result.
+type OnStep<'a, R> = dyn FnMut(usize, Option<(usize, &R)>) + 'a;
+
+/// Runs `f` for every item on a few worker threads (low decode priority, pausable). Items not
+/// started before a cancel give `None`.
 fn parallel_map<T: Sync, R: Send>(
     items: &[T],
     control: &Control,
     f: impl Fn(&T) -> R + Sync,
-    progress: &mut dyn FnMut(usize, Option<usize>),
+    progress: &mut OnStep<'_, R>,
 ) -> Vec<Option<R>> {
     let workers = std::thread::available_parallelism()
         .map_or(1, |n| (n.get() / 2).max(1))
@@ -280,9 +331,9 @@ fn parallel_map<T: Sync, R: Send>(
         loop {
             match rx.recv_timeout(Duration::from_millis(250)) {
                 Ok((i, r)) => {
-                    out[i] = Some(r);
                     done += 1;
-                    progress(done, Some(i));
+                    progress(done, Some((i, &r)));
+                    out[i] = Some(r);
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => progress(done, None),
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -300,8 +351,16 @@ struct Usage {
     cached: HashSet<usize>,
 }
 
-/// Stage 1: units of the same size → partial hash → full hash. Groups of ≥ 2 units with the
-/// same bytes, in the order of their first book. `None`: cancelled.
+/// What stage 1 found.
+struct Exact {
+    /// Groups of ≥ 2 units with the same bytes, in the order of their first book.
+    groups: Vec<Vec<usize>>,
+    /// Units whose books of the same size were not all compared to the end (after a cancel).
+    left: HashSet<usize>,
+}
+
+/// Stage 1: units of the same size → partial hash → full hash. One size after the other to the
+/// very end (design 018 E12), so a cancel leaves whole groups – never one from half a check.
 fn exact(
     books: &[BookEntry],
     units: &[Unit],
@@ -310,18 +369,12 @@ fn exact(
     progress: &Progress<'_>,
     usage: &mut Usage,
     errors: &mut Errors,
-) -> Option<Vec<Vec<usize>>> {
+) -> Exact {
     let cancel = control.cancel_flag();
     let all: Vec<usize> = (0..units.len()).collect();
-    let mut groups = regroup(vec![all], |u| Some(units[u].size));
+    let by_size = regroup(vec![all], |u| Some(units[u].size));
     let needs_full = |u: usize| units[u].size > 2 * PART;
-    // an upper bound first: every unit once, the big ones twice
-    let mut total: usize = groups
-        .iter()
-        .flatten()
-        .map(|&u| 1 + usize::from(needs_full(u)))
-        .sum();
-    let mut done = 0;
+    let total: usize = by_size.iter().map(Vec::len).sum();
     let path_of = |u: usize| Path::new(&books[units[u].primary].path);
     let known = |u: usize| -> Option<cache::Known> {
         let unit = &units[u];
@@ -334,73 +387,113 @@ fn exact(
             lock(cache).update(&books[unit.primary].path, key, f);
         }
     };
-    progress.send(DupPhase::Hashing, 0, total, None, true);
+    // weighed in bytes: comics of the same size are nearly always read to the end
+    let work_of = |u: usize| -> u64 {
+        match known(u) {
+            Some(k) if k.partial.is_some() && (k.full.is_some() || !needs_full(u)) => 0,
+            _ => units[u].size.max(1),
+        }
+    };
+    let work: HashMap<usize, u64> = by_size.iter().flatten().map(|&u| (u, work_of(u))).collect();
+    progress.begin(DupPhase::Hashing, total, work.values().sum());
 
-    // head + tail
-    let mut stopped = false;
-    groups = regroup(groups, |u| {
-        if stopped || !control.wait_while_paused() {
-            stopped = true;
-            return None;
-        }
-        let book = &books[units[u].primary];
-        progress.send(DupPhase::Hashing, done, total, Some(&book.rel_path), false);
-        done += 1;
-        if let Some(h) = known(u).and_then(|k| k.partial) {
-            usage.cached.insert(u);
-            return Some(h);
-        }
-        usage.hashed.insert(u);
-        match hash::partial_hash(path_of(u), units[u].size, cancel) {
-            Ok(h) => {
-                remember(u, &|k| k.partial = Some(h));
-                Some(h)
+    let mut out = Vec::new();
+    // units that need no more reading
+    let mut done = 0;
+    for (n, size_group) in by_size.iter().enumerate() {
+        let mut stopped = false;
+        let mut settled: HashSet<usize> = HashSet::new();
+        let mut settle = |u: usize, read: bool, done: &mut usize| {
+            if settled.insert(u) {
+                *done += 1;
+                if read {
+                    progress.worked(work[&u]);
+                } else {
+                    progress.spared(work[&u]);
+                }
             }
-            Err(e) => {
-                errors.note(book, FsError::from_io(&e, path_of(u)).code, control);
-                None
+        };
+        // head + tail
+        let mut read_now: HashSet<usize> = HashSet::new();
+        let mut groups = regroup(vec![size_group.clone()], |u| {
+            if stopped || !control.wait_while_paused() {
+                stopped = true;
+                return None;
             }
+            let book = &books[units[u].primary];
+            progress.send(DupPhase::Hashing, done, total, Some(&book.rel_path), false);
+            if let Some(h) = known(u).and_then(|k| k.partial) {
+                usage.cached.insert(u);
+                return Some(h);
+            }
+            usage.hashed.insert(u);
+            read_now.insert(u);
+            match hash::partial_hash(path_of(u), units[u].size, cancel) {
+                Ok(h) => {
+                    remember(u, &|k| k.partial = Some(h));
+                    Some(h)
+                }
+                Err(e) => {
+                    errors.note(book, FsError::from_io(&e, path_of(u)).code, control);
+                    None
+                }
+            }
+        });
+        if !(stopped || control.cancelled()) {
+            // whoever is alone now, or was read whole already
+            let open: HashSet<usize> = groups
+                .iter()
+                .flatten()
+                .copied()
+                .filter(|&u| needs_full(u))
+                .collect();
+            for &u in size_group.iter().filter(|u| !open.contains(u)) {
+                settle(u, read_now.contains(&u), &mut done);
+            }
+            // the whole file where head + tail did not cover it
+            groups = regroup(groups, |u| {
+                if !needs_full(u) {
+                    return Some([0u8; 32]); // the partial hash was the whole file
+                }
+                if stopped || !control.wait_while_paused() {
+                    stopped = true;
+                    return None;
+                }
+                let book = &books[units[u].primary];
+                progress.send(DupPhase::Hashing, done, total, Some(&book.rel_path), false);
+                if let Some(h) = known(u).and_then(|k| k.full) {
+                    usage.cached.insert(u);
+                    settle(u, false, &mut done);
+                    return Some(h);
+                }
+                usage.hashed.insert(u);
+                let read = hash::full_hash(path_of(u), cancel);
+                settle(u, true, &mut done);
+                match read {
+                    Ok(h) => {
+                        remember(u, &|k| k.full = Some(h));
+                        Some(h)
+                    }
+                    Err(e) => {
+                        errors.note(book, FsError::from_io(&e, path_of(u)).code, control);
+                        None
+                    }
+                }
+            });
         }
-    });
-    if stopped || control.cancelled() {
-        return None;
+        if stopped || control.cancelled() {
+            return Exact {
+                groups: out,
+                left: by_size[n..].iter().flatten().copied().collect(),
+            };
+        }
+        out.append(&mut groups);
     }
-
-    // the whole file where head + tail did not cover it
-    total = done + groups.iter().flatten().filter(|&&u| needs_full(u)).count();
     progress.send(DupPhase::Hashing, done, total, None, true);
-    groups = regroup(groups, |u| {
-        if !needs_full(u) {
-            return Some([0u8; 32]); // the partial hash was the whole file
-        }
-        if stopped || !control.wait_while_paused() {
-            stopped = true;
-            return None;
-        }
-        let book = &books[units[u].primary];
-        progress.send(DupPhase::Hashing, done, total, Some(&book.rel_path), false);
-        done += 1;
-        if let Some(h) = known(u).and_then(|k| k.full) {
-            usage.cached.insert(u);
-            return Some(h);
-        }
-        usage.hashed.insert(u);
-        match hash::full_hash(path_of(u), cancel) {
-            Ok(h) => {
-                remember(u, &|k| k.full = Some(h));
-                Some(h)
-            }
-            Err(e) => {
-                errors.note(book, FsError::from_io(&e, path_of(u)).code, control);
-                None
-            }
-        }
-    });
-    if stopped || control.cancelled() {
-        return None;
+    Exact {
+        groups: out,
+        left: HashSet::new(),
     }
-    progress.send(DupPhase::Hashing, done, total, None, true);
-    Some(groups)
 }
 
 /// The fingerprint of a unit: from the cache or read now. A panic in a decoder or the archive
@@ -492,7 +585,7 @@ pub fn find(
     control: &Control,
     sink: &(dyn Fn(DupEvent) + Sync),
 ) -> Found {
-    let progress = Progress::new(control, sink);
+    let progress = Progress::new(control, options.phases(), sink);
     let over = AtomicBool::new(false);
     std::thread::scope(|scope| {
         scope.spawn(|| progress.watch(&over));
@@ -531,28 +624,36 @@ fn search(
             || name_key::other_volume(&books[a.primary].name, &books[b.primary].name)
     };
 
-    progress.send(DupPhase::Listing, 0, books.len(), None, true);
-    let units = make_units(books, control, progress, &mut errors);
-    let exact_groups = units.as_ref().and_then(|units| {
-        exact(
-            books,
-            units,
-            cache,
-            control,
-            progress,
-            &mut usage,
-            &mut errors,
-        )
-    });
-    let cancelled = |stats: DupStats, errors: Errors| Found {
-        groups: Vec::new(),
-        stats,
-        error_list: errors.list,
-        cancelled: true,
+    progress.begin(DupPhase::Listing, books.len(), 0);
+    let Some(units) = make_units(books, control, progress, &mut errors) else {
+        stats.left = DupLeft {
+            hashing: books.len(),
+            fingerprinting: if options.similar { books.len() } else { 0 },
+        };
+        return Found {
+            groups: Vec::new(),
+            stats,
+            error_list: errors.list,
+            cancelled: true,
+        };
     };
-    let (Some(units), Some(exact_groups)) = (units, exact_groups) else {
-        return cancelled(stats, errors);
-    };
+    let Exact {
+        groups: exact_groups,
+        left: unhashed,
+    } = exact(
+        books,
+        &units,
+        cache,
+        control,
+        progress,
+        &mut usage,
+        &mut errors,
+    );
+    stats.left.hashing = unhashed.len();
+    // a stage that stopped: the later ones do not begin
+    let mut stopped = control.cancelled();
+    // units every chosen stage has dealt with – only those are suggested by their name
+    let mut looked: Vec<bool> = (0..units.len()).map(|u| !unhashed.contains(&u)).collect();
     // unit → its exact group
     let mut exact_of: HashMap<usize, usize> = HashMap::new();
     for (g, group) in exact_groups.iter().enumerate() {
@@ -569,25 +670,45 @@ fn search(
         let list: Vec<usize> = (0..units.len())
             .filter(|u| exact_of.get(u).is_none_or(|&g| exact_groups[g][0] == *u))
             .collect();
-        progress.send(DupPhase::Fingerprinting, 0, list.len(), None, true);
-        let results = parallel_map(
-            &list,
-            control,
-            |&u| {
-                let unit = &units[u];
-                fingerprint_cached(&books[unit.primary].path, unit.key.as_ref(), cache, control)
-            },
-            &mut |done, finished| {
-                let current = finished.map(|i| books[units[list[i]].primary].rel_path.as_str());
-                progress.send(DupPhase::Fingerprinting, done, list.len(), current, false);
-            },
-        );
-        if control.cancelled() {
-            return cancelled(stats, errors);
-        }
+        let results = if stopped {
+            list.iter().map(|_| None).collect()
+        } else {
+            let unread = |u: &&usize| {
+                let unit = &units[**u];
+                !unit.key.as_ref().is_some_and(|key| {
+                    lock(cache)
+                        .get(&books[unit.primary].path, key)
+                        .is_some_and(|k| k.fp.is_some())
+                })
+            };
+            // four pages each, whatever the size of the book
+            let work = list.iter().filter(unread).count() as u64;
+            progress.begin(DupPhase::Fingerprinting, list.len(), work);
+            parallel_map(
+                &list,
+                control,
+                |&u| {
+                    let unit = &units[u];
+                    fingerprint_cached(&books[unit.primary].path, unit.key.as_ref(), cache, control)
+                },
+                &mut |done, finished| {
+                    if let Some((_, (_, from_cache))) = finished {
+                        progress.worked(u64::from(!from_cache));
+                    }
+                    let current =
+                        finished.map(|(i, _)| books[units[list[i]].primary].rel_path.as_str());
+                    progress.send(DupPhase::Fingerprinting, done, list.len(), current, false);
+                },
+            )
+        };
+        stopped = control.cancelled();
         let mut items: Vec<(usize, Fp)> = Vec::new();
         for (&u, result) in list.iter().zip(results) {
-            let Some((outcome, from_cache)) = result else {
+            // not begun, or cut short by the cancel: nothing is known about this book
+            let cut = |r: &(Result<Outcome, FsErrorCode>, bool)| stopped && r.0.is_err() && !r.1;
+            let Some((outcome, from_cache)) = result.filter(|r| !cut(r)) else {
+                stats.left.fingerprinting += 1;
+                looked[u] = false;
                 continue;
             };
             if from_cache {
@@ -607,7 +728,7 @@ fn search(
                 Err(code) => errors.note(&books[units[u].primary], code, control),
             }
         }
-        progress.send(DupPhase::Grouping, 0, 0, None, true);
+        progress.begin(DupPhase::Grouping, 0, 0);
         let found = phash::cluster(
             &items,
             // who becomes a centre first: the largest title page, then the largest file
@@ -628,11 +749,9 @@ fn search(
             options.threshold(),
             // the distance is the largest page distance: ≥ the title page's (never flat)
             Some(&|it: &(usize, Fp)| it.1.hashes.first().copied().unwrap_or(0)),
-            &|| control.cancelled(),
+            // quick, and what was read is worth its groups – also after a cancel
+            &|| false,
         );
-        if control.cancelled() {
-            return cancelled(stats, errors);
-        }
         for cluster in found {
             // members are only measured against the centre: no pair in a group may be vetoed
             let mut kept: Vec<(usize, u32)> = Vec::new();
@@ -648,7 +767,7 @@ fn search(
         }
         fps = items.into_iter().collect();
     } else {
-        progress.send(DupPhase::Grouping, 0, 0, None, true);
+        progress.begin(DupPhase::Grouping, 0, 0);
     }
 
     // one group per book (E5): similar clusters take in the exact groups of their members …
@@ -735,7 +854,7 @@ fn search(
         let mut singles: HashMap<&str, Vec<Vec<Member>>> = HashMap::new();
         let mut single_keys: Vec<&str> = Vec::new();
         for (u, key) in key_of.iter().enumerate() {
-            if group_of.contains_key(&u) {
+            if group_of.contains_key(&u) || !looked[u] {
                 continue;
             }
             let Some(k) = key.as_deref() else {
@@ -784,9 +903,6 @@ fn search(
     let representative = |u: usize| exact_of.get(&u).map_or(u, |&g| exact_groups[g][0]);
     let mut out = Vec::with_capacity(groups.len());
     for members in groups {
-        if control.cancelled() {
-            return cancelled(stats, errors);
-        }
         let one_exact = members.iter().all(|m| m.exact.is_some())
             && members.iter().all(|m| m.exact == members[0].exact);
         let kind = if one_exact {
@@ -802,7 +918,11 @@ fn search(
             let rep = representative(m.unit);
             let fp = fps.get(&rep);
             // by content; books of a group the fingerprint did not open are sniffed now
+            // (not after a cancel: thousands of files on a NAS are minutes)
             let container = containers.get(&rep).copied().or_else(|| {
+                if stopped || control.cancelled() {
+                    return None;
+                }
                 crate::book::detect(Path::new(&books[unit.primary].path))
                     .ok()
                     .map(ContainerKind::from)
@@ -839,11 +959,13 @@ fn search(
         .iter()
         .filter(|u| !usage.hashed.contains(u) && !usage.fingerprinted.contains(u))
         .count();
+    let stats_left = stats.left != DupLeft::default();
     Found {
         groups: out,
         stats,
         error_list: errors.list,
-        cancelled: false,
+        // a cancel that came after the last book left nothing out
+        cancelled: stats_left,
     }
 }
 

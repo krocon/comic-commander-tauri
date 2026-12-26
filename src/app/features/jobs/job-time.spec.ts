@@ -1,4 +1,4 @@
-import { formatDuration, percent, remainingMs } from './job-time';
+import { formatDuration, percent, remainingMs, roughMinutes } from './job-time';
 
 describe('job times', () => {
   it('formats durations', () => {
@@ -14,6 +14,17 @@ describe('job times', () => {
     expect(remainingMs(25, 100, 10_000)).toBe(30_000);
     expect(remainingMs(100, 100, 10_000)).toBe(0);
     expect(remainingMs(1, 0, 10_000)).toBeNull();
+  });
+
+  it('rounds a time left the coarser the longer it is', () => {
+    const min = (n: number) => roughMinutes(n * 60_000);
+    expect(min(-1)).toBe(0);
+    expect(min(0.9)).toBe(0);
+    expect(min(1)).toBe(1);
+    expect(min(7.4)).toBe(7);
+    expect(min(41)).toBe(40);
+    expect(min(58)).toBe(60);
+    expect(min(134)).toBe(130);
   });
 
   it('percent', () => {

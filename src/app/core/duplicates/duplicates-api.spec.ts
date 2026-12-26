@@ -49,6 +49,8 @@ describe('duplicates in a browser (design 010 §8)', () => {
           total: 2,
           currentFile: 'Serie/Band 01.cbz',
           elapsedMs: 12,
+          phaseNo: 2,
+          phases: 4,
           paused: false,
         }) +
         frame('message', done) +
@@ -89,6 +91,8 @@ describe('duplicates in a browser (design 010 §8)', () => {
           done: 0,
           total: 0,
           elapsedMs: 0,
+          phaseNo: 2,
+          phases: 4,
           paused: false,
         }),
     );

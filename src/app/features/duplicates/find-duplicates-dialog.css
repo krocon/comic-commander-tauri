@@ -8,6 +8,7 @@ p {
 
 .hint,
 .counts,
+.times,
 .file {
   color: var(--color-text-muted);
   font-size: var(--font-size-small);

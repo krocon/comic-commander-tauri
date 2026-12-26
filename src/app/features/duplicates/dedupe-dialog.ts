@@ -45,6 +45,9 @@ interface Line {
           @if (dup.summary().undecided; as n) {
             <p class="muted">{{ t.dedupeSkippedGroups(n) }}</p>
           }
+          @if (dup.cancelled()) {
+            <p>{{ t.dedupePartial }}</p>
+          }
           <div class="footer">
             <button type="button" class="btn" data-autofocus (click)="close()">
               {{ t.cancel }}

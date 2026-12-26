@@ -81,6 +81,7 @@ export function dupStats(overrides: Partial<DupStats> = {}): DupStats {
     fromCache: 0,
     notComparable: 0,
     truncated: false,
+    left: { hashing: 0, fingerprinting: 0 },
     ...overrides,
   };
 }
@@ -103,6 +104,24 @@ export function dupDone(groups: DupGroup[], overrides: Partial<DupStats> = {}): 
     groups,
     stats: dupStats(overrides),
     cancelled: false,
+    elapsedMs: 65_000,
     errorList: [],
+  };
+}
+
+/** A progress event with sensible values. */
+export function dupProgress(
+  overrides: Partial<Extract<DupEvent, { kind: 'progress' }>> = {},
+): DupEvent {
+  return {
+    kind: 'progress',
+    phase: 'hashing',
+    done: 1,
+    total: 4,
+    elapsedMs: 1,
+    paused: false,
+    phaseNo: 2,
+    phases: 4,
+    ...overrides,
   };
 }

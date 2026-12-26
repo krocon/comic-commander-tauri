@@ -22,6 +22,9 @@
     <button type="button" class="btn" (click)="close()">{{ t.close }}</button>
   </header>
   <p class="help">{{ dup.canRemove ? t.help : t.webNote }}</p>
+  @if (dup.cancelled() && dup.stats(); as stats) {
+    <p class="help" role="status">{{ t.cancelledNote(stats.left) }}</p>
+  }
   @if (rows().length === 0) {
     <p class="empty" role="status">{{ t.empty }}</p>
   } @else {

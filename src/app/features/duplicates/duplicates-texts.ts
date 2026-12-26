@@ -1,4 +1,4 @@
-import { DupPhase, Relation } from '../../core/duplicates/duplicates.models';
+import { DupLeft, DupPhase, Relation } from '../../core/duplicates/duplicates.models';
 import { bytes, num } from '../../core/i18n/format';
 import { translatable } from '../../core/i18n/i18n';
 import { RuleKind } from './dup-rules';
@@ -61,13 +61,32 @@ const EN = {
   paused: 'Paused',
   none: 'No duplicates found.',
   found: (g: number, b: number) => `${groups(g)} with ${books(b)} found.`,
-  cancelledNote: 'The search was cancelled – the result is not complete.',
+  /** What the cancelled search did not get to; the shown groups are certain. */
+  cancelledNote: (left: DupLeft) => {
+    const parts = [
+      ...(left.hashing > 0 ? [`${books(left.hashing)} not compared byte by byte`] : []),
+      ...(left.fingerprinting > 0 ? [`${books(left.fingerprinting)} not opened`] : []),
+    ];
+    return `The search was cancelled – what it shows is certain, but not complete${parts.length ? `: ${parts.join(', ')}` : ''}. Searching again goes on from there.`;
+  },
+  duration: (time: string) => `Duration ${time}`,
+  /** `Phase 2 of 4 · Duration 1:12:00 · about 40 min left in this phase`. */
+  times: (no: number, of: number, time: string, left: string | null) =>
+    `Phase ${num(no)} of ${num(of)} · Duration ${time}${left === null ? '' : ` · ${left} left in this phase`}`,
+  about: (minutes: number) => {
+    if (minutes < 1) return 'less than a minute';
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h === 0 ? `about ${m} min` : m === 0 ? `about ${h} h` : `about ${h} h ${m} min`;
+  },
   truncatedNote: 'More than 200,000 books – the rest was not looked at.',
   notComparable: (n: number) =>
     `${books(n)} could not be compared by their pages (a title page of one colour).`,
   failedBooks: (n: number) => `${books(n)} could not be read.`,
-  toolbar: (percent: number | null) =>
-    percent === null ? 'Duplicates…' : `Duplicates ${percent} %`,
+  toolbar: (percent: number | null, left: string | null) =>
+    percent === null
+      ? 'Duplicates…'
+      : `Duplicates ${percent} %${left === null ? '' : ` · ${left}`}`,
   // result view
   viewTitle: (category: string) => `Duplicates · ${category}`,
   summary: (g: number, b: number) => `${groups(g)}, ${books(b)}`,
@@ -129,6 +148,8 @@ const EN = {
   dedupeRemove: 'to the trash',
   dedupeSkippedGroups: (n: number) =>
     `${groups(n)} without a decision ${n === 1 ? 'is' : 'are'} left as ${n === 1 ? 'it is' : 'they are'}.`,
+  dedupePartial:
+    'The search was cancelled: among the books it did not look at there may be a better copy.',
   dedupeConfirm: (n: number) => `Move ${num(n)} to the trash`,
   dedupeRunning: (done: number, total: number) => `${num(done)} / ${num(total)}`,
   dedupeDone: (n: number, size: number) =>

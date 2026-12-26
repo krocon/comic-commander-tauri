@@ -634,6 +634,45 @@ fn broken_and_encrypted_books_are_listed_and_the_run_goes_on() {
     assert_eq!(fs::read_dir(&l.root).unwrap().count(), 9);
 }
 
+/// Runs a search that is cancelled by the first event `when` says yes to.
+fn run_until(
+    books: &[BookEntry],
+    options: &DupOptions,
+    cache: &Mutex<DupCache>,
+    when: &(dyn Fn(&DupEvent) -> bool + Sync),
+) -> Found {
+    let control = Control::default();
+    find(books, options, cache, &control, &|e| {
+        if when(&e) {
+            control.cancel();
+        }
+    })
+}
+
+fn in_phase(wanted: DupPhase) -> impl Fn(&DupEvent) -> bool + Sync {
+    move |e| matches!(e, DupEvent::Progress { phase, .. } if *phase == wanted)
+}
+
+/// Every group of `part` is (a part of) a group of `whole`, with the same relations.
+fn assert_part_of(books: &[BookEntry], part: &Found, whole: &Found) {
+    for g in &part.groups {
+        assert!(g.members.len() > 1);
+        let fits = whole.groups.iter().any(|w| {
+            g.members.iter().all(|m| {
+                w.members
+                    .iter()
+                    .any(|n| n.book_id == m.book_id && n.relation == m.relation)
+            })
+        });
+        assert!(
+            fits,
+            "{:?} not in {:?}",
+            shape(books, part),
+            shape(books, whole)
+        );
+    }
+}
+
 #[test]
 fn a_search_can_be_cancelled_in_every_phase() {
     let l = lib();
@@ -648,31 +687,44 @@ fn a_search_can_be_cancelled_in_every_phase() {
         fs::write(l.path(&format!("x{i}.cbz")), big(i / 2, 1)).unwrap();
     }
     let books = scan(&l.root);
-    for phase in [
-        DupPhase::Listing,
-        DupPhase::Hashing,
-        DupPhase::Fingerprinting,
-        DupPhase::Grouping,
+    let options = DupOptions::default();
+    let whole = run_with(&books, &options);
+    assert_eq!(whole.groups.len(), 2, "{:?}", shape(&books, &whole));
+    assert_eq!(whole.stats.left, DupLeft::default());
+    for (phase, left) in [
+        (DupPhase::Listing, Some((16, 16))),
+        (DupPhase::Hashing, None),
+        (DupPhase::Fingerprinting, None),
+        // everything was read by then: nothing is missing
+        (DupPhase::Grouping, Some((0, 0))),
     ] {
-        let control = Control::default();
         let cache = Mutex::new(DupCache::default());
-        let seen = Mutex::new(Vec::new());
-        let found = find(&books, &DupOptions::default(), &cache, &control, &|e| {
-            if let DupEvent::Progress { phase: p, .. } = e {
-                lock(&seen).push(p);
-                if p == phase {
-                    control.cancel();
-                }
-            }
-        });
-        assert!(found.cancelled, "{phase:?}");
-        assert!(found.groups.is_empty(), "{phase:?}: no half results");
-        // what a cancel cuts short is no error of a book (the raw pairs are none – they are
-        // listed once their fingerprints were tried)
+        let found = run_until(&books, &options, &cache, &in_phase(phase));
+        assert_eq!(found.cancelled, phase != DupPhase::Grouping, "{phase:?}");
+        assert_part_of(&books, &found, &whole);
+        // what a cancel cuts short is no error of a book
         if phase != DupPhase::Grouping {
             assert!(found.error_list.is_empty(), "{phase:?}");
         }
-        assert!(lock(&seen).contains(&phase), "{phase:?}");
+        if let Some(left) = left {
+            let got = (found.stats.left.hashing, found.stats.left.fingerprinting);
+            assert_eq!(got, left, "{phase:?}");
+        }
+        if phase == DupPhase::Fingerprinting {
+            // stage 1 was over: its groups are certain
+            assert_eq!(found.stats.left.hashing, 0);
+            assert!(found.stats.left.fingerprinting > 0);
+            assert_eq!(found.groups.len(), 2);
+        }
+        // the next run goes on with the cache and ends like one in one piece
+        let after = find(&books, &options, &cache, &Control::default(), &|_| {});
+        assert_eq!(after.groups, whole.groups, "{phase:?}");
+        assert!(!after.cancelled);
+        assert!(
+            found.stats.fingerprinted + after.stats.fingerprinted
+                <= whole.stats.fingerprinted + MAX_WORKERS,
+            "{phase:?}: read twice"
+        );
     }
     // not cancelled: every phase is told, in order, and the search ends with the groups
     let seen = Mutex::new(Vec::new());
@@ -705,6 +757,95 @@ fn a_search_can_be_cancelled_in_every_phase() {
     );
     assert!(!found.cancelled);
     assert_eq!(found.groups.len(), 2, "{:?}", shape(&books, &found));
+}
+
+/// Design 018 D.1/D.2: stage 1 finishes one size after the other.
+#[test]
+fn a_cancel_while_hashing_keeps_the_sizes_that_are_done() {
+    let l = lib();
+    let sized = |name: &str, parts: usize, middle: u8| {
+        let mut v = vec![7u8; parts * PART as usize];
+        v[PART as usize + 100] = middle;
+        fs::write(l.path(name), v).unwrap();
+    };
+    for (pair, parts) in [("a", 3), ("b", 4), ("c", 5)] {
+        sized(&format!("{pair}1.cbz"), parts, 1);
+        sized(&format!("{pair}2.cbz"), parts, 1);
+    }
+    // the same size as `c`, other bytes in the middle
+    sized("c3.cbz", 5, 2);
+    let books = scan(&l.root);
+    let whole = run_with(&books, &exact_only());
+    assert_eq!(whole.groups.len(), 3);
+    // `done` says how many books are through: after both of the first size
+    let cache = Mutex::new(DupCache::default());
+    let found = run_until(
+        &books,
+        &exact_only(),
+        &cache,
+        &|e| matches!(e, DupEvent::Progress { phase: DupPhase::Hashing, done, .. } if *done >= 2),
+    );
+    // events are throttled: at least the last one (7 of 7) comes – then nothing is left
+    assert_part_of(&books, &found, &whole);
+    let grouped: usize = found.groups.iter().map(|g| g.members.len()).sum();
+    if found.cancelled {
+        assert!(found.stats.left.hashing > 0);
+        assert!(grouped + found.stats.left.hashing >= 6);
+    } else {
+        assert_eq!(found.groups, whole.groups);
+    }
+}
+
+#[test]
+fn names_are_suggested_only_for_books_that_were_looked_at() {
+    let l = lib();
+    build::cbz(&l.path("a/Heft 1.cbz"), &refs(&testimg::pages(1, 2, 80)));
+    build::cbz(&l.path("b/Heft-01.cbz"), &refs(&testimg::pages(2, 2, 80)));
+    let books = scan(&l.root);
+    let options = DupOptions::default();
+    assert_eq!(run_with(&books, &options).groups.len(), 1);
+    // cancelled before a book was opened: not even a suggestion
+    let cache = Mutex::new(DupCache::default());
+    let found = run_until(&books, &options, &cache, &in_phase(DupPhase::Hashing));
+    assert!(found.cancelled && found.groups.is_empty());
+    assert_eq!(found.stats.left.fingerprinting, 2);
+}
+
+/// Design 018 E14: what a listener needs is in the event.
+#[test]
+fn every_progress_event_says_which_phase_of_how_many() {
+    let l = lib();
+    fs::write(l.path("a.cbz"), "x").unwrap();
+    let books = scan(&l.root);
+    for (options, phases) in [
+        (
+            exact_only(),
+            vec![DupPhase::Listing, DupPhase::Hashing, DupPhase::Grouping],
+        ),
+        (no_names(), no_names().phases()),
+    ] {
+        assert_eq!(options.phases(), phases);
+        find(
+            &books,
+            &options,
+            &Mutex::new(DupCache::default()),
+            &Control::default(),
+            &|e| {
+                if let DupEvent::Progress {
+                    phase,
+                    phase_no,
+                    phases: n,
+                    remaining_ms,
+                    ..
+                } = e
+                {
+                    assert_eq!(n, phases.len());
+                    assert_eq!(phases[phase_no - 1], phase);
+                    assert_eq!(remaining_ms, None, "nothing measured yet");
+                }
+            },
+        );
+    }
 }
 
 #[test]

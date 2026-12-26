@@ -13,6 +13,12 @@
     } @else {
       <progress [attr.aria-label]="t.progressLabel"></progress>
     }
+    <!-- not in the live region: the time changes with every event -->
+    @if (p) {
+      <p class="times">
+        {{ t.times(p.phaseNo, p.phases, duration(p.elapsedMs), dup.timeLeft()) }}
+      </p>
+    }
     <p class="file">{{ p?.currentFile ?? '' }}</p>
     <div class="footer">
       <button type="button" class="btn" (click)="togglePause()">
@@ -37,8 +43,9 @@
       <div class="result" role="status">
         <p>{{ resultText() }}</p>
         @if (dup.cancelled()) {
-          <p>{{ t.cancelledNote }}</p>
+          <p>{{ t.cancelledNote(dup.stats()!.left) }}</p>
         }
+        <p>{{ t.duration(duration(dup.durationMs())) }}</p>
         @if (dup.stats()?.truncated) {
           <p>{{ t.truncatedNote }}</p>
         }

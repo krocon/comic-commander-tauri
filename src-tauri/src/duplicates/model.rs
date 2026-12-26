@@ -42,6 +42,16 @@ impl Default for DupOptions {
 }
 
 impl DupOptions {
+    /// The phases a search with these options goes through, in order (design 018 E14).
+    pub fn phases(&self) -> Vec<DupPhase> {
+        let mut out = vec![DupPhase::Listing, DupPhase::Hashing];
+        if self.similar {
+            out.push(DupPhase::Fingerprinting);
+        }
+        out.push(DupPhase::Grouping);
+        out
+    }
+
     pub fn threshold(&self) -> u32 {
         u32::from(self.threshold.min(MAX_THRESHOLD))
     }
@@ -154,6 +164,18 @@ pub struct DupStats {
     pub not_comparable: usize,
     /// More books than [`super::MAX_BOOKS`]: the rest was not looked at.
     pub truncated: bool,
+    /// What a cancelled run did not get to (design 018 D.3); all 0 after a full one.
+    pub left: DupLeft,
+}
+
+/// Books a cancelled search did not look at, per stage.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DupLeft {
+    /// Not compared byte by byte with the books of the same size.
+    pub hashing: usize,
+    /// Not opened for a fingerprint.
+    pub fingerprinting: usize,
 }
 
 /// A book that could not be read (the run goes on).
@@ -179,12 +201,23 @@ pub enum DupEvent {
         /// Working time, pauses not counted.
         elapsed_ms: u64,
         paused: bool,
+        /// The phase is number `phase_no` of `phases` (design 018 E14).
+        phase_no: usize,
+        phases: usize,
+        /// Time left in **this phase**; missing while it would be a guess, and while paused.
+        /// In the event, so that a listener who joins late shows the same.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        remaining_ms: Option<u64>,
     },
     #[serde(rename_all = "camelCase")]
     Done {
+        /// After a cancel: the groups that were certain by then (design 018 D.1).
         groups: Vec<DupGroup>,
         stats: DupStats,
+        /// Some stage did not get to its end (see [`DupStats::left`]).
         cancelled: bool,
+        /// Working time of the run, pauses not counted.
+        elapsed_ms: u64,
         error_list: Vec<DupError>,
     },
     Failed {
@@ -258,11 +291,30 @@ mod tests {
             current_file: Some("Serie/Band 01.cbz".into()),
             elapsed_ms: 1200,
             paused: false,
+            phase_no: 3,
+            phases: 4,
+            remaining_ms: None,
         };
         assert_eq!(
             serde_json::to_value(&progress).unwrap(),
             json!({ "kind": "progress", "phase": "fingerprinting", "done": 3, "total": 9,
-                "currentFile": "Serie/Band 01.cbz", "elapsedMs": 1200, "paused": false })
+                "currentFile": "Serie/Band 01.cbz", "elapsedMs": 1200, "paused": false,
+                "phaseNo": 3, "phases": 4 })
+        );
+        let timed = DupEvent::Progress {
+            phase: DupPhase::Hashing,
+            done: 1,
+            total: 2,
+            current_file: None,
+            elapsed_ms: 1,
+            paused: false,
+            phase_no: 2,
+            phases: 3,
+            remaining_ms: Some(2_400_000),
+        };
+        assert_eq!(
+            serde_json::to_value(&timed).unwrap()["remainingMs"],
+            json!(2_400_000)
         );
         let done = DupEvent::Done {
             groups: vec![DupGroup {
@@ -275,6 +327,7 @@ mod tests {
                 ..DupStats::default()
             },
             cancelled: false,
+            elapsed_ms: 4_320_000,
             error_list: vec![DupError {
                 rel_path: "kaputt.cbz".into(),
                 code: FsErrorCode::ArchiveError,
@@ -285,8 +338,9 @@ mod tests {
             json!({ "kind": "done",
                 "groups": [{ "id": 1, "kind": "name", "members": [] }],
                 "stats": { "books": 2, "hashed": 0, "fingerprinted": 0, "fromCache": 0,
-                    "notComparable": 0, "truncated": false },
-                "cancelled": false,
+                    "notComparable": 0, "truncated": false,
+                    "left": { "hashing": 0, "fingerprinting": 0 } },
+                "cancelled": false, "elapsedMs": 4_320_000,
                 "errorList": [{ "relPath": "kaputt.cbz", "code": "archive_error" }] })
         );
         let failed = DupEvent::Failed {

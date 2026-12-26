@@ -1,3 +1,4 @@
+import type { DupLeft } from '../../core/duplicates/duplicates.models';
 import { bytes, num } from '../../core/i18n/format';
 import type { Translation } from '../../core/i18n/i18n';
 import type { DuplicatesTextsEn } from './duplicates-texts';
@@ -56,13 +57,28 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   paused: 'Pausiert',
   none: 'Keine Duplikate gefunden.',
   found: (g: number, b: number) => `${groups(g)} mit ${booksDat(b)} gefunden.`,
-  cancelledNote: 'Die Suche wurde abgebrochen – das Ergebnis ist nicht vollständig.',
+  cancelledNote: (left: DupLeft) => {
+    const parts = [
+      ...(left.hashing > 0 ? [`${books(left.hashing)} nicht Byte für Byte verglichen`] : []),
+      ...(left.fingerprinting > 0 ? [`${books(left.fingerprinting)} nicht geöffnet`] : []),
+    ];
+    return `Die Suche wurde abgebrochen – was sie zeigt, steht fest, ist aber nicht vollständig${parts.length ? `: ${parts.join(', ')}` : ''}. Noch einmal suchen macht dort weiter.`;
+  },
+  duration: (time: string) => `Dauer ${time}`,
+  times: (no: number, of: number, time: string, left: string | null) =>
+    `Phase ${num(no)} von ${num(of)} · Dauer ${time}${left === null ? '' : ` · diese Phase noch ${left}`}`,
+  about: (minutes: number) => {
+    if (minutes < 1) return 'weniger als eine Minute';
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h === 0 ? `etwa ${m} min` : m === 0 ? `etwa ${h} h` : `etwa ${h} h ${m} min`;
+  },
   truncatedNote: 'Mehr als 200.000 Bücher – der Rest wurde nicht angesehen.',
   notComparable: (n: number) =>
     `${books(n)} ließen sich nicht über ihre Seiten vergleichen (einfarbige Titelseite).`,
   failedBooks: (n: number) => `${books(n)} konnten nicht gelesen werden.`,
-  toolbar: (percent: number | null) =>
-    percent === null ? 'Duplikate …' : `Duplikate ${percent} %`,
+  toolbar: (percent: number | null, left: string | null) =>
+    percent === null ? 'Duplikate …' : `Duplikate ${percent} %${left === null ? '' : ` · ${left}`}`,
   viewTitle: (category: string) => `Duplikate · ${category}`,
   summary: (g: number, b: number) => `${groups(g)}, ${books(b)}`,
   toRemove: (n: number, size: number) => `${num(n)} in den Papierkorb (${bytes(size)})`,
@@ -121,6 +137,8 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   dedupeRemove: 'in den Papierkorb',
   dedupeSkippedGroups: (n: number) =>
     `${groups(n)} ohne Entscheidung ${n === 1 ? 'bleibt, wie sie ist' : 'bleiben, wie sie sind'}.`,
+  dedupePartial:
+    'Die Suche wurde abgebrochen: Unter den nicht angesehenen Büchern kann ein besseres Exemplar sein.',
   dedupeConfirm: (n: number) => `${num(n)} in den Papierkorb legen`,
   dedupeRunning: (done: number, total: number) => `${num(done)} / ${num(total)}`,
   dedupeDone: (n: number, size: number) =>

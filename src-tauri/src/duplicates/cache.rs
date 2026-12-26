@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 pub const FILE_NAME: &str = "duplicates.json";
 pub const VERSION: u32 = 1;
@@ -198,10 +199,14 @@ pub fn remembered(code: FsErrorCode) -> bool {
 }
 
 /// The cache of one category while its search runs; the other categories are carried along.
-#[derive(Debug, Default)]
+///
+/// A clone is a snapshot to write while the workers go on (design 018 D.5).
+#[derive(Debug, Default, Clone)]
 pub struct DupCache {
     mine: HashMap<String, (Key, Known)>,
-    others: BTreeMap<String, Vec<EntryJson>>,
+    others: Arc<BTreeMap<String, Vec<EntryJson>>>,
+    /// Counts the changes: nothing new, nothing to write.
+    changes: u64,
 }
 
 pub fn cache_file(cache_dir: &Path) -> PathBuf {
@@ -241,7 +246,11 @@ impl DupCache {
             };
             mine.insert(e.path, (e.key, known));
         }
-        DupCache { mine, others }
+        DupCache {
+            mine,
+            others: Arc::new(others),
+            changes: 0,
+        }
     }
 
     /// What is known for the file at `path` in the state `key`.
@@ -262,6 +271,12 @@ impl DupCache {
             *slot = (*key, Known::default());
         }
         f(&mut slot.1);
+        self.changes += 1;
+    }
+
+    /// Changes since the cache was loaded.
+    pub fn changes(&self) -> u64 {
+        self.changes
     }
 
     pub fn len(&self) -> usize {

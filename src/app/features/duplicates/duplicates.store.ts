@@ -16,6 +16,7 @@ import {
 import { FsError, toFsError } from '../../core/errors/fs-error';
 import { BookEntry, BookFormat } from '../../core/scan/scan.models';
 import { SettingsStore } from '../../core/settings/settings.store';
+import { roughMinutes } from '../jobs/job-time';
 import {
   decide,
   DupRule,
@@ -26,6 +27,7 @@ import {
   sanitizeRules,
   summarize,
 } from './dup-rules';
+import { DUPLICATES_TEXTS } from './duplicates-texts';
 
 export type FindPhase = 'idle' | 'starting' | 'running' | 'done' | 'failed';
 export type DedupePhase = 'idle' | 'running' | 'done' | 'failed';
@@ -36,6 +38,13 @@ export interface FindProgress {
   total: number;
   currentFile: string | null;
   paused: boolean;
+  /** The phase is number `phaseNo` of `phases`. */
+  phaseNo: number;
+  phases: number;
+  /** Working time of the run so far. */
+  elapsedMs: number;
+  /** Time left in this phase; `null` = nothing that would be more than a guess. */
+  remainingMs: number | null;
 }
 
 /** What a copy of the shown group is right now. */
@@ -76,6 +85,8 @@ export class DuplicatesStore {
   readonly progress = signal<FindProgress | null>(null);
   readonly error = signal<FsError | null>(null);
   readonly cancelled = signal(false);
+  /** Working time of the finished run. */
+  readonly durationMs = signal(0);
   readonly stats = signal<DupStats | null>(null);
   readonly errorList = signal<readonly DupError[]>([]);
   readonly running = computed(() => this.phase() === 'starting' || this.phase() === 'running');
@@ -84,6 +95,12 @@ export class DuplicatesStore {
   readonly percent = computed(() => {
     const p = this.progress();
     return p && p.total > 0 ? Math.min(100, Math.floor((p.done / p.total) * 100)) : null;
+  });
+
+  /** The time left in the running phase, in words; `null` = nothing to say. */
+  readonly timeLeft = computed(() => {
+    const left = this.progress()?.remainingMs ?? null;
+    return left === null || this.paused() ? null : DUPLICATES_TEXTS.about(roughMinutes(left));
   });
 
   // --- the result ---------------------------------------------------------------------------
@@ -273,6 +290,10 @@ export class DuplicatesStore {
           total: e.total,
           currentFile: e.currentFile ?? null,
           paused: e.paused,
+          phaseNo: e.phaseNo,
+          phases: e.phases,
+          elapsedMs: e.elapsedMs,
+          remainingMs: e.paused ? null : (e.remainingMs ?? null),
         });
         break;
       case 'done': {
@@ -288,6 +309,7 @@ export class DuplicatesStore {
         this.stats.set(e.stats);
         this.errorList.set(e.errorList);
         this.cancelled.set(e.cancelled);
+        this.durationMs.set(e.elapsedMs);
         this.jobId.set(null);
         this.progress.set(null);
         this.phase.set('done');

@@ -77,6 +77,16 @@ export interface DupStats {
   notComparable: number;
   /** More than 200 000 books: the rest was not looked at. */
   truncated: boolean;
+  /** What a cancelled run did not get to (design 018); all 0 after a full one. */
+  left: DupLeft;
+}
+
+/** Books a cancelled search did not look at, per stage. */
+export interface DupLeft {
+  /** Not compared byte by byte with the books of the same size. */
+  hashing: number;
+  /** Not opened for a fingerprint. */
+  fingerprinting: number;
 }
 
 /** A book that could not be read (the run went on). */
@@ -96,8 +106,23 @@ export type DupEvent =
       /** Working time, pauses not counted. */
       elapsedMs: number;
       paused: boolean;
+      /** The phase is number `phaseNo` of `phases`. */
+      phaseNo: number;
+      phases: number;
+      /** Time left in **this phase**; missing while it would be a guess, and while paused. */
+      remainingMs?: number;
     }
-  | { kind: 'done'; groups: DupGroup[]; stats: DupStats; cancelled: boolean; errorList: DupError[] }
+  | {
+      kind: 'done';
+      /** After a cancel: the groups that were certain by then (design 018). */
+      groups: DupGroup[];
+      stats: DupStats;
+      /** Some stage did not get to its end (`stats.left`). */
+      cancelled: boolean;
+      /** Working time of the run, pauses not counted. */
+      elapsedMs: number;
+      errorList: DupError[];
+    }
   | { kind: 'failed'; error: FsError };
 
 /**
