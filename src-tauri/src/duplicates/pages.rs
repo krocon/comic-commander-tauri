@@ -31,6 +31,27 @@ pub struct PageSeq {
     pub height: u32,
 }
 
+impl PageSeq {
+    /// Pages nobody can read.
+    pub fn broken(&self) -> u32 {
+        broken(&self.pages)
+    }
+}
+
+pub fn broken(pages: &[Page]) -> u32 {
+    pages.iter().filter(|p| **p == Page::Broken).count() as u32
+}
+
+/// `None` for a page that is broken; an error when it is the moment, not the page (the disk
+/// does not answer, no time to render): then the book is not compared – and not remembered.
+fn page_or_gap(read: Result<PageFp, FsError>) -> Result<Option<PageFp>, FsError> {
+    match read {
+        Ok(page) => Ok(Some(page)),
+        Err(e) if book::fatal(&e) || e.code == FsErrorCode::Busy => Err(e),
+        Err(_) => Ok(None),
+    }
+}
+
 fn sequence(read: Vec<Option<PageFp>>, path: &Path) -> Result<PageSeq, FsError> {
     let mut sizes: Vec<(u32, u32)> = read.iter().flatten().map(|p| (p.width, p.height)).collect();
     if sizes.is_empty() {
@@ -103,7 +124,7 @@ fn pdf_book(path: &Path, budget: &Budget<'_>) -> Result<PageSeq, FsError> {
     let mut read = Vec::with_capacity(count);
     for index in 0..count {
         budget.check(path)?;
-        read.push(pdf_page(&book, index, path).ok());
+        read.push(page_or_gap(pdf_page(&book, index, path))?);
     }
     budget.check(path)?;
     sequence(read, path)

@@ -639,3 +639,34 @@ fn sequential_books() {
     .unwrap();
     assert_eq!(n, entries.len());
 }
+
+/// The drive goes away in the middle of an entry: an error of the moment, not a broken page
+/// that would be remembered (review 018 M2). What a decoder says is about the data.
+#[test]
+fn an_error_of_the_system_is_not_broken_data() {
+    struct Failing(fn() -> std::io::Error);
+    impl std::io::Read for Failing {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err((self.0)())
+        }
+    }
+    let path = Path::new("a.cbz");
+    let budget = Budget::new(std::time::Duration::from_secs(5), None);
+    let read = |e| {
+        read_limited(&mut Failing(e), 1, 100, &budget, path)
+            .unwrap_err()
+            .code
+    };
+    // EIO
+    assert_eq!(read(|| std::io::Error::from_raw_os_error(5)), {
+        FsError::from_io(&std::io::Error::from_raw_os_error(5), path).code
+    });
+    assert_ne!(
+        read(|| std::io::Error::from_raw_os_error(5)),
+        FsErrorCode::ArchiveError
+    );
+    assert_eq!(
+        read(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "crc")),
+        FsErrorCode::ArchiveError
+    );
+}

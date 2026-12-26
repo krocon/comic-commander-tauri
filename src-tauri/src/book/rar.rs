@@ -180,6 +180,7 @@ fn rar_error(code: c_int, path: &Path, encrypted: bool) -> FsError {
             "The archive needs a dictionary that is too large – refused",
         ),
         ffi::ERAR_EOPEN => (FsErrorCode::NotFound, "The archive cannot be opened"),
+        ffi::ERAR_EREAD => (FsErrorCode::Io, "The archive cannot be read"),
         ffi::ERAR_UNKNOWN_FORMAT => (
             FsErrorCode::ArchiveError,
             "Not a RAR archive (unknown format)",

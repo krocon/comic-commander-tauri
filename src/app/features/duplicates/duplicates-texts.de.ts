@@ -91,7 +91,7 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
       ...(left.scanning === undefined ? ['nach anderen Scans nicht gesucht'] : []),
       ...(left.scanning ? [`${books(left.scanning)} nicht Seite für Seite verglichen`] : []),
     ];
-    return `Die Suche wurde abgebrochen – was sie zeigt, steht fest, ist aber nicht vollständig${parts.length ? `: ${parts.join(', ')}` : ''}. Noch einmal suchen macht dort weiter.`;
+    return `Die Suche wurde abgebrochen – das Ergebnis ist nicht vollständig${parts.length ? `: ${parts.join(', ')}` : ''}. Noch einmal suchen macht dort weiter.`;
   },
   duration: (time: string) => `Dauer ${time}`,
   times: (no: number, of: number, time: string, left: string | null) =>
@@ -146,6 +146,7 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   containerNote: (container: string) => `ist innen ${container}`,
   pages,
   perPage: (size: number) => `${bytes(size)} je Seite`,
+  brokenPages: (n: number) => `${pages(n)} nicht lesbar`,
   medianPixels: (w: number, h: number) => `${num(w)} × ${num(h)} px (Median)`,
   cover: (share: number, name: string | null) =>
     `${num(Math.round(share * 100))} % der Seiten sind auch in ${name === null ? 'dem, das bleibt' : `„${name}“`}`,

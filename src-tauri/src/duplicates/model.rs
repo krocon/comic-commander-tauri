@@ -151,6 +151,13 @@ pub struct DupMember {
     pub median_width: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub median_height: Option<u32>,
+    /// Read whole: pages nobody can read (none: not told).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub broken: Option<u32>,
+    /// A cancelled search did not get to reading it whole: what stage 2 found says only how
+    /// the book begins.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub open: bool,
 }
 
 /// Two books of a group whose pages were all compared (design 018 A.2). Books with the same
@@ -360,12 +367,14 @@ mod tests {
             look: Some(1),
             median_width: Some(1920),
             median_height: Some(2600),
+            broken: Some(1),
+            open: true,
         };
         assert_eq!(
             serde_json::to_value(&member).unwrap(),
             json!({ "bookId": "0123456789abcdef", "relation": "similar", "container": "7z",
                 "pages": 52, "width": 1988, "height": 3056, "distance": 3, "look": 1,
-                "medianWidth": 1920, "medianHeight": 2600 })
+                "medianWidth": 1920, "medianHeight": 2600, "broken": 1, "open": true })
         );
         let linked = DupMember {
             relation: Relation::Identical,
@@ -380,6 +389,8 @@ mod tests {
             look: None,
             median_width: None,
             median_height: None,
+            broken: None,
+            open: false,
             ..member.clone()
         };
         assert_eq!(

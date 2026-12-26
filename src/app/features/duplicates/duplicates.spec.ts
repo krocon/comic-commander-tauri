@@ -180,7 +180,7 @@ describe('FindDuplicatesDialog', () => {
     await update();
     const result = el.querySelector('.result')?.textContent;
     expect(result).toContain(
-      'certain, but not complete: 5 books not opened, other scans not looked for.',
+      'result is not complete: 5 books not opened, other scans not looked for.',
     );
     expect(result).toContain('Duration 1:05');
     expect(button('Show 2 groups')).toBeDefined();

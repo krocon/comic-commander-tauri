@@ -354,6 +354,16 @@ describe('DuplicatesStore – removing copies', () => {
     expect(JSON.stringify(api.dedupes)).not.toContain('/lib/');
   });
 
+  it('a new search does not hide the job that still takes copies away (review 018)', async () => {
+    const { api, store } = await searched();
+    await store.startDedupe();
+    api.emitDedupe({ kind: 'progress', done: 0, total: 1, bytesFreed: 0, paused: false });
+    await store.start();
+    expect(store.dedupePhase()).toBe('running');
+    await store.startDedupe();
+    expect(api.dedupes).toHaveLength(1);
+  });
+
   it('what went to the trash leaves the result; the category view is told', async () => {
     const { api, store } = await searched();
     await store.startDedupe();

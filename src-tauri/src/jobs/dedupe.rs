@@ -367,7 +367,12 @@ fn check_copy(
                 keep_read.pages = Some(fresh_pages(keep, control)?);
             }
             let kept = keep_read.pages.as_deref().unwrap_or_default();
-            let found = align::align(kept, &fresh_pages(&path, control)?);
+            let copy = fresh_pages(&path, control)?;
+            // a damaged book is never kept for a whole one
+            if pages::broken(kept) > pages::broken(&copy) {
+                return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
+            }
+            let found = align::align(kept, &copy);
             let verdict = verdict_of(&found, || false, || other_volume(keep, &path));
             if verdict != Some(Verdict::Same) {
                 return Err(Stop::Skip(FsErrorCode::DuplicateChanged));

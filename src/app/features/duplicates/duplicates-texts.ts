@@ -99,7 +99,7 @@ const EN = {
       ...(left.scanning === undefined ? ['other scans not looked for'] : []),
       ...(left.scanning ? [`${books(left.scanning)} not compared page by page`] : []),
     ];
-    return `The search was cancelled – what it shows is certain, but not complete${parts.length ? `: ${parts.join(', ')}` : ''}. Searching again goes on from there.`;
+    return `The search was cancelled – the result is not complete${parts.length ? `: ${parts.join(', ')}` : ''}. Searching again goes on from there.`;
   },
   duration: (time: string) => `Duration ${time}`,
   /** `Phase 2 of 4 · Duration 1:12:00 · about 40 min left in this phase`. */
@@ -158,6 +158,7 @@ const EN = {
   containerNote: (container: string) => `is ${container} inside`,
   pages,
   perPage: (size: number) => `${bytes(size)} per page`,
+  brokenPages: (n: number) => `${pages(n)} cannot be read`,
   medianPixels: (w: number, h: number) => `${num(w)} × ${num(h)} px (median)`,
   /** Against the kept copy, or against the book `name`. */
   cover: (share: number, name: string | null) =>

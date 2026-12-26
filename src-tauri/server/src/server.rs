@@ -90,9 +90,17 @@ impl Server {
             return Ok(());
         };
         let wrong = |why: String| format!("CC_DUPLICATES_MOVE_DIR ({}): {why}", dir.display());
-        self.core
-            .check_duplicates_folder(dir, false)
+        // the folder itself first; a category on it was made in the browser and must not keep the
+        // server from starting – moving is refused until it is gone
+        let own = [
+            self.core.dirs().config.as_path(),
+            self.core.dirs().cache.as_path(),
+        ];
+        cc_lib::duplicates::move_dir::prepare(dir, false, &[], &own)
             .map_err(|e| wrong(e.message))?;
+        if let Err(e) = self.core.check_duplicates_folder(dir, false) {
+            println!("{} – moving duplicates is refused", wrong(e.message));
+        }
         let probe = dir.join(format!(".write-test-{}", std::process::id()));
         std::fs::write(&probe, b"")
             .and_then(|()| std::fs::remove_file(&probe))

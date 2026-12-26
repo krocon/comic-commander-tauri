@@ -316,6 +316,29 @@ mod run {
         );
     }
 
+    /// `mv` would copy and delete between two drives: the script leaves the copy (review 018 M4).
+    #[test]
+    fn a_target_on_another_drive_moves_nothing() {
+        let p = place();
+        p.file("keep.cbz", "content");
+        let copy = p.file("copy.cbz", "content");
+        let groups = [Group {
+            keep: p.book("keep.cbz"),
+            copies: vec![p.copy("copy.cbz", true)],
+        }];
+        let s = script(&groups, &p.options());
+        // a `df` that sees another drive below the target
+        let fake = "df() { case $2 in *\"dup 'x'\"*) m='/Volumes/My Disk' ;; *) m=/ ;; esac\n\
+                    printf 'Filesystem 512-blocks Used Available Capacity Mounted on\\n/dev/x 1 1 1 1%% %s\\n' \"$m\"; }\n";
+        let (ok, out) = p.run(&format!("{fake}{}", s.text));
+        assert!(ok, "{out}");
+        assert!(out.contains("another drive"), "{out}");
+        assert!(out.ends_with("0 copies moved, 1 left\n"), "{out}");
+        assert!(copy.is_file() && !p.dup().join("copy.cbz").exists());
+        let (_, out) = p.run(&s.text);
+        assert!(out.ends_with("1 copies moved, 0 left\n"), "{out}");
+    }
+
     #[test]
     fn what_changed_since_the_search_stays() {
         let p = place();

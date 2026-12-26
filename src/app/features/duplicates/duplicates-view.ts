@@ -141,6 +141,7 @@ export class DuplicatesView {
       out.push(this.t.containerNote(m.container.toUpperCase()));
     }
     if (m.pages !== undefined) out.push(this.t.pages(m.pages));
+    if (m.broken) out.push(this.t.brokenPages(m.broken));
     if (m.pages) out.push(this.t.perPage(c.book.size / m.pages));
     if (m.medianWidth && m.medianHeight) {
       out.push(this.t.medianPixels(m.medianWidth, m.medianHeight));

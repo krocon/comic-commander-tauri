@@ -339,9 +339,12 @@ export class DuplicatesStore {
     this.jobId.set(null);
     this.groupCursor.set(0);
     this.copyCursor.set(0);
-    this.dedupePhase.set('idle');
-    this.dedupeResult.set(null);
-    this.dedupeError.set(null);
+    // a new search does not end the job that takes copies away
+    if (this.dedupePhase() !== 'running') {
+      this.dedupePhase.set('idle');
+      this.dedupeResult.set(null);
+      this.dedupeError.set(null);
+    }
   }
 
   private onFind(e: DupEvent): void {

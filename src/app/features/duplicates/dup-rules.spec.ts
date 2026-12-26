@@ -335,6 +335,8 @@ interface Case {
     width?: number;
     height?: number;
     median?: [number, number];
+    broken?: number;
+    open?: boolean;
   }[];
   pairs: {
     a: string;
@@ -357,6 +359,8 @@ function fromCase(c: Case) {
   });
   const members = c.members.map((m) => ({
     ...dupMember(m.id, { relation: m.relation, exact: m.exact, look: m.look, pages: m.pages }),
+    ...(m.broken ? { broken: m.broken } : {}),
+    ...(m.open ? { open: true } : {}),
     ...(m.width ? { width: m.width, height: m.height } : {}),
     ...(m.median ? { medianWidth: m.median[0], medianHeight: m.median[1] } : {}),
   }));

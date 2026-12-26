@@ -753,6 +753,13 @@ fn a_search_can_be_cancelled_in_every_phase() {
     let whole = run_with(&books, &options);
     assert_eq!(whole.groups.len(), 5, "{:?}", shape(&books, &whole));
     assert_eq!(whole.stats.scanned, 6);
+    assert!(
+        whole
+            .groups
+            .iter()
+            .flat_map(|g| &g.members)
+            .all(|m| !m.open)
+    );
     assert_eq!(whole.stats.left, DupLeft::default());
     for (phase, left) in [
         (DupPhase::Listing, Some((22, 22))),
@@ -784,7 +791,12 @@ fn a_search_can_be_cancelled_in_every_phase() {
         }
         if phase == DupPhase::Scanning {
             assert!(found.stats.left.scanning > Some(0), "{:?}", found.stats);
-            assert!(found.groups.iter().any(|g| g.kind == Relation::Similar));
+            // … and those say that nobody compared the rest (review 018 M1)
+            let alike = found.groups.iter().filter(|g| g.kind == Relation::Similar);
+            assert!(alike.clone().count() > 0);
+            for g in alike {
+                assert!(g.members.iter().any(|m| m.open), "{g:?}");
+            }
         }
         // the next run goes on with the cache and ends like one in one piece
         let after = find(&books, &options, &cache, &Control::default(), &|_| {});

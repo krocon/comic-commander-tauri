@@ -86,6 +86,10 @@ export interface DupMember {
   /** Read whole: the median size of its pages. */
   medianWidth?: number;
   medianHeight?: number;
+  /** Read whole: pages nobody can read; missing: none. */
+  broken?: number;
+  /** A cancelled search did not get to reading it whole: `similar` says only how it begins. */
+  open?: boolean;
 }
 
 export interface DupGroup {

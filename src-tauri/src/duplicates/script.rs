@@ -240,7 +240,12 @@ gone() {
 
 "##;
 
-const MOVE: &str = r##"# put <file> <name below the target>: never over something that is there
+const MOVE: &str = r##"# drive <folder>: where the drive it lies on is mounted
+drive() {
+  df -P "$1" 2>/dev/null | sed -n '2s/^.*% *//p'
+}
+
+# put <file> <name below the target>: never over something that is there
 put() {
   to=$target/$2
   if [ -e "$to" ] || [ -L "$to" ]; then return 1; fi
@@ -252,6 +257,11 @@ put() {
 # copy <same|other> <book that stays> <its size> <copy> <its size> <name below the target>
 copy() {
   may_go "$1" "$2" "$3" "$4" "$5" || return 1
+  # between two drives mv would copy and delete
+  if [ "$(drive "${4%/*}")" != "$(drive "$target")" ]; then
+    skip "$4" 'the folder for the copies is on another drive'
+    return 1
+  fi
   if ! put "$4" "$6"; then
     skip "$4" 'it could not be moved, or something with that name is there already'
     return 1

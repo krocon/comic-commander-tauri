@@ -1086,6 +1086,22 @@ fn another_scan_goes_only_when_all_pages_still_say_so() {
     assert_eq!(out.skipped, skipped(&[("y.cbz", CHANGED)]));
 }
 
+/// The book to keep has pages nobody can read, the copy has them: the copy stays (review 018 H1).
+#[test]
+fn a_damaged_book_is_never_kept_for_a_whole_one() {
+    use crate::duplicates::tests::plates;
+    let h = Harness::new();
+    let mut damaged = plates(0..12, 170, 60);
+    damaged[11].1 = b"\xff\xd8\xff no picture".to_vec();
+    let bad = listed(&h, "bad.cbz", &damaged);
+    let good = listed(&h, "good.cbz", &plates(0..12, 150, 90));
+    let out = h.run(&[group(&bad, &[&good], Relation::Scan)]);
+    assert_eq!(out.skipped, skipped(&[("good.cbz", CHANGED)]));
+    // the other way round it goes
+    let out = h.run(&[group(&good, &[&bad], Relation::Scan)]);
+    assert_eq!(out.removed, ["bad.cbz"]);
+}
+
 /// One in the other, or parts of it: a request that says so is refused as a whole.
 #[test]
 fn contained_and_partial_are_never_accepted() {

@@ -1256,6 +1256,8 @@ fn search(
                     look: number,
                     median_width: seq.map(|s| s.width),
                     median_height: seq.map(|s| s.height),
+                    broken: seq.map(PageSeq::broken).filter(|&n| n > 0),
+                    open: options.scan && stopped && seq.is_none(),
                 });
             }
         }

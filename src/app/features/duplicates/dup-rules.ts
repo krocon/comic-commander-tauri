@@ -4,6 +4,7 @@ import {
   DupGroup,
   DupMember,
   lookAlike,
+  PageGap,
   relationBetween,
 } from '../../core/duplicates/duplicates.models';
 import { BookEntry, BookFormat } from '../../core/scan/scan.models';
@@ -138,37 +139,65 @@ export interface Candidate {
 /** Pixels that do not tell two scans apart: 1920 against 2048 wide is the same quality. */
 const SAME_PIXELS = 0.85;
 
+/** More pages than this at one end are no page of the scanner: the other book lacks them. */
+const END_EXTRAS = 2;
+
 interface Scoring {
   group: DupGroup;
   candidates: readonly Candidate[];
   options: DecideOptions;
 }
 
+interface Compared extends Comparison {
+  /** Pages of the other book nobody can read. */
+  brokenThere: number;
+}
+
 /** `c` against every other candidate; `null` = with one of them it was not compared. */
-function comparisons(c: Candidate, s: Scoring): Comparison[] | null {
-  const out: Comparison[] = [];
+function comparisons(c: Candidate, s: Scoring): Compared[] | null {
+  const out: Compared[] = [];
   for (const o of s.candidates) {
     if (o === c || relationBetween(s.group, c.member, o.member) === 'identical') continue;
     const cmp = comparisonOf(s.group, c.member, o.member);
     if (cmp?.verdict !== 'same') return null;
-    out.push(cmp);
+    out.push({ ...cmp, brokenThere: brokenPages(o.member) });
   }
   return out;
 }
 
-const worst = (list: readonly Comparison[], pages: (c: Comparison) => number): number =>
+const worst = (list: readonly Compared[], pages: (c: Compared) => number): number =>
   -Math.max(0, ...list.map(pages));
 
 const sum = (n: readonly number[]): number => n.reduce((a, b) => a + b, 0);
 
-/** Pages in the middle that only the other book has. */
+/** Pages of a book that could not be read. */
+export function brokenPages(m: DupMember): number {
+  return m.broken ?? 0;
+}
+
+/**
+ * Pages a gap says one book lacks: in the middle those without a counterpart (else it is only
+ * another cut), at an end the surplus when it is too much for a page of the scanner.
+ */
+function lacking(at: PageGap['at'], here: number, there: number): number {
+  if (at === 'middle') return here === 0 ? there : 0;
+  return there - here > END_EXTRAS ? there - here : 0;
+}
+
+/** Pages only the other book has. */
 export function missingPages(c: Comparison): number {
-  return sum(c.gaps.filter((g) => g.at === 'middle' && g.mine === 0).map((g) => g.theirs));
+  return sum(c.gaps.map((g) => lacking(g.at, g.mine, g.theirs)));
 }
 
 /** Pages at the start or the end that only this book has (a page of the scanner). */
-function extraPages(c: Comparison): number {
-  return sum(c.gaps.filter((g) => g.at !== 'middle' && g.theirs === 0).map((g) => g.mine));
+function extraPages(c: Compared): number {
+  // the other one has pages nobody can read: these may well be them
+  if (c.brokenThere > 0) return 0;
+  return sum(
+    c.gaps
+      .filter((g) => g.at !== 'middle' && g.theirs === 0 && g.mine <= END_EXTRAS)
+      .map((g) => g.mine),
+  );
 }
 
 function medianPixels(m: DupMember): number | null {
@@ -181,7 +210,7 @@ function score(rule: RuleKind, c: Candidate, s: Scoring): number | null {
   switch (rule) {
     case 'complete': {
       const all = comparisons(c, s);
-      return all && worst(all, missingPages);
+      return all && Math.min(worst(all, missingPages), -brokenPages(m));
     }
     case 'noExtras': {
       const all = comparisons(c, s);
@@ -335,7 +364,8 @@ export function keepManually(
     if (c === keep) continue;
     const other = comparisonOf(group, c.member, keep.member)?.verdict === 'different';
     const relation = relationBetween(group, c.member, keep.member);
-    (other || !removable(relation) ? suggested : remove).push(c.member.bookId);
+    const unsure = other || isOpen(relation, c.member, keep.member) || losesPages(c, keep);
+    (unsure || !removable(relation) ? suggested : remove).push(c.member.bookId);
   }
   return { keep: bookId, reason: 'manual', remove, suggested };
 }
@@ -350,9 +380,19 @@ function sureScan(copy: Comparison): boolean {
   return copy.cover >= 0.9 && copy.coverOther >= 0.9 && lacksNothing(copy);
 }
 
-/** The kept book has every page the copy has in the middle. */
+/** The kept book has every page the copy has – but for a page of the scanner at an end. */
 function lacksNothing(copy: Comparison): boolean {
-  return !copy.gaps.some((g) => g.at === 'middle' && g.theirs === 0 && g.mine > 0);
+  return !copy.gaps.some((g) => lacking(g.at, g.theirs, g.mine) > 0);
+}
+
+/** The kept book has more pages nobody can read than the copy (the job refuses that, too). */
+function losesPages(copy: Candidate, keep: Candidate): boolean {
+  return brokenPages(keep.member) > brokenPages(copy.member);
+}
+
+/** They begin alike, and a cancelled search did not get to comparing the rest. */
+function isOpen(relation: ReturnType<typeof relationBetween>, a: DupMember, b: DupMember): boolean {
+  return relation === 'similar' && (a.open === true || b.open === true);
 }
 
 function split(
@@ -368,8 +408,10 @@ function split(
     const relation = relationBetween(group, c.member, keep.member);
     const compared = comparisonOf(group, c.member, keep.member);
     let sure = relation === 'identical';
-    if (relation === 'similar') sure = options.markSimilar === true;
-    if (relation === 'scan' && compared) {
+    if (relation === 'similar') {
+      sure = options.markSimilar === true && !isOpen(relation, c.member, keep.member);
+    }
+    if (relation === 'scan' && compared && !losesPages(c, keep)) {
       sure =
         (options.markScan === true && sureScan(compared)) ||
         (options.markSimilar === true &&

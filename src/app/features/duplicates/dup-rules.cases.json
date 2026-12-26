@@ -232,5 +232,154 @@
     "reason": "nameStyle",
     "remove": [],
     "suggested": ["b"]
+  },
+  {
+    "name": "the last five pages are missing or broken: the whole book stays",
+    "members": [
+      {
+        "id": "good",
+        "path": "a long name/Heft 1.cbz",
+        "relation": "scan"
+      },
+      {
+        "id": "bad",
+        "path": "Heft 1.cbz",
+        "relation": "scan"
+      }
+    ],
+    "options": {
+      "markScan": true,
+      "markSimilar": true
+    },
+    "pairs": [
+      {
+        "a": "good",
+        "b": "bad",
+        "cover": [0.917, 1],
+        "gaps": [["end", 5, 0]]
+      }
+    ],
+    "keep": "good",
+    "reason": "complete",
+    "remove": ["bad"],
+    "suggested": []
+  },
+  {
+    "name": "one broken page at the end is no extra page of the other",
+    "members": [
+      {
+        "id": "good",
+        "path": "a long name/Heft 1.cbz",
+        "relation": "scan"
+      },
+      {
+        "id": "bad",
+        "path": "Heft 1.cbz",
+        "relation": "scan",
+        "broken": 1
+      }
+    ],
+    "pairs": [
+      {
+        "a": "good",
+        "b": "bad",
+        "gaps": [["end", 1, 0]]
+      }
+    ],
+    "keep": "good",
+    "reason": "complete",
+    "remove": [],
+    "suggested": ["bad"]
+  },
+  {
+    "name": "… and when another rule keeps the broken one, nothing is marked unseen",
+    "rules": ["shortestPath"],
+    "options": {
+      "markScan": true,
+      "markSimilar": true
+    },
+    "members": [
+      {
+        "id": "good",
+        "path": "a long name/Heft 1.cbz",
+        "relation": "scan"
+      },
+      {
+        "id": "bad",
+        "path": "Heft 1.cbz",
+        "relation": "scan",
+        "broken": 1
+      }
+    ],
+    "pairs": [
+      {
+        "a": "good",
+        "b": "bad",
+        "gaps": [["end", 1, 0]]
+      }
+    ],
+    "keep": "bad",
+    "reason": "shortestPath",
+    "remove": [],
+    "suggested": ["good"]
+  },
+  {
+    "name": "the kept book lacks the last pages: nothing is marked unseen",
+    "rules": ["shortestPath"],
+    "options": {
+      "markScan": true,
+      "markSimilar": true
+    },
+    "members": [
+      {
+        "id": "good",
+        "path": "a long name/Heft 1.cbz",
+        "relation": "scan"
+      },
+      {
+        "id": "bad",
+        "path": "Heft 1.cbz",
+        "relation": "scan"
+      }
+    ],
+    "pairs": [
+      {
+        "a": "good",
+        "b": "bad",
+        "cover": [0.917, 1],
+        "gaps": [["end", 5, 0]]
+      }
+    ],
+    "keep": "bad",
+    "reason": "shortestPath",
+    "remove": [],
+    "suggested": ["good"]
+  },
+  {
+    "name": "begin alike, but a cancelled search did not compare the rest: not marked",
+    "rules": ["shortestPath"],
+    "options": {
+      "markSimilar": true
+    },
+    "members": [
+      {
+        "id": "a",
+        "path": "a.cbz",
+        "relation": "similar",
+        "look": 1
+      },
+      {
+        "id": "b",
+        "path": "b/b.cbz",
+        "relation": "similar",
+        "look": 1,
+        "open": true
+      }
+    ],
+    "pairs": [],
+    "keep": "a",
+    "reason": "shortestPath",
+    "remove": [],
+    "suggested": ["b"]
   }
 ]

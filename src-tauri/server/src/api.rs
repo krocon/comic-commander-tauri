@@ -1429,6 +1429,27 @@ mod tests {
         );
     }
 
+    /// A category on the duplicates folder comes from the browser: it stops the moving, never the
+    /// next start of the server (review 018 M3).
+    #[tokio::test]
+    async fn a_category_on_the_duplicates_folder_does_not_stop_the_start() {
+        let (t, _) = moving_server().await;
+        let dir = t.lib.join("_Dubletten");
+        let (status, _) = t
+            .call_as(
+                "s3cret",
+                "save_categories",
+                json!({ "config": { "version": 1, "activeId": null, "categories": [{
+                    "id": "", "title": "Aside", "baseDir": dir.to_string_lossy(),
+                    "bookExtensions": [".cbz"], "icon": "", "thumbsDims": [], "dimIndex": 0,
+                    "initialFilter": "" }] } }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(t.server.check_move_dir().is_ok());
+        assert!(t.server.core.check_duplicates_folder(&dir, false).is_err());
+    }
+
     /// A folder that cannot work stops the start (design 018 C.3).
     #[test]
     fn a_wrong_duplicates_folder_is_found_at_the_start() {
