@@ -158,9 +158,8 @@ Seit Design 018, noch nicht ausprobiert:
 
 ## Community Apps
 
-Comic Commander wurde am 23.12.2026 beim App-Store von Unraid eingereicht und angenommen. Dort erscheint es nach dem
-nächsten Build von Community Apps; bis du es unter **Apps** findest, wie oben beschrieben installieren – der Container
-ist derselbe.
+Comic Commander steht seit Dezember 2026 im App-Store von Unraid: unter **Apps** nach `comic-commander` suchen. Wer wie
+oben beschrieben von Hand installiert, bekommt denselben Container.
 
 Die Vorlage liegt nur im Repository [`krocon/unraid-templates`](https://github.com/krocon/unraid-templates), mit
 `ca_profile.xml` im Wurzelverzeichnis und der Vorlage unter `templates/`. Änderungen gehören dorthin; Community Apps
