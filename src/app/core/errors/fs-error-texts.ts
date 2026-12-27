@@ -27,7 +27,8 @@ const EN = {
   invalid_menu: 'The menu could not be built.',
   outside_library: 'The folder must be inside the library of the server.',
   invalid_settings: 'This file is no export of the Comic Commander settings.',
-  duplicate_changed: 'The file has changed since the search – it was left where it is.',
+  duplicate_changed:
+    'The file has changed since the search or is no exact copy after all – it was left where it is.',
   trash_failed: 'The file could not be moved to the trash.',
   already_exists: 'The duplicates folder has a file with this name already.',
   other_drive: 'The duplicates folder is on another drive – files are only moved, never copied.',

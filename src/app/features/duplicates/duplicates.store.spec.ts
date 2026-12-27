@@ -392,6 +392,40 @@ describe('DuplicatesStore – decisions and cursor', () => {
 });
 
 describe('DuplicatesStore – removing copies', () => {
+  it('names the book the search read for a copy, for the script to compare', async () => {
+    const { api, store } = setup();
+    await store.start();
+    const scan = { relation: 'scan' as const };
+    api.emitFind(
+      dupDone([
+        {
+          ...dupGroup(1, [
+            dupMember(cbz.id, { ...scan, exact: undefined }),
+            dupMember(x1.id, { ...scan, exact: 1 }),
+            dupMember(x2.id, { ...scan, exact: 1 }),
+          ]),
+          pairs: [{ a: cbz.id, b: x1.id, verdict: 'same', coverA: 1, coverB: 1, gaps: [] }],
+        },
+      ]),
+    );
+    const removed = (keep: string) => {
+      store.keep(keep);
+      for (const b of [cbz, x1, x2]) {
+        if (b.id !== keep && !store.decision()?.remove.includes(b.id)) store.toggle(b.id);
+      }
+      return store.dedupeGroups()[0].remove.map((r) => [r.bookId, r.relation, r.twin?.bookId]);
+    };
+    expect(removed(cbz.id)).toEqual([
+      [x1.id, 'scan', undefined],
+      [x2.id, 'scan', x1.id],
+    ]);
+    // against the twin itself the bytes are compared anyway
+    expect(removed(x1.id)).toEqual([
+      [cbz.id, 'scan', undefined],
+      [x2.id, 'identical', undefined],
+    ]);
+  });
+
   it('sends ids, the state as shown and the relation of each copy to the kept book', async () => {
     const { api, store } = await searched();
     store.toggle(named.id);

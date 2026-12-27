@@ -568,7 +568,7 @@ describe('DedupeDialog', () => {
     expect(el.textContent).toContain('2 cover images next to them could not go along.');
     expect(el.textContent).toContain('Nothing was moved to the trash.');
     expect(el.querySelector('.skipped')?.textContent).toContain(
-      'b/<i>Band<i> 01.cbr – The file has changed since the search – it was left where it is.',
+      'b/<i>Band<i> 01.cbr – The file has changed since the search or is no exact copy after all – it was left where it is.',
     );
     button('Close')!.click();
     expect(dialogs.open()).toBeNull();

@@ -13,6 +13,7 @@ import {
   DupStats,
   isCertain,
   liveGroup,
+  readFor,
   relationBetween,
   RemoveWay,
 } from '../../core/duplicates/duplicates.models';
@@ -535,7 +536,12 @@ export class DuplicatesStore {
         const member = g.members.find((m) => m.bookId === id);
         if (!book || !member || member.sameAs !== undefined || id === d.keep) return [];
         const relation = relationBetween(g, member, keepMember);
-        return removable(relation) ? [{ ...shown(book), relation }] : [];
+        if (!removable(relation)) return [];
+        // the same bytes are compared with the kept book itself
+        const read =
+          relation === 'identical' ? undefined : books.get(readFor(g, member)?.bookId ?? '');
+        const twin = read && { twin: { bookId: read.id, size: read.size } };
+        return [{ ...shown(book), relation, ...twin }];
       });
       if (remove.length > 0) out.push({ keep: shown(keepBook), remove });
     }

@@ -66,6 +66,17 @@ pub struct RemoveCopy {
     #[serde(flatten)]
     pub copy: Shown,
     pub relation: Relation,
+    /// The book whose pages the search read instead of those of this copy (same size, beginning
+    /// and end) – the script compares the two. The job needs it not: it reads every copy anew.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<Twin>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Twin {
+    pub book_id: String,
+    pub size: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

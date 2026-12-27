@@ -26,7 +26,8 @@ export const ERROR_TEXTS_DE: Translation<ErrorTextsEn> = {
   invalid_menu: 'Das Menü konnte nicht aufgebaut werden.',
   outside_library: 'Der Ordner muss in der Bibliothek des Servers liegen.',
   invalid_settings: 'Diese Datei ist kein Export der Comic-Commander-Einstellungen.',
-  duplicate_changed: 'Die Datei hat sich seit der Suche geändert – sie blieb, wo sie ist.',
+  duplicate_changed:
+    'Die Datei hat sich seit der Suche geändert oder ist doch keine genaue Kopie – sie blieb, wo sie ist.',
   trash_failed: 'Die Datei konnte nicht in den Papierkorb gelegt werden.',
   already_exists: 'Im Dubletten-Ordner gibt es schon eine Datei mit diesem Namen.',
   other_drive:

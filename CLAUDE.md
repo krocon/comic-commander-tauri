@@ -71,7 +71,7 @@
   und Suche; Farbschemata `dark`/`light`/`system`/`paper`/`ink` mit Kontrast-Spec; alle Texte in Katalogen
   Englisch + Deutsch (`core/i18n/`), umschaltbar zur Laufzeit; Cache leeren, Sidecars lesen/schreiben (schreiben
   nur auf Wunsch, nie der Server). Design: `prompts/done/009-einstellungen-themes-i18n.design.md`.
-- **Prompt 010 (Duplikate)** ist fertig: Suche als Job in drei Stufen (identisch per SHA-256, ähnlich per pHash der
+- **Prompt 010 (Duplikate)** ist fertig: Suche als Job in drei Stufen (identisch per SHA-256 über Kopf/Ende, ähnlich per pHash der
   ersten Seiten – auch PDF ↔ CBZ –, gleicher Name), Fingerabdruck-Cache im App-Cache, Ergebnis-Ebene mit Gruppen
   und Exemplaren, Regeln „welches bleibt“, Löschjob `dedupe` (Papierkorb oder Dubletten-Ordner, Prüfung je Datei). Design:
   `prompts/done/010-duplikate.design.md`.
@@ -211,7 +211,7 @@ src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib
   src/reading_state.rs        reading-state.json (≤ 5 000 Bücher)
   src/settings.rs             settings.json (009): Schema (settings-schema.json), sanitize, .bad, neuere Version nie
                               überschreiben, Export/Import, `Effective` (was Rust selbst liest)
-  src/duplicates/             Duplikate (010): hash (SHA-256 Teil/voll), phash + fingerprint (Seitenzahl + pHash
+  src/duplicates/             Duplikate (010): hash (SHA-256 über Kopf/Ende, Bytevergleich), phash + fingerprint (Seitenzahl + pHash
                               der ersten Seiten, Archiv und PDF), name_key (+ testdata/dup-name.cases.json), cache
                               (duplicates.json im App-Cache), mod.rs (Stufen zusammenführen)
   src/comic_info.rs           ComicInfo.xml finden/lesen/parsen (011, quick-xml, fail-closed); Phase `meta` in scan_hub

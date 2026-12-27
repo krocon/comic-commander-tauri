@@ -48,6 +48,7 @@ fn copy_of(path: &Path, relation: Relation) -> RemoveCopy {
     RemoveCopy {
         copy: shown(path),
         relation,
+        twin: None,
     }
 }
 
@@ -440,6 +441,7 @@ fn requests_that_name_a_book_twice_are_refused_as_a_whole() {
                 modified_ms: Some(1),
             },
             relation: Relation::Identical,
+            twin: None,
         })
         .collect();
     assert!(validate(&[many.clone()]).is_err());
@@ -857,7 +859,8 @@ fn the_contract_with_the_frontend() {
         "remove": [
             { "bookId": "fedcba9876543210", "size": 10, "modifiedMs": 7, "relation": "identical" },
             { "bookId": "00000000000000aa", "size": 9, "relation": "similar" },
-            { "bookId": "00000000000000bb", "size": 8, "modifiedMs": null, "relation": "name" }
+            { "bookId": "00000000000000bb", "size": 8, "modifiedMs": null, "relation": "name",
+              "twin": { "bookId": "00000000000000cc", "size": 8 } }
         ]
     }]))
     .unwrap();
@@ -870,7 +873,8 @@ fn the_contract_with_the_frontend() {
                 size: 10,
                 modified_ms: Some(7)
             },
-            relation: Relation::Identical
+            relation: Relation::Identical,
+            twin: None
         }
     );
     assert_eq!(
@@ -881,6 +885,8 @@ fn the_contract_with_the_frontend() {
         (Relation::Similar, None)
     );
     assert_eq!(groups[0].remove[2].relation, Relation::Name);
+    let twin = groups[0].remove[2].twin.as_ref().unwrap();
+    assert_eq!((twin.book_id.as_str(), twin.size), ("00000000000000cc", 8));
     // paths, negative sizes or unknown relations are no request
     for bad in [
         json!([{ "keep": { "path": "/a", "size": 1 }, "remove": [] }]),

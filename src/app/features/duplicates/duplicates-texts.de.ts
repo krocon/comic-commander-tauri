@@ -86,7 +86,7 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   found: (g: number, b: number) => `${groups(g)} mit ${booksDat(b)} gefunden.`,
   cancelledNote: (left: DupLeft) => {
     const parts = [
-      ...(left.hashing > 0 ? [`${books(left.hashing)} nicht Byte für Byte verglichen`] : []),
+      ...(left.hashing > 0 ? [`${books(left.hashing)} nicht auf gleichen Inhalt geprüft`] : []),
       ...(left.fingerprinting > 0 ? [`${books(left.fingerprinting)} nicht geöffnet`] : []),
       ...(left.scanning === undefined ? ['nach anderen Scans nicht gesucht'] : []),
       ...(left.scanning ? [`${books(left.scanning)} nicht Seite für Seite verglichen`] : []),

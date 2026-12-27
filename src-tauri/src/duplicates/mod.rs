@@ -46,7 +46,6 @@ use cache::{CachedFp, CachedSeq, DupCache};
 use candidates::Hint;
 use fingerprint::{Fp, Outcome};
 use grouping::Judge;
-use hash::PART;
 use model::{
     ContainerKind, DupError, DupEvent, DupGroup, DupLeft, DupMember, DupOptions, DupPair, DupPhase,
     DupStats, Relation,
@@ -162,11 +161,6 @@ impl<'a> Progress<'a> {
     /// `work` of the phase is done.
     fn worked(&self, work: u64) {
         lock(&self.state).pace.add(work, self.now());
-    }
-
-    /// `work` of the phase turned out not to be needed.
-    fn spared(&self, work: u64) {
-        lock(&self.state).pace.spare(work);
     }
 
     fn send(&self, phase: DupPhase, done: usize, total: usize, current: Option<&str>, force: bool) {
@@ -371,8 +365,10 @@ struct Exact {
     left: HashSet<usize>,
 }
 
-/// Stage 1: units of the same size → partial hash → full hash. One size after the other to the
-/// very end (design 018 E12), so a cancel leaves whole groups – never one from half a check.
+/// Stage 1: units of the same size → hash of head and tail. No book is read whole here: whoever
+/// takes a copy away compares the bytes first (`dedupe`, the script) – a damaged copy that agrees
+/// in size, head and tail stays where it is. One size after the other to the very end (design 018
+/// E12), so a cancel leaves whole groups – never one from half a check.
 fn exact(
     books: &[BookEntry],
     units: &[Unit],
@@ -385,114 +381,52 @@ fn exact(
     let cancel = control.cancel_flag();
     let all: Vec<usize> = (0..units.len()).collect();
     let by_size = regroup(vec![all], |u| Some(units[u].size));
-    let needs_full = |u: usize| units[u].size > 2 * PART;
     let total: usize = by_size.iter().map(Vec::len).sum();
-    let path_of = |u: usize| Path::new(&books[units[u].primary].path);
-    let known = |u: usize| -> Option<cache::Known> {
+    let known = |u: usize| {
         let unit = &units[u];
         let key = unit.key.as_ref()?;
-        lock(cache).get(&books[unit.primary].path, key).cloned()
+        lock(cache)
+            .get(&books[unit.primary].path, key)
+            .and_then(|k| k.partial)
     };
-    let remember = |u: usize, f: &dyn Fn(&mut cache::Known)| {
-        let unit = &units[u];
-        if let Some(key) = &unit.key {
-            lock(cache).update(&books[unit.primary].path, key, f);
-        }
-    };
-    // weighed in bytes: comics of the same size are nearly always read to the end
-    let work_of = |u: usize| -> u64 {
-        match known(u) {
-            Some(k) if k.partial.is_some() && (k.full.is_some() || !needs_full(u)) => 0,
-            _ => units[u].size.max(1),
-        }
-    };
-    let work: HashMap<usize, u64> = by_size.iter().flatten().map(|&u| (u, work_of(u))).collect();
-    progress.begin(DupPhase::Hashing, total, work.values().sum());
+    // two short reads each, whatever the size of the book
+    let work = by_size.iter().flatten().filter(|&&u| known(u).is_none());
+    progress.begin(DupPhase::Hashing, total, work.count() as u64);
 
     let mut out = Vec::new();
-    // units that need no more reading
     let mut done = 0;
     for (n, size_group) in by_size.iter().enumerate() {
         let mut stopped = false;
-        let mut settled: HashSet<usize> = HashSet::new();
-        let mut settle = |u: usize, read: bool, done: &mut usize| {
-            if settled.insert(u) {
-                *done += 1;
-                if read {
-                    progress.worked(work[&u]);
-                } else {
-                    progress.spared(work[&u]);
-                }
-            }
-        };
-        // head + tail
-        let mut read_now: HashSet<usize> = HashSet::new();
         let mut groups = regroup(vec![size_group.clone()], |u| {
             if stopped || !control.wait_while_paused() {
                 stopped = true;
                 return None;
             }
-            let book = &books[units[u].primary];
+            let unit = &units[u];
+            let book = &books[unit.primary];
             progress.send(DupPhase::Hashing, done, total, Some(&book.rel_path), false);
-            if let Some(h) = known(u).and_then(|k| k.partial) {
+            done += 1;
+            if let Some(h) = known(u) {
                 usage.cached.insert(u);
                 return Some(h);
             }
             usage.hashed.insert(u);
-            read_now.insert(u);
-            match hash::partial_hash(path_of(u), units[u].size, cancel) {
+            let path = Path::new(&book.path);
+            let read = hash::partial_hash(path, unit.size, cancel);
+            progress.worked(1);
+            match read {
                 Ok(h) => {
-                    remember(u, &|k| k.partial = Some(h));
+                    if let Some(key) = &unit.key {
+                        lock(cache).update(&book.path, key, |k| k.partial = Some(h));
+                    }
                     Some(h)
                 }
                 Err(e) => {
-                    errors.note(book, FsError::from_io(&e, path_of(u)).code, control);
+                    errors.note(book, FsError::from_io(&e, path).code, control);
                     None
                 }
             }
         });
-        if !(stopped || control.cancelled()) {
-            // whoever is alone now, or was read whole already
-            let open: HashSet<usize> = groups
-                .iter()
-                .flatten()
-                .copied()
-                .filter(|&u| needs_full(u))
-                .collect();
-            for &u in size_group.iter().filter(|u| !open.contains(u)) {
-                settle(u, read_now.contains(&u), &mut done);
-            }
-            // the whole file where head + tail did not cover it
-            groups = regroup(groups, |u| {
-                if !needs_full(u) {
-                    return Some([0u8; 32]); // the partial hash was the whole file
-                }
-                if stopped || !control.wait_while_paused() {
-                    stopped = true;
-                    return None;
-                }
-                let book = &books[units[u].primary];
-                progress.send(DupPhase::Hashing, done, total, Some(&book.rel_path), false);
-                if let Some(h) = known(u).and_then(|k| k.full) {
-                    usage.cached.insert(u);
-                    settle(u, false, &mut done);
-                    return Some(h);
-                }
-                usage.hashed.insert(u);
-                let read = hash::full_hash(path_of(u), cancel);
-                settle(u, true, &mut done);
-                match read {
-                    Ok(h) => {
-                        remember(u, &|k| k.full = Some(h));
-                        Some(h)
-                    }
-                    Err(e) => {
-                        errors.note(book, FsError::from_io(&e, path_of(u)).code, control);
-                        None
-                    }
-                }
-            });
-        }
         if stopped || control.cancelled() {
             return Exact {
                 groups: out,

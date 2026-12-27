@@ -1,5 +1,6 @@
 //! Tests of the duplicate search (design 010 §4) and builders of test books for the jobs.
 
+use super::hash::PART;
 use super::*;
 use crate::book::tests::build;
 use crate::pdf::tests::make;
@@ -270,7 +271,9 @@ fn the_same_bytes_under_other_names_are_a_group() {
     fs::write(l.path("b/leer2.cbz"), "").unwrap(); // empty files are no books
     fs::write(l.path("a/big1.cbz"), big(7, 1)).unwrap();
     fs::write(l.path("b/big2.cbz"), big(7, 1)).unwrap();
-    fs::write(l.path("b/big3.cbz"), big(7, 2)).unwrap(); // same head + tail, other middle
+    // same head + tail, other middle (a damaged copy): only the full comparison before a copy
+    // goes away sees that – the search does not read whole files
+    fs::write(l.path("b/big3.cbz"), big(7, 2)).unwrap();
     let mut tail = big(7, 1);
     *tail.last_mut().unwrap() = 9;
     fs::write(l.path("b/big4.cbz"), tail).unwrap(); // same head, other end
@@ -278,7 +281,10 @@ fn the_same_bytes_under_other_names_are_a_group() {
     assert_eq!(
         shape(&books, &found),
         vec![
-            (Relation::Identical, names(&["a/big1.cbz", "b/big2.cbz"])),
+            (
+                Relation::Identical,
+                names(&["a/big1.cbz", "b/big2.cbz", "b/big3.cbz"])
+            ),
             (
                 Relation::Identical,
                 names(&[
@@ -300,7 +306,7 @@ fn the_same_bytes_under_other_names_are_a_group() {
     assert_eq!(m.container, None);
     assert_eq!((m.pages, m.width, m.height), (None, None, None));
     assert_eq!(found.stats.books, 10);
-    // four files of one size and four of another were read, the big ones that agreed twice
+    // four files of one size and four of another were read
     assert_eq!(found.stats.hashed, 8);
     assert_eq!((found.stats.fingerprinted, found.stats.from_cache), (0, 0));
     assert!(found.error_list.is_empty() && !found.stats.truncated);
@@ -859,8 +865,10 @@ fn a_cancel_while_hashing_keeps_the_sizes_that_are_done() {
         sized(&format!("{pair}1.cbz"), parts, 1);
         sized(&format!("{pair}2.cbz"), parts, 1);
     }
-    // the same size as `c`, other bytes in the middle
-    sized("c3.cbz", 5, 2);
+    // the same size as `c`, another end
+    let mut other = vec![7u8; 5 * PART as usize];
+    *other.last_mut().unwrap() = 2;
+    fs::write(l.path("c3.cbz"), other).unwrap();
     let books = scan(&l.root);
     let whole = run_with(&books, &exact_only());
     assert_eq!(whole.groups.len(), 3);

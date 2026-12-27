@@ -94,7 +94,7 @@ const EN = {
   /** What the cancelled search did not get to; the shown groups are certain. */
   cancelledNote: (left: DupLeft) => {
     const parts = [
-      ...(left.hashing > 0 ? [`${books(left.hashing)} not compared byte by byte`] : []),
+      ...(left.hashing > 0 ? [`${books(left.hashing)} not checked for the same content`] : []),
       ...(left.fingerprinting > 0 ? [`${books(left.fingerprinting)} not opened`] : []),
       ...(left.scanning === undefined ? ['other scans not looked for'] : []),
       ...(left.scanning ? [`${books(left.scanning)} not compared page by page`] : []),

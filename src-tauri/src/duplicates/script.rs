@@ -7,7 +7,8 @@
 //!   break above all – or with characters that turn the reading direction do not go into the
 //!   script at all; the header lists them.
 //! - Every step checks first: the book that stays and the copy are there and as large as shown,
-//!   they are not the same file, and copies with the same bytes are compared once more.
+//!   they are not the same file, and copies with the same bytes are compared once more. A copy
+//!   the search judged by its twin ([`Copy::twin`]) is compared with that one, and goes first.
 //! - Copies are moved into a folder of the user's choice; `rm` only when that was chosen.
 
 use super::move_dir::{MARKER, MARKER_TEXT};
@@ -73,6 +74,9 @@ pub struct Copy {
     pub rel: String,
     /// The bytes are the same as those of the book that stays.
     pub identical: bool,
+    /// The search looked at the pages of this book instead: size, beginning and end are the
+    /// same. Only if all bytes are does what it found hold for the copy, too.
+    pub twin: Option<Book>,
     pub covers: Vec<Cover>,
 }
 
@@ -229,6 +233,14 @@ may_go() {
   fi
 }
 
+# twin <copy> <the book of the same bytes the search looked at> <its size>
+twin() {
+  if ! is_shown "$2" "$3" || ! cmp -s "$1" "$2"; then
+    skip "$1" 'its contents differ from the book the search compared'
+    return 1
+  fi
+}
+
 # gone <book that stays> <its size>: counts, and stops if the wrong file is missing
 gone() {
   moved=$((moved + 1))
@@ -341,13 +353,20 @@ pub fn build(
         let before = copies;
         let keep_ok = speakable(&g.keep.path);
         let keep = prefix.apply(&g.keep.path);
-        for c in &g.copies {
-            if !keep_ok || !speakable(&c.book.path) {
+        // whoever is compared with a twin goes before the twin does
+        let (twins, others): (Vec<_>, Vec<_>) = g.copies.iter().partition(|c| c.twin.is_some());
+        for c in twins.into_iter().chain(others) {
+            let names = [Some(&c.book), c.twin.as_ref()];
+            if !keep_ok || !names.into_iter().flatten().all(|b| speakable(&b.path)) {
                 skipped.push(&c.book.path);
                 continue;
             }
             let how = if c.identical { "same" } else { "other" };
             let copy = prefix.apply(&c.book.path);
+            if let Some(t) = &c.twin {
+                let path = quote(&prefix.apply(&t.path));
+                let _ = write!(steps, "twin {} {path} {} &&\n  ", quote(&copy), t.size);
+            }
             let _ = write!(
                 steps,
                 "copy {how} {} {} {} {}",

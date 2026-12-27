@@ -70,11 +70,6 @@ impl Pace {
         }
     }
 
-    /// `work` that turned out not to be needed (a look into the cache settled it).
-    pub fn spare(&mut self, work: u64) {
-        self.total = self.total.saturating_sub(work).max(self.done);
-    }
-
     /// Milliseconds left in this phase; `None` while that would be a guess.
     pub fn remaining(&self, now: u64) -> Option<u64> {
         if self.done >= self.total
@@ -176,18 +171,6 @@ mod tests {
         let off = left.abs_diff(expected) as f64 / expected as f64;
         assert!(off < 0.05, "{left} instead of {expected}");
         assert!(p.samples.len() as u64 <= WINDOW_MS / SAMPLE_EVERY_MS + 2);
-    }
-
-    #[test]
-    fn work_that_is_not_needed_shortens_the_rest() {
-        let mut p = Pace::new(100, 0);
-        for i in 1..=20 {
-            p.add(1, i * 1_000);
-        }
-        p.spare(40);
-        assert_eq!(p.remaining(20_000), Some(40_000));
-        p.spare(1_000);
-        assert_eq!(p.remaining(20_000), None, "nothing is left");
     }
 
     #[test]

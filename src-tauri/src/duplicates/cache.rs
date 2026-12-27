@@ -73,8 +73,6 @@ pub enum CachedFp {
 pub struct Known {
     /// SHA-256 of size + head + tail.
     pub partial: Option<Sha>,
-    /// SHA-256 of the whole file.
-    pub full: Option<Sha>,
     pub fp: Option<CachedFp>,
     /// All pages (design 018) – of candidates only.
     pub seq: Option<CachedSeq>,
@@ -125,8 +123,6 @@ struct EntryJson {
     key: Key,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     partial: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    full: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fp: Option<FpJson>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -338,7 +334,6 @@ impl DupCache {
         {
             let known = Known {
                 partial: e.partial.as_deref().and_then(hash::from_hex),
-                full: e.full.as_deref().and_then(hash::from_hex),
                 fp: e.fp.and_then(fp_from_json),
                 seq: e.seq.and_then(seq_from_json),
             };
@@ -415,7 +410,6 @@ impl DupCache {
                 path: path.clone(),
                 key: *key,
                 partial: known.partial.as_ref().map(hash::to_hex),
-                full: known.full.as_ref().map(hash::to_hex),
                 fp: known.fp.as_ref().map(fp_to_json),
                 seq: known.seq.as_ref().map(seq_to_json),
             })
@@ -580,9 +574,8 @@ mod tests {
         let k = key(1);
         assert_eq!(c.get("/lib/a.cbz", &k), None);
         c.update("/lib/a.cbz", &k, |e| e.partial = Some([1; 32]));
-        c.update("/lib/a.cbz", &k, |e| e.full = Some([2; 32]));
         let e = c.get("/lib/a.cbz", &k).unwrap();
-        assert_eq!((e.partial, e.full), (Some([1; 32]), Some([2; 32])));
+        assert_eq!(e.partial, Some([1; 32]));
         // any other size, time, id or path is another file
         for other in [
             Key { size: 4, ..k },
@@ -614,7 +607,7 @@ mod tests {
         let changed = Key { size: 4, ..k };
         c.update("/lib/a.cbz", &changed, |e| e.partial = Some([9; 32]));
         let e = c.get("/lib/a.cbz", &changed).unwrap();
-        assert_eq!((e.partial, e.full), (Some([9; 32]), None));
+        assert_eq!(e.partial, Some([9; 32]));
         assert_eq!(c.get("/lib/a.cbz", &k), None);
         assert_eq!(c.len(), 1);
     }
@@ -652,7 +645,6 @@ mod tests {
         assert!(a.is_empty());
         a.update("/lib/Hägar 🦸 01.cbz", &key(1), |e| {
             e.partial = Some([1; 32]);
-            e.full = Some([2; 32]);
             e.fp = Some(CachedFp::Read(Outcome::Fp(fp())));
         });
         a.update("/lib/flat.pdf", &key(2), |e| {
@@ -680,7 +672,6 @@ mod tests {
         assert_eq!(a.len(), 3, "the book the scan no longer lists is gone");
         let e = a.get("/lib/Hägar 🦸 01.cbz", &key(1)).unwrap();
         assert_eq!(e.partial, Some([1; 32]));
-        assert_eq!(e.full, Some([2; 32]));
         assert_eq!(e.fp, Some(CachedFp::Read(Outcome::Fp(fp()))));
         assert_eq!(
             a.get("/lib/flat.pdf", &key(2)).unwrap().fp,

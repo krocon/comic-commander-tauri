@@ -63,7 +63,7 @@ export interface DupMember {
   bookId: string;
   /** The strongest relation of this book to the group. */
   relation: Relation;
-  /** Books of a group with the same number have the same bytes. */
+  /** Books of a group with the same number are of the same size, beginning and end; the bytes are compared before one goes. */
   exact?: number;
   /**
    * Another name of the same file (hard link, link to the book): the id of the book that
@@ -127,7 +127,7 @@ export interface DupStats {
 
 /** Books a cancelled search did not look at, per stage. */
 export interface DupLeft {
-  /** Not compared byte by byte with the books of the same size. */
+  /** Not compared with the books of the same size. */
   hashing: number;
   /** Not opened for a fingerprint. */
   fingerprinting: number;
@@ -235,6 +235,16 @@ export function relationBetween(group: DupGroup, a: DupMember, b: DupMember): Re
 }
 
 /**
+ * The book whose pages the search read for `m`: the first one with the same size, beginning and
+ * end. `undefined`: `m` itself was read, or nothing else stands for it.
+ */
+export function readFor(group: DupGroup, m: DupMember): DupMember | undefined {
+  if (m.exact === undefined) return undefined;
+  const first = group.members.find((o) => o.exact === m.exact && o.sameAs === undefined);
+  return first === m ? undefined : first;
+}
+
+/**
  * The group without the books that are gone. A pair whose representative is gone goes on with
  * another book of the same bytes.
  */
@@ -266,6 +276,8 @@ export interface ShownBook {
 /** A copy to remove and how it belongs to the book that stays. */
 export interface RemoveCopy extends ShownBook {
   relation: Relation;
+  /** The book of the same `exact` number the search read instead (see `readFor`). */
+  twin?: { bookId: string; size: number };
 }
 
 export interface DedupeGroup {

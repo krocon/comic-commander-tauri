@@ -14,6 +14,7 @@ fn copy(path: &str, rel: &str, size: u64, identical: bool) -> Copy {
         book: book(path, size),
         rel: rel.into(),
         identical,
+        twin: None,
         covers: Vec::new(),
     }
 }
@@ -231,6 +232,7 @@ mod run {
                 book: self.book(rel),
                 rel: rel.into(),
                 identical,
+                twin: None,
                 covers: Vec::new(),
             }
         }
@@ -397,6 +399,39 @@ mod run {
         ] {
             assert!(p.lib.join(stays).is_file(), "{stays}");
         }
+    }
+
+    /// The search reads one of several books with the same size, beginning and end.
+    #[test]
+    fn a_copy_judged_by_its_twin_goes_only_with_the_same_bytes() {
+        let p = place();
+        for (n, data) in [
+            ("keep.cbz", "another scan"),
+            ("it's read.cbz", "abcdef"),
+            ("same.cbz", "abcdef"),
+            ("damaged.cbz", "ab__ef"),
+        ] {
+            p.file(n, data);
+        }
+        let judged = |rel: &str| Copy {
+            twin: Some(p.book("it's read.cbz")),
+            ..p.copy(rel, false)
+        };
+        let groups = [Group {
+            keep: p.book("keep.cbz"),
+            // the twin first: it must still be there for the others
+            copies: vec![
+                p.copy("it's read.cbz", false),
+                judged("same.cbz"),
+                judged("damaged.cbz"),
+            ],
+        }];
+        let (ok, out) = p.run(&script(&groups, &p.options()).text);
+        assert!(ok, "{out}");
+        assert!(out.ends_with("2 copies moved, 1 left\n"), "{out}");
+        assert!(out.contains("differ from the book the search compared"));
+        assert_eq!(read(&p.lib.join("damaged.cbz")), "ab__ef");
+        assert!(p.dup().join("same.cbz").is_file() && p.dup().join("it's read.cbz").is_file());
     }
 
     #[test]

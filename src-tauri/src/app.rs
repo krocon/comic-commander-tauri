@@ -1044,6 +1044,13 @@ impl AppCore {
                         size: r.copy.size,
                     },
                     identical: r.relation == Relation::Identical,
+                    twin: match &r.twin {
+                        Some(t) => Some(script::Book {
+                            path: text(&resolve(&t.book_id)?),
+                            size: t.size,
+                        }),
+                        None => None,
+                    },
                     covers: images,
                 });
             }
@@ -2037,6 +2044,7 @@ mod tests {
                 .map(|p| RemoveCopy {
                     copy: shown(p),
                     relation,
+                    twin: None,
                 })
                 .collect(),
         }
@@ -2317,6 +2325,7 @@ mod tests {
             remove: vec![RemoveCopy {
                 copy: shown(&real),
                 relation: Relation::Name,
+                twin: None,
             }],
         }];
         std::fs::remove_file(&inside_copy).unwrap();

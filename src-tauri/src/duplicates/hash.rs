@@ -1,9 +1,9 @@
 //! Stage 1 of the duplicate search (design 010 E5): the same bytes. A partial SHA-256 of size,
-//! head and tail sorts most files apart; the full SHA-256 decides for the rest. The job that
-//! deletes copies trusts neither – it compares the bytes itself ([`same_content`]).
+//! head and tail tells the files apart; nobody reads whole books for it. The job that takes
+//! copies away does not trust it – it compares the bytes itself ([`same_content`]).
 //!
 //! Übernommen aus files-and-folders-tauri `src-tauri/src/duplicates/mod.rs` (Design 016 E6 /
-//! 042 E4+E5: `partial_hash`, `full_hash`, `same_content`, `read_full`) samt Tests.
+//! 042 E4+E5: `partial_hash`, `same_content`, `read_full`) samt Tests.
 
 use crate::platform::{file_id, open_regular_file};
 use sha2::{Digest, Sha256};
@@ -41,24 +41,6 @@ pub fn partial_hash(path: &Path, size: u64, cancel: &AtomicBool) -> io::Result<S
     }
     if cancel.load(Ordering::Relaxed) {
         return Err(cancelled());
-    }
-    Ok(h.finalize().into())
-}
-
-/// Full SHA-256 in blocks (cancel between blocks).
-pub fn full_hash(path: &Path, cancel: &AtomicBool) -> io::Result<Sha> {
-    let mut f = open_regular_file(path)?;
-    let mut h = Sha256::new();
-    let mut buf = vec![0u8; BLOCK];
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(cancelled());
-        }
-        let n = f.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        h.update(&buf[..n]);
     }
     Ok(h.finalize().into())
 }
@@ -152,11 +134,10 @@ mod tests {
         let cancel = off();
         let pa = partial_hash(&a, sa, &cancel).unwrap();
         assert_eq!(pa, partial_hash(&b, sb, &cancel).unwrap());
-        // same head and tail, another middle: the partial hash cannot tell, the full one does
+        // same head and tail, another middle: the hash cannot tell, `same_content` does
         assert_eq!(pa, partial_hash(&c, sc, &cancel).unwrap());
-        let fa = full_hash(&a, &cancel).unwrap();
-        assert_eq!(fa, full_hash(&b, &cancel).unwrap());
-        assert_ne!(fa, full_hash(&c, &cancel).unwrap());
+        assert!(same_content(&a, &b, &cancel).unwrap());
+        assert!(!same_content(&a, &c, &cancel).unwrap());
         // another tail
         let mut tail = big(7, 1);
         *tail.last_mut().unwrap() = 9;
@@ -184,11 +165,10 @@ mod tests {
         // cancel
         let stop = AtomicBool::new(true);
         assert!(partial_hash(&a, sa, &stop).is_err());
-        assert!(full_hash(&a, &stop).is_err());
         // a folder or a missing file
-        assert!(full_hash(d.path(), &cancel).is_err());
+        assert!(partial_hash(d.path(), 1, &cancel).is_err());
         assert_eq!(
-            full_hash(&d.path().join("missing"), &cancel)
+            partial_hash(&d.path().join("missing"), 1, &cancel)
                 .unwrap_err()
                 .kind(),
             io::ErrorKind::NotFound

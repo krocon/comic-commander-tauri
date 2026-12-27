@@ -173,6 +173,14 @@ nicht abbrechen.
 **Nicht geprüft:** Docker (Dienst lief nicht), Unraid und NAS, zwei unabhängige Scans, Windows und Linux, das Skript
 mit BusyBox/GNU-Werkzeugen (nur `dash -n` und BSD), das echte Desktop-Fenster.
 
+## 6a. Nachtrag: Phase 2 liest keine ganzen Dateien mehr (27.12.2026)
+
+Auf Marcs Server hatten 30 061 von 107 491 Büchern dieselbe Größe wie ein anderes; sie ganz zu lesen hätte über sechs
+Stunden gedauert. Jetzt reichen Größe, die ersten und die letzten 64 KiB. Die Bytes vergleicht ohnehin, wer eine Kopie
+wegnimmt (Job und Skript). Folge: Eine beschädigte Kopie, die nur in der Mitte abweicht, steht als „identisch“ da, wird
+aber nie weggenommen. Von solchen Zwillingen liest die Suche nur einen; das Skript vergleicht die anderen deshalb erst
+mit diesem (`RemoveCopy.twin`), der Job liest jede Kopie selbst.
+
 ## 7. Offen für Marc
 
 - ~~Skript auf dem Server ablegen ohne Passwort~~ (N1): **Marc, 26.12.2026: nur mit `CC_PASSWORD`.** Ohne Passwort gibt
