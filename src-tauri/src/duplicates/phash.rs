@@ -113,12 +113,32 @@ fn blocks(threshold: u32) -> Vec<(u32, u64)> {
     out
 }
 
+/// The multi-index of [`near`] pays up to here (107 000 keys: 10 bits 2.9 s, 12 bits 6.8 s, all
+/// against all 5 s).
+const INDEX_BITS: u32 = 10;
+
 /// Gets a key's index and what is near to it.
 pub type OnNear<'a> = dyn FnMut(usize, &[(usize, u32)]) + 'a;
 
 /// For every key the later ones within `threshold` bits, as `(index, distance)`, the nearest
-/// first – the same multi-index as [`cluster`] (design 018 A.1).
+/// first – the same multi-index as [`cluster`] (design 018 A.1). Above [`INDEX_BITS`] its blocks
+/// are so short that nearly every key shares one: comparing all is quicker then.
 pub fn near(keys: &[u64], threshold: u32, on: &mut OnNear<'_>) {
+    if threshold > INDEX_BITS {
+        let mut found: Vec<(usize, u32)> = Vec::new();
+        for (i, &k) in keys.iter().enumerate() {
+            found.clear();
+            for (n, &other) in keys[i + 1..].iter().enumerate() {
+                let d = hamming(k, other);
+                if d <= threshold {
+                    found.push((i + 1 + n, d));
+                }
+            }
+            found.sort_by_key(|&(j, d)| (d, j));
+            on(i, &found);
+        }
+        return;
+    }
     let blocks = blocks(threshold.min(63));
     let mut map: HashMap<(usize, u64), Vec<usize>> = HashMap::new();
     for (i, &k) in keys.iter().enumerate() {
@@ -380,6 +400,40 @@ mod tests {
         }
         assert_eq!(blocks(0), vec![(0, u64::MAX)]);
         assert_eq!(blocks(15).len(), 16);
+    }
+
+    #[test]
+    fn near_finds_the_same_with_and_without_the_index() {
+        let mut x = 0x2545_f491_4f6c_dd1du64;
+        let mut keys: Vec<u64> = Vec::new();
+        for i in 0..1500 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            keys.push(if i % 3 == 0 && i > 0 {
+                keys[i - 1] ^ (x & 0x0101_0110_0410_0013)
+            } else {
+                x
+            });
+        }
+        for t in [0, 8, INDEX_BITS, INDEX_BITS + 1, 18] {
+            let mut got = Vec::new();
+            near(&keys, t, &mut |i, f| {
+                got.extend(f.iter().map(|&(j, d)| (i, j, d)))
+            });
+            let mut all = Vec::new();
+            for i in 0..keys.len() {
+                for j in i + 1..keys.len() {
+                    let d = hamming(keys[i], keys[j]);
+                    if d <= t {
+                        all.push((i, j, d));
+                    }
+                }
+            }
+            all.sort_by_key(|&(i, j, d)| (i, d, j));
+            assert_eq!(got, all, "{t}");
+            assert!(!got.is_empty() || t == 0);
+        }
     }
 
     /// 50 000 mostly unique hashes (the normal case) with the multi-index (design 042 E6.4).

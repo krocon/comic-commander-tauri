@@ -29,6 +29,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Pages sampled for the fingerprint (title + 3).
 pub const SAMPLES: usize = 4;
+/// Bits a hash from a cover ([`guess`]) may be off.
+pub const GUESS_BITS: u32 = 2;
 /// Grey values vary less than this (standard deviation of the 32 × 32 image): the page is
 /// (almost) one colour – its pHash is noise and would match every other flat page
 /// (review 042 #2).
@@ -48,6 +50,31 @@ pub struct Fp {
     /// Bit `i`: sampled page `i` is flat (never the title page).
     pub flat: u8,
     pub container: ContainerKind,
+}
+
+impl Fp {
+    /// All [`SAMPLES`] pages were read, not only the title ([`Depth::Title`]).
+    pub fn complete(&self) -> bool {
+        self.hashes.len() >= (self.pages as usize).min(SAMPLES)
+    }
+}
+
+/// How much of a book is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Depth {
+    /// The number of pages and the title page: enough to say that no other book looks like it.
+    Title,
+    /// All [`SAMPLES`] pages.
+    All,
+}
+
+impl Depth {
+    fn pages(self) -> usize {
+        match self {
+            Depth::Title => 1,
+            Depth::All => SAMPLES,
+        }
+    }
 }
 
 /// A book that was read.
@@ -130,7 +157,7 @@ fn outcome(pages: usize, sampled: Vec<PageFp>, container: ContainerKind) -> Outc
     })
 }
 
-fn archive(path: &Path, cancel: Option<&AtomicBool>) -> Result<Outcome, FsError> {
+fn archive(path: &Path, depth: Depth, cancel: Option<&AtomicBool>) -> Result<Outcome, FsError> {
     let budget = Budget::new(book::TIME_LIMIT, cancel);
     let (container, entries) = book::list(path, &budget)?;
     let pages = choose::pages(&entries);
@@ -141,7 +168,7 @@ fn archive(path: &Path, cancel: Option<&AtomicBool>) -> Result<Outcome, FsError>
             Some(path),
         ));
     }
-    let sample = &pages[..pages.len().min(SAMPLES)];
+    let sample = &pages[..pages.len().min(depth.pages())];
     if sample.iter().any(|e| e.encrypted) {
         return Err(book::encrypted(path));
     }
@@ -189,11 +216,11 @@ pub(super) fn pdf_page(book: &Arc<PdfBook>, index: usize, path: &Path) -> Result
     ))
 }
 
-fn pdf_book(path: &Path, cancel: Option<&AtomicBool>) -> Result<Outcome, FsError> {
+fn pdf_book(path: &Path, depth: Depth, cancel: Option<&AtomicBool>) -> Result<Outcome, FsError> {
     let book = PdfBook::open(path)?;
     let pages = book.page_count();
     let mut sampled = Vec::with_capacity(SAMPLES);
-    for index in 0..pages.min(SAMPLES) {
+    for index in 0..pages.min(depth.pages()) {
         if stopped(cancel) {
             return Err(book::timeout(path));
         }
@@ -204,10 +231,23 @@ fn pdf_book(path: &Path, cancel: Option<&AtomicBool>) -> Result<Outcome, FsError
 
 /// Reads the fingerprint of the book at `path` (blocking; an archive or a PDF by content).
 pub fn fingerprint(path: &Path, cancel: Option<&AtomicBool>) -> Result<Outcome, FsError> {
+    read(path, Depth::All, cancel)
+}
+
+/// [`fingerprint`], or only its first page.
+pub fn read(path: &Path, depth: Depth, cancel: Option<&AtomicBool>) -> Result<Outcome, FsError> {
     match book::detect(path)? {
-        Container::Pdf => pdf_book(path, cancel),
-        _ => archive(path, cancel),
+        Container::Pdf => pdf_book(path, depth, cancel),
+        _ => archive(path, depth, cancel),
     }
+}
+
+/// What the cover of a book says about its title page: the pHash of the thumbnail – at most
+/// [`GUESS_BITS`] bits from the one of the page (89 pages measured). `None`: unreadable or
+/// (almost) one colour. Only good for "no other book looks like this one".
+pub fn guess(cover: &[u8]) -> Option<u64> {
+    let page = decode_page(cover, Path::new("cover")).ok()?;
+    (!page.flat).then_some(page.hash)
 }
 
 /// The number of pages of the book at `path` – it must be a book that can be listed and has
@@ -231,13 +271,18 @@ pub fn page_count(path: &Path, cancel: Option<&AtomicBool>) -> Result<usize, FsE
     Ok(pages)
 }
 
+/// What two books must have in common before their pages are compared: the number of pages (one
+/// more or less) and the shape of the title page.
+pub fn may_be_similar(a: &Fp, b: &Fp) -> bool {
+    a.pages.abs_diff(b.pages) <= 1
+        && !phash::aspect_differs((a.width, a.height), (b.width, b.height))
+}
+
 /// Distance of two books: `None` (never similar) if the page counts differ by more than one
 /// (an extra page at the end), the title pages have other shapes or a flat page meets one that
 /// is not; else the largest distance of the sampled pages.
 pub fn distance(a: &Fp, b: &Fp) -> Option<u32> {
-    if a.pages.abs_diff(b.pages) > 1
-        || phash::aspect_differs((a.width, a.height), (b.width, b.height))
-    {
+    if !may_be_similar(a, b) {
         return None;
     }
     let n = a.hashes.len().min(b.hashes.len());

@@ -1584,3 +1584,184 @@ fn a_whole_book_has_limits_of_its_own() {
     let e = pages::read(&l.path("b.cbz"), None).unwrap_err();
     assert_eq!(e.code, FsErrorCode::ArchiveTooLarge);
 }
+
+/// Unique books, pairs, volumes that begin alike, a blank title page, a broken book.
+fn mixed_library() -> Lib {
+    let l = lib();
+    for i in 0..6 {
+        build::cbz(
+            &l.path(&format!("Einzeln {i}.cbz")),
+            &refs(&plates(1000 + 20 * i..1008 + 20 * i, 300, 85)),
+        );
+    }
+    let pages = plates(1..9, 300, 90);
+    build::cbz(&l.path("Paar.cbz"), &refs(&pages));
+    build::cbr4(&l.path("neu/umbenannt.cbr"), &refs(&pages));
+    build::cbt(&l.path("q/Kopie davon.cbt"), &refs(&plates(1..9, 200, 60)));
+    // the title page of the pair, then another story
+    let mut other = plates(1..2, 300, 90);
+    other.extend(plates(500..507, 300, 90));
+    build::cbz(&l.path("Gleicher Titel.cbz"), &refs(&numbered(other)));
+    // … and the pair with four pages less
+    build::cbz(&l.path("Kurz.cbz"), &refs(&plates(1..5, 300, 90)));
+    // the same name, nothing else
+    build::cbz(&l.path("a/Heft 1.cbz"), &refs(&plates(700..706, 300, 85)));
+    build::cbz(&l.path("b/Heft 01.cbz"), &refs(&plates(730..736, 300, 85)));
+    let blank = testimg::jpeg(
+        &image::RgbImage::from_pixel(300, 450, image::Rgb([250; 3])),
+        90,
+    );
+    build::cbz(&l.path("Leer.cbz"), &[("1.jpg", blank)]);
+    fs::write(l.path("Kaputt.cbz"), b"PK\x03\x04 nothing").unwrap();
+    l
+}
+
+/// The covers the app would have made.
+fn covers_of(path: &Path) -> Option<Vec<u8>> {
+    crate::cover::make_thumbnail(path, 200, 300).ok()
+}
+
+#[test]
+fn reading_less_finds_the_same() {
+    let l = mixed_library();
+    let books = scan(&l.root);
+    for options in [
+        DupOptions::default(),
+        no_names(),
+        DupOptions {
+            similar: false,
+            ..DupOptions::default()
+        },
+        DupOptions {
+            threshold: 16,
+            ..DupOptions::default()
+        },
+    ] {
+        // as before: four pages of every book
+        let all = Mutex::new(DupCache::default());
+        for b in &books {
+            let path = Path::new(&b.path);
+            let key = cache::Key::of(&file_stamp(path).unwrap()).unwrap();
+            let _ = fingerprint_cached(&b.path, Some(&key), Depth::All, &all, &Control::default());
+        }
+        let quiet = |cache: &Mutex<DupCache>, covers: Covers<'_>| {
+            find_with(
+                &books,
+                &options,
+                cache,
+                covers,
+                &Control::default(),
+                &|_| {},
+            )
+        };
+        let whole = quiet(&all, &|_| None);
+        assert!(!whole.groups.is_empty());
+        assert_eq!(whole.stats.fingerprinted, 0);
+
+        let fresh = Mutex::new(DupCache::default());
+        let titles = quiet(&fresh, &|_| None);
+        assert_eq!(titles.groups, whole.groups, "{options:?}");
+        assert_eq!(titles.error_list, whole.error_list);
+        assert_eq!(titles.stats.not_comparable, whole.stats.not_comparable);
+
+        let known = Mutex::new(DupCache::default());
+        let covers = quiet(&known, &covers_of);
+        assert_eq!(covers.groups, whole.groups, "{options:?}");
+        assert_eq!(covers.error_list, whole.error_list);
+        assert_eq!(covers.stats.not_comparable, whole.stats.not_comparable);
+        assert!(!covers.cancelled);
+
+        // and the next run knows it all
+        let again = quiet(&known, &covers_of);
+        assert_eq!(again.groups, whole.groups);
+        assert_eq!((again.stats.fingerprinted, again.stats.scanned), (0, 0));
+    }
+}
+
+#[test]
+fn a_book_like_no_other_is_not_opened_and_never_read_beyond_its_title() {
+    let l = mixed_library();
+    let books = scan(&l.root);
+    let options = no_names();
+    let depth = |cache: &Mutex<DupCache>, name: &str| {
+        let book = books.iter().find(|b| b.rel_path == name).unwrap();
+        let key = cache::Key::of(&file_stamp(Path::new(&book.path)).unwrap()).unwrap();
+        match lock(cache).get(&book.path, &key).and_then(|k| k.fp.clone()) {
+            Some(CachedFp::Read(Outcome::Fp(fp))) => fp.hashes.len(),
+            _ => 0,
+        }
+    };
+    let cache = Mutex::new(DupCache::default());
+    let found = find(&books, &options, &cache, &Control::default(), &|_| {});
+    assert_eq!(found.stats.fingerprinted, books.len());
+    assert_eq!(depth(&cache, "Einzeln 0.cbz"), 1);
+    // the same title page, but another number of pages
+    assert_eq!(depth(&cache, "Kurz.cbz"), 1);
+    assert_eq!(depth(&cache, "Paar.cbz"), 4);
+    assert_eq!(depth(&cache, "neu/umbenannt.cbr"), 4);
+    // same title and length: the other pages must tell
+    assert_eq!(depth(&cache, "Gleicher Titel.cbz"), 4);
+
+    let cache = Mutex::new(DupCache::default());
+    let seen = Mutex::new((0, 0));
+    let found = find_with(
+        &books,
+        &options,
+        &cache,
+        &covers_of,
+        &Control::default(),
+        &|e| {
+            if let DupEvent::Progress {
+                phase: DupPhase::Fingerprinting,
+                done,
+                total,
+                ..
+            } = e
+            {
+                assert!(done <= total && done >= lock(&seen).0, "{done}/{total}");
+                *lock(&seen) = (done, total);
+            }
+        },
+    );
+    // the five with that title page, the blank and the broken one (no cover tells about them)
+    assert_eq!(found.stats.fingerprinted, 7);
+    for i in 0..6 {
+        assert_eq!(depth(&cache, &format!("Einzeln {i}.cbz")), 0);
+    }
+    assert_eq!(found.stats.left, DupLeft::default());
+    assert_eq!(found.stats.from_cache, books.len() - 7);
+}
+
+/// The cover is not the first page: no match by mistake, and the names still bring the books
+/// together.
+#[test]
+fn a_cover_that_is_not_the_first_page_never_makes_a_match() {
+    let l = lib();
+    let mut one = plates(1..9, 300, 90);
+    one.push((
+        "cover.jpg".into(),
+        testimg::jpeg(&testimg::plate(300, 450, 99), 90),
+    ));
+    let mut two = plates(100..108, 300, 90);
+    two.push((
+        "cover.jpg".into(),
+        testimg::jpeg(&testimg::plate(300, 450, 99), 90),
+    ));
+    build::cbz(&l.path("eins.cbz"), &refs(&one));
+    build::cbz(&l.path("zwei.cbz"), &refs(&two));
+    // the first book again, without the odd cover
+    build::cbt(&l.path("scan/Eins.cbt"), &refs(&plates(1..9, 200, 70)));
+    let books = scan(&l.root);
+    let found = find_with(
+        &books,
+        &DupOptions::default(),
+        &Mutex::new(DupCache::default()),
+        &covers_of,
+        &Control::default(),
+        &|_| {},
+    );
+    assert_eq!(
+        shape(&books, &found),
+        vec![(Relation::Scan, names(&["eins.cbz", "scan/Eins.cbt"]))]
+    );
+}

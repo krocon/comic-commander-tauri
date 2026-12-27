@@ -201,3 +201,26 @@ fn only_lasting_failures_are_remembered() {
         assert!(!remembered(c), "{c:?}");
     }
 }
+
+/// Design 018 §6b: what the cache has – without opening the book, never a sidecar.
+#[test]
+fn cached_covers_only_come_from_the_cache() {
+    let d = tempfile::tempdir().unwrap();
+    let service = CoverService::new(&d.path().join("cache"), 1);
+    let book = d.path().join("Band.cbz");
+    build::cbz(&book, &[("1.jpg", build::jpeg(600, 900, 1))]);
+    std::fs::write(d.path().join("Band.jpg"), build::jpeg(200, 300, 2)).unwrap();
+    let (tiny, small, large) = (dim(50, 75, ""), dim(100, 150, ""), dim(200, 300, ""));
+    let dims = [tiny.clone(), small.clone(), large.clone()];
+    assert_eq!(service.cached(&book, &dims), None);
+    service.generate(&book, &tiny, None).unwrap();
+    assert_eq!(service.cached(&book, &dims), None, "too small to compare");
+    let width = |data: Vec<u8>| ::image::load_from_memory(&data).unwrap().width();
+    service.generate(&book, &small, None).unwrap();
+    assert_eq!(service.cached(&book, &dims).map(width), Some(100));
+    service.generate(&book, &large, None).unwrap();
+    assert_eq!(service.cached(&book, &dims).map(width), Some(200));
+    // the book changed: the cover is of another one
+    build::cbz(&book, &[("1.jpg", build::jpeg(601, 900, 3))]);
+    assert_eq!(service.cached(&book, &dims), None);
+}

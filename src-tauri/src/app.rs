@@ -752,6 +752,7 @@ impl AppCore {
             live_categories: all.into_iter().map(|c| c.id).collect(),
             only: only.map(|ids| ids.into_iter().collect()),
         };
+        let dims = category.thumbs_dims;
         let running = self.jobs.start(dup_job::KIND)?;
         *lock(&self.dup_threshold) = Some(if options.similar {
             u8::try_from(options.threshold()).unwrap_or(0)
@@ -774,7 +775,17 @@ impl AppCore {
             // the guard of the registry: what it would not hand out is not read (review 016 #1)
             let allowed = me.registry.allows_many();
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                dup_job::run(&target, &me.dirs.cache, &options, &allowed, &control, &send)
+                let covers = me.covers();
+                let cover = |book: &Path| covers.cached(book, &dims);
+                dup_job::run(
+                    &target,
+                    &me.dirs.cache,
+                    &options,
+                    &allowed,
+                    &cover,
+                    &control,
+                    &send,
+                )
             }));
             if outcome.is_err() {
                 // the UI must leave its running state (review 007 #1)
@@ -1988,6 +1999,37 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn a_search_uses_the_covers_the_app_has() {
+        let f = fixture(true);
+        for (n, name) in ["Eins.cbz", "Zwei.cbz", "Drei.cbz"].iter().enumerate() {
+            let pages = crate::duplicates::tests::plates(n as u32 * 10..n as u32 * 10 + 5, 300, 85);
+            build::cbz(&f.lib.join(name), &refs(&pages));
+        }
+        let saved = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap();
+        let cat = &saved.categories[0];
+        for name in ["Eins.cbz", "Zwei.cbz"] {
+            f.core
+                .covers()
+                .generate(&f.lib.join(name), &cat.thumbs_dims[0], None)
+                .unwrap();
+        }
+        let (sink, log) = dup_recorder();
+        f.core
+            .start_find_duplicates(&cat.id, DupOptions::default(), None, sink)
+            .unwrap();
+        wait("duplicates", || dup_done(&log).is_some());
+        let Some(DupEvent::Done { stats, groups, .. }) = dup_done(&log) else {
+            panic!("{:?}", dup_done(&log));
+        };
+        // only the book without a cover was opened
+        assert!(groups.is_empty());
+        assert_eq!((stats.fingerprinted, stats.from_cache), (1, 2));
     }
 
     #[test]

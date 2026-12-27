@@ -35,6 +35,7 @@ pub mod pace;
 pub mod pages;
 pub mod phash;
 pub mod script;
+mod titles;
 
 use crate::comic_info::BookMeta;
 use crate::error::{FsError, FsErrorCode};
@@ -44,7 +45,7 @@ use crate::platform::{FileStamp, file_stamp};
 use align::Verdict;
 use cache::{CachedFp, CachedSeq, DupCache};
 use candidates::Hint;
-use fingerprint::{Fp, Outcome};
+use fingerprint::{Depth, Fp, Outcome};
 use grouping::Judge;
 use model::{
     ContainerKind, DupError, DupEvent, DupGroup, DupLeft, DupMember, DupOptions, DupPair, DupPhase,
@@ -154,8 +155,13 @@ impl<'a> Progress<'a> {
     /// A phase begins: `total` items, `work` of any unit the caller weighs them in – without
     /// what the cache knows.
     fn begin(&self, phase: DupPhase, total: usize, work: u64) {
+        self.go_on(phase, 0, total, work);
+    }
+
+    /// Another part of a phase begins, with a speed of its own: `done` of `total` are behind.
+    fn go_on(&self, phase: DupPhase, done: usize, total: usize, work: u64) {
         lock(&self.state).pace = Pace::new(work, self.now());
-        self.send(phase, 0, total, None, true);
+        self.send(phase, done, total, None, true);
     }
 
     /// `work` of the phase is done.
@@ -442,25 +448,35 @@ fn exact(
     }
 }
 
-/// The fingerprint of a unit: from the cache or read now. A panic in a decoder or the archive
-/// code of a hostile book is an error for that book only (review 042 #5).
+/// The fingerprint the cache has, if it goes as deep as asked.
+fn fingerprint_known(
+    path: &str,
+    key: Option<&cache::Key>,
+    depth: Depth,
+    cache: &Mutex<DupCache>,
+) -> Option<Result<Outcome, FsErrorCode>> {
+    let known = lock(cache).get(path, key?)?.fp.clone()?;
+    match known {
+        CachedFp::Read(Outcome::Fp(fp)) if depth == Depth::All && !fp.complete() => None,
+        CachedFp::Read(o) => Some(Ok(o)),
+        CachedFp::Failed(code) => Some(Err(code)),
+    }
+}
+
+/// The fingerprint of a unit: from the cache (`true`) or read now. A panic in a decoder or the
+/// archive code of a hostile book is an error for that book only (review 042 #5).
 fn fingerprint_cached(
     path: &str,
     key: Option<&cache::Key>,
+    depth: Depth,
     cache: &Mutex<DupCache>,
     control: &Control,
 ) -> (Result<Outcome, FsErrorCode>, bool) {
-    if let Some(key) = key
-        && let Some(fp) = lock(cache).get(path, key).and_then(|k| k.fp.clone())
-    {
-        let outcome = match fp {
-            CachedFp::Read(o) => Ok(o),
-            CachedFp::Failed(code) => Err(code),
-        };
-        return (outcome, true);
+    if let Some(known) = fingerprint_known(path, key, depth, cache) {
+        return (known, true);
     }
     let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        fingerprint::fingerprint(Path::new(path), Some(control.cancel_flag()))
+        fingerprint::read(Path::new(path), depth, Some(control.cancel_flag()))
     }))
     .unwrap_or_else(|_| {
         Err(FsError::new(
@@ -593,6 +609,21 @@ pub fn find(
     control: &Control,
     sink: &(dyn Fn(DupEvent) + Sync),
 ) -> Found {
+    find_with(books, options, cache, &|_| None, control, sink)
+}
+
+/// The cover of a book as the app keeps it, if there is one – without opening the book.
+pub type Covers<'a> = &'a (dyn Fn(&Path) -> Option<Vec<u8>> + Sync);
+
+/// [`find`] with the covers there are: a book whose cover looks like no other is not opened.
+pub fn find_with(
+    books: &[BookEntry],
+    options: &DupOptions,
+    cache: &Mutex<DupCache>,
+    covers: Covers<'_>,
+    control: &Control,
+    sink: &(dyn Fn(DupEvent) + Sync),
+) -> Found {
     let progress = Progress::new(control, options.phases(), sink);
     let over = AtomicBool::new(false);
     std::thread::scope(|scope| {
@@ -605,7 +636,7 @@ pub fn find(
             }
         }
         let _over = Over(&over);
-        search(books, options, cache, control, &progress)
+        search(books, options, cache, covers, control, &progress)
     })
 }
 
@@ -613,6 +644,7 @@ fn search(
     books: &[BookEntry],
     options: &DupOptions,
     cache: &Mutex<DupCache>,
+    covers: Covers<'_>,
     control: &Control,
     progress: &Progress<'_>,
 ) -> Found {
@@ -675,7 +707,8 @@ fn search(
         }
     }
 
-    // stage 2: one fingerprint per unit, of an exact group only its first unit
+    // stage 2: one fingerprint per unit, of an exact group only its first unit – as deep as
+    // needed ([`titles`])
     let mut fps: HashMap<usize, Fp> = HashMap::new();
     let mut containers: HashMap<usize, ContainerKind> = HashMap::new();
     let mut unreadable: HashSet<usize> = HashSet::new();
@@ -685,69 +718,47 @@ fn search(
         let list: Vec<usize> = (0..units.len())
             .filter(|u| exact_of.get(u).is_none_or(|&g| exact_groups[g][0] == *u))
             .collect();
-        let results = if stopped {
-            list.iter().map(|_| None).collect()
-        } else {
-            let unread = |u: &&usize| {
-                let unit = &units[**u];
-                !unit.key.as_ref().is_some_and(|key| {
-                    lock(cache)
-                        .get(&books[unit.primary].path, key)
-                        .is_some_and(|k| k.fp.is_some())
-                })
-            };
-            // four pages each, whatever the size of the book
-            let work = list.iter().filter(unread).count() as u64;
-            progress.begin(DupPhase::Fingerprinting, list.len(), work);
-            parallel_map(
-                &list,
-                control,
-                |&u| {
-                    let unit = &units[u];
-                    fingerprint_cached(&books[unit.primary].path, unit.key.as_ref(), cache, control)
-                },
-                &mut |done, finished| {
-                    if let Some((_, (_, from_cache))) = finished {
-                        progress.worked(u64::from(!from_cache));
-                    }
-                    let current =
-                        finished.map(|(i, _)| books[units[list[i]].primary].rel_path.as_str());
-                    progress.send(DupPhase::Fingerprinting, done, list.len(), current, false);
-                },
-            )
-        };
+        let read = titles::Reader {
+            books,
+            units: &units,
+            options,
+            cache,
+            covers,
+            control,
+            progress,
+            apart: &apart,
+            twins: &|u| exact_of.contains_key(&u),
+        }
+        .run(&list, stopped);
         stopped = control.cancelled();
-        let mut items: Vec<(usize, Fp)> = Vec::new();
-        for (&u, result) in list.iter().zip(results) {
-            // not begun, or cut short by the cancel: nothing is known about this book
-            let cut = |r: &(Result<Outcome, FsErrorCode>, bool)| stopped && r.0.is_err() && !r.1;
-            let Some((outcome, from_cache)) = result.filter(|r| !cut(r)) else {
-                stats.left.fingerprinting += 1;
-                looked[u] = false;
-                continue;
-            };
-            if from_cache {
-                usage.cached.insert(u);
-            } else {
-                usage.fingerprinted.insert(u);
-            }
-            match outcome {
-                Ok(Outcome::Fp(fp)) => {
+        stats.left.fingerprinting = read.left.len();
+        for &u in &read.left {
+            looked[u] = false;
+        }
+        usage.cached.extend(read.cached);
+        usage.fingerprinted.extend(read.opened);
+        let mut known = read.known;
+        for &u in &list {
+            match known.remove(&u) {
+                Some(Ok(Outcome::Fp(fp))) => {
                     containers.insert(u, fp.container);
-                    items.push((u, fp));
+                    // with its title page alone: known to begin like no other book
+                    if fp.complete() {
+                        fingerprints.push((u, fp.clone()));
+                    }
+                    fps.insert(u, fp);
                 }
-                Ok(Outcome::Flat(container)) => {
+                Some(Ok(Outcome::Flat(container))) => {
                     containers.insert(u, container);
                     stats.not_comparable += 1;
                 }
-                Err(code) => {
+                Some(Err(code)) => {
                     unreadable.insert(u);
                     errors.note(&books[units[u].primary], code, control);
                 }
+                None => {}
             }
         }
-        fps = items.iter().cloned().collect();
-        fingerprints = items;
         list
     } else {
         Vec::new()
@@ -875,11 +886,10 @@ fn search(
                     .then(a.0.cmp(&b.0))
             },
             |a, b| {
-                if apart(&units[a.0], &units[b.0]) {
-                    None
-                } else {
-                    fingerprint::distance(&a.1, &b.1)
-                }
+                // the names last: they cost a thousand times the hashes, and the index brings
+                // hundreds of millions of pairs in a large library
+                fingerprint::distance(&a.1, &b.1)
+                    .filter(|&d| d <= options.threshold() && !apart(&units[a.0], &units[b.0]))
             },
             options.threshold(),
             // the distance is the largest page distance: ≥ the title page's (never flat)

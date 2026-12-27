@@ -181,6 +181,43 @@ wegnimmt (Job und Skript). Folge: Eine beschädigte Kopie, die nur in der Mitte 
 aber nie weggenommen. Von solchen Zwillingen liest die Suche nur einen; das Skript vergleicht die anderen deshalb erst
 mit diesem (`RemoveCopy.twin`), der Job liest jede Kopie selbst.
 
+## 6b. Nachtrag: Phase 3 öffnet weniger, Phase 5 rechnet billig zuerst (27.12.2026)
+
+Anlass: 107 491 Bücher, Phase 3 mit 9 h 20 min Restzeit (0,37 s je Buch, meist Warten auf das Laufwerk). Gemessen im
+Container, Seiten 1988 × 3056 bzw. gerechnete Hashes; **nicht** auf Marcs Server.
+
+**Phase 3** (`duplicates::titles`)
+
+- **ZIP auflisten** aus dem zentralen Verzeichnis (`by_index_data`): 200 Seiten = 5 Lesezugriffe statt 208 und 5
+  Sprünge statt 406. Hilft auch Covern, ComicInfo und Leser. RAR hat kein solches Verzeichnis (rund 400 Zugriffe).
+- **Runde 1** kennt je Buch nur die Titelseite: aus dem Such-Cache, sonst aus dem **Cover im App-Cache** (ohne das
+  Buch zu öffnen), sonst aus dem Buch. Der Hash aus dem Cover 200 × 300 lag bei 89 echten Seiten 0–2 Bit neben dem
+  der Seite → `GUESS_BITS` = 2 kommt auf jede Schwelle.
+- **Runde 2** öffnet, wessen Cover einem anderen ähnelt oder wer einen Namensschlüssel oder die Bytes teilt. Was in
+  einer Gruppe steht, kommt immer aus dem Buch selbst.
+- **Runde 3** liest die Seiten 2–4 nur, wo Titelseite, Form und Seitenzahl zu einem anderen Buch passen. Der Abstand
+  ist der größte der Seiten: alle anderen können nicht ähnlich sein, die Gruppen bleiben gleich (Test
+  `reading_less_finds_the_same`).
+- 132 Bücher: 8,3 s → 4,3 s ohne Cover, 3,0 s mit Covern (46 geöffnet), gleiche 12 Gruppen.
+
+Preis: (1) Ein Buch, dessen Seiten 2–4 kaputt sind, wird nur noch gemeldet, wenn sie gebraucht werden. (2) Das Cover ist
+nicht immer die erste Seite (`cover.jpg` geht vor): Heißen in zwei Ausgaben Buch **und** Seiten anders, bleibt das Paar
+unentdeckt – falsch zugeordnet wird nie. (3) Ein Abbruch in Phase 3 zeigt noch keine „ähnlichen“ Bücher. (4) Sidecars
+zählen nicht als Cover: ihr Bild hat jemand anders gemacht.
+
+**Phase 5**: `phash::cluster` fragte je Paar zuerst nach den Namen (`other_volume`, 3–4 µs) und dann nach den Hashes.
+Der Index liefert bei 107 491 Büchern 373 Mio. Paare: hochgerechnet 28 min auf einem Kern (20 000 Bücher: 58 s
+gemessen), ohne Anzeige und Abbruch. Jetzt zuerst die Hashes: 9 s, gleiches Ergebnis. Der Rest der Phase ist klein: Kandidatenpaare
+3 s, Abgleich zweier Bücher mit 200 Seiten 0,1 ms.
+
+**Phase 4** ist unverändert; sie liest jeden Kandidaten ganz. Ideen, nicht umgesetzt:
+
+1. Umgepackte Bücher an **Prüfsumme und Größe der Seiten** erkennen; beides steht in ZIP, RAR und 7z im Verzeichnis. Für
+   sie entfiele das Lesen ganz.
+2. JPEG nur in **Graustufen** dekodieren (`zune-jpeg` direkt, schon im Baum): 29,9 → 16,7 ms je Seite. Der Hash wich um
+   0–2, bei großen Flächen bis 6 Bit ab – vorher gegen den vorhandenen Cache prüfen.
+3. Mehr als 4 Leser bzw. 3 Decoder auf Rechnern mit vielen Kernen; auf einer einzelnen Festplatte eher schädlich.
+
 ## 7. Offen für Marc
 
 - ~~Skript auf dem Server ablegen ohne Passwort~~ (N1): **Marc, 26.12.2026: nur mit `CC_PASSWORD`.** Ohne Passwort gibt

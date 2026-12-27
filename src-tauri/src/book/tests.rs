@@ -421,6 +421,35 @@ fn zip64_tail(entries: u64, dir_size: u64) -> Vec<u8> {
     out
 }
 
+/// Listing reads the central directory only – not one place of the file per entry (that is what a
+/// hard disk or a network share is slow at). A broken local header is an error of its page.
+#[test]
+fn listing_a_zip_does_not_touch_the_entries() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("a.cbz");
+    build::cbz(
+        &p,
+        &[
+            ("1.jpg", build::jpeg(40, 60, 1)),
+            ("2.jpg", build::jpeg(40, 60, 2)),
+        ],
+    );
+    let mut data = std::fs::read(&p).unwrap();
+    let second = data[4..]
+        .windows(4)
+        .position(|w| w == b"PK\x03\x04")
+        .unwrap()
+        + 4;
+    data[second..second + 4].copy_from_slice(b"XXXX");
+    std::fs::write(&p, data).unwrap();
+    let budget = Budget::new(TIME_LIMIT, None);
+    let (container, entries) = list(&p, &budget).unwrap();
+    let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["1.jpg", "2.jpg"]);
+    assert!(read(&p, container, &entries[0], MAX_ENTRY_BYTES, &budget).is_ok());
+    assert!(read(&p, container, &entries[1], MAX_ENTRY_BYTES, &budget).is_err());
+}
+
 #[test]
 fn zip_directory_is_checked_before_it_is_parsed() {
     let d = tempfile::tempdir().unwrap();

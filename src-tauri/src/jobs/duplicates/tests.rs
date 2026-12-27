@@ -49,6 +49,7 @@ fn run_guarded(
         f.cache.path(),
         options,
         allowed,
+        &|_| None,
         &Control::default(),
         &|e| events.lock().unwrap().push(e),
     );
@@ -219,6 +220,7 @@ fn a_cancelled_run_keeps_what_it_read() {
         f.cache.path(),
         &DupOptions::default(),
         &|_| true,
+        &|_| None,
         &control,
         &|e| {
             if matches!(
@@ -330,6 +332,7 @@ fn a_cancel_does_not_wait_for_the_guard() {
             control.cancel();
             true
         },
+        &|_| None,
         &control,
         &|e| events.lock().unwrap().push(e),
     );
@@ -367,6 +370,7 @@ fn a_run_that_dies_leaves_the_last_interval() {
             f.cache.path(),
             &DupOptions::default(),
             &|_| true,
+            &|_| None,
             &control,
             Duration::from_millis(1),
             &|e| {
@@ -404,6 +408,7 @@ fn a_cache_that_cannot_be_written_does_not_stop_the_search() {
         f.cache.path(),
         &DupOptions::default(),
         &|_| true,
+        &|_| None,
         &Control::default(),
         Duration::from_millis(1),
         &|e| events.lock().unwrap().push(e),

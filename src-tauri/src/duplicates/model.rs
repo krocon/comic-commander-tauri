@@ -205,9 +205,9 @@ pub struct DupStats {
     pub books: usize,
     /// Files read for a hash in this run.
     pub hashed: usize,
-    /// Books opened for a fingerprint in this run.
+    /// Books opened for a fingerprint in this run (a cover that looks like no other: not opened).
     pub fingerprinted: usize,
-    /// Files whose hash or fingerprint came from the cache instead.
+    /// Files known from the cache instead: hash, fingerprint or cover.
     pub from_cache: usize,
     /// Books without a fingerprint because their title page is (almost) one colour.
     pub not_comparable: usize,

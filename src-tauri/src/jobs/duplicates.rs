@@ -6,6 +6,7 @@
 //! Events: progress at most ten times a second, then `Done` with the groups.
 
 use super::Control;
+use crate::duplicates::Covers;
 use crate::duplicates::cache::DupCache;
 use crate::duplicates::model::{DupEvent, DupOptions, DupPhase};
 use crate::error::FsError;
@@ -67,17 +68,19 @@ impl SaveClock {
 }
 
 /// Runs the job (blocking); every event goes to `sink`. `allowed` says which books may be read
-/// – a link out of the library is no book of it (review 016 #1).
+/// – a link out of the library is no book of it (review 016 #1). `covers`: the covers the app has
+/// made already.
 pub fn run(
     target: &Target,
     cache_dir: &Path,
     options: &DupOptions,
     allowed: &(dyn Fn(&Path) -> bool + Sync),
+    covers: Covers<'_>,
     control: &Control,
     sink: &(dyn Fn(DupEvent) + Sync),
 ) {
     run_saving(
-        target, cache_dir, options, allowed, control, SAVE_EVERY, sink,
+        target, cache_dir, options, allowed, covers, control, SAVE_EVERY, sink,
     );
 }
 
@@ -126,11 +129,13 @@ fn prepare(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_saving(
     target: &Target,
     cache_dir: &Path,
     options: &DupOptions,
     allowed: &(dyn Fn(&Path) -> bool + Sync),
+    covers: Covers<'_>,
     control: &Control,
     save_every: Duration,
     sink: &(dyn Fn(DupEvent) + Sync),
@@ -207,7 +212,7 @@ fn run_saving(
             }
         });
         let _over = Over(&over);
-        crate::duplicates::find(&books, options, &cache, control, sink)
+        crate::duplicates::find_with(&books, options, &cache, covers, control, sink)
     });
     // a cache that cannot be written costs the next run time, nothing else
     let _ = copy().save(cache_dir, &target.category_id, &listed, &live);

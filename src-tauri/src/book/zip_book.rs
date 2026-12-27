@@ -108,13 +108,15 @@ fn open(path: &Path) -> Result<ZipArchive<BufReader<File>>, FsError> {
 }
 
 pub(super) fn list(path: &Path, budget: &Budget<'_>) -> Result<Vec<Entry>, FsError> {
-    let mut z = open(path)?;
+    let z = open(path)?;
     let mut out = Vec::new();
     for i in 0..z.len() {
         if i % 1024 == 0 {
             budget.check(path)?;
         }
-        let f = z.by_index_raw(i).map_err(|e| map_error(e, path))?;
+        // from the central directory alone: `by_index_raw` would read the local header of every
+        // entry – hundreds of jumps across the file on a slow disk or a network share
+        let f = z.by_index_data(i).map_err(|e| map_error(e, path))?;
         if !f.is_file() || f.is_symlink() {
             continue;
         }

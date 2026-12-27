@@ -66,6 +66,11 @@ impl CoverCache {
         Some(data)
     }
 
+    /// [`Self::get`] for a job that goes through all books: does not count as a use.
+    pub fn peek(&self, key: &str) -> Option<Vec<u8>> {
+        fs::read(self.file(key)).ok()
+    }
+
     /// Writes without the periodic trim – the batch job trims once at its end (review 007 #2:
     /// a run must not evict the covers it just made).
     pub fn put_quiet(&self, key: &str, data: &[u8]) -> io::Result<()> {

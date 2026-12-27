@@ -212,6 +212,19 @@ impl CoverService {
         )
     }
 
+    /// The cover of `book` if the cache has one – the largest of `dims`, never a sidecar (whoever
+    /// made that image) and nothing too small to tell pages apart. Opens no book.
+    pub fn cached(&self, book: &Path, dims: &[ThumbsDim]) -> Option<Vec<u8>> {
+        const MIN_SIDE: u32 = 96;
+        let mut dims: Vec<&ThumbsDim> = dims
+            .iter()
+            .filter(|d| d.width >= MIN_SIDE && d.height >= MIN_SIDE)
+            .collect();
+        dims.sort_by_key(|d| std::cmp::Reverse(u64::from(d.width) * u64::from(d.height)));
+        dims.into_iter()
+            .find_map(|dim| self.cache.peek(&cache_key_of(book, dim).ok()?))
+    }
+
     /// Makes the cover of `book` in size `dim` now, on the calling thread (the batch job,
     /// design 007): into the cache, failures remembered like `serve` does.
     pub fn generate(
