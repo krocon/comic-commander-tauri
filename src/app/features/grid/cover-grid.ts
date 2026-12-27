@@ -7,6 +7,7 @@ import {
   ElementRef,
   inject,
   InjectionToken,
+  input,
   output,
   signal,
   untracked,
@@ -50,6 +51,8 @@ import { DialogService } from '../../shared/dialog/dialog.service';
 
 /** Height of the floating toolbar = padding above the first row (design 004 „Zielbild“). */
 export const GRID_TOP = 56;
+/** Height of the HTML menu bar (= `--menubar-height`): it lies over the toolbar's background. */
+export const MENUBAR_HEIGHT = 28;
 /** Height of the breadcrumb below the toolbar in a level (design 011) – `.crumbs` in the view. */
 export const CRUMBS_HEIGHT = 28;
 
@@ -114,8 +117,14 @@ export class CoverGrid {
   private readonly scrollbar = scrollbarWidth(inject(ElementRef).nativeElement.ownerDocument);
   private readonly dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
 
-  /** Padding above the first row: the toolbar, in a level also the breadcrumb (design 011). */
-  readonly top = computed(() => GRID_TOP + (this.store.crumbs().length ? CRUMBS_HEIGHT : 0));
+  /** Height of the menu bar over the grid (Windows, Linux, browser); 0 = the menu is elsewhere. */
+  readonly inset = input(0);
+  /**
+   * Padding above the first row: menu bar and toolbar, in a level also the breadcrumb (design 011).
+   */
+  readonly top = computed(
+    () => this.inset() + GRID_TOP + (this.store.crumbs().length ? CRUMBS_HEIGHT : 0),
+  );
   /** Columns, cells and covers for the look (design 015: grid or shelf). */
   readonly layout = computed<Geometry>(() =>
     geometry(

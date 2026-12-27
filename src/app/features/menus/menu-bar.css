@@ -1,9 +1,9 @@
 :host {
-  position: relative;
+  /* over the category view: its toolbar reaches up to here and draws the background */
+  position: absolute;
+  inset: 0 0 auto;
   z-index: 30;
   display: block;
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
 }
 
 .menubar {

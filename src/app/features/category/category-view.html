@@ -238,5 +238,10 @@
     <p class="error" role="alert">{{ categoriesError() }}</p>
   </section>
 } @else if (showGrid()) {
-  <app-cover-grid class="grid" (typed)="onTyped($event)" (escape)="onGridEscape()" />
+  <app-cover-grid
+    class="grid"
+    [inset]="menuInset"
+    (typed)="onTyped($event)"
+    (escape)="onGridEscape()"
+  />
 }

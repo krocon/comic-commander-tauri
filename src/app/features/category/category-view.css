@@ -9,8 +9,9 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: var(--toolbar-height);
-  padding: var(--space-2) var(--space-4);
+  /* the menu bar lies on the same background, without a line between them */
+  min-height: calc(var(--toolbar-height) + var(--menu-inset));
+  padding: calc(var(--space-2) + var(--menu-inset)) var(--space-4) var(--space-2);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 
@@ -112,6 +113,9 @@
   backdrop-filter: blur(10px);
 
   ol {
+    /* in the middle between the buttons above and the covers: half of the toolbar's free space */
+    position: relative;
+    top: calc((var(--grid-top) - var(--menu-inset) - var(--control-height)) / -4);
     display: flex;
     overflow: hidden;
     white-space: nowrap;

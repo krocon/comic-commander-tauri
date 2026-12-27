@@ -1,3 +1,4 @@
+import { CoverGrid } from '../grid/cover-grid';
 import { DuplicatesStore } from '../duplicates/duplicates.store';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { TestBed } from '@angular/core/testing';
@@ -322,6 +323,25 @@ describe('CategoryView', () => {
   });
 
   describe('in a browser (design 016)', () => {
+    it('the covers run below the menu bar too: toolbar and grid leave room for it', async () => {
+      const { scan, update, fixture } = await render(twoCategories, [
+        { provide: HOST, useValue: 'web' },
+      ]);
+      scan.last.emit({
+        kind: 'cached',
+        books: books('a.cbz'),
+        scannedAt: 1,
+        stats: stats(),
+        complete: true,
+      });
+      await update();
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.style.getPropertyValue('--menu-inset')).toBe('28px');
+      expect(host.style.getPropertyValue('--grid-top')).toBe('84px');
+      const grid = fixture.debugElement.query((d) => d.name === 'app-cover-grid');
+      expect((grid.componentInstance as CoverGrid).top()).toBe(84);
+    });
+
     it('tells when the server was started again and offers to load the page again', async () => {
       const { el, update } = await render(twoCategories, [{ provide: HOST, useValue: 'web' }]);
       expect(el.textContent).not.toContain('started again');

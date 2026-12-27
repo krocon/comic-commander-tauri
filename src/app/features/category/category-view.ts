@@ -15,7 +15,8 @@ import { DialogService } from '../../shared/dialog/dialog.service';
 import { CategoriesStore } from '../categories/categories.store';
 import { DUPLICATES_TEXTS } from '../duplicates/duplicates-texts';
 import { DuplicatesStore } from '../duplicates/duplicates.store';
-import { CoverGrid, GRID_TOP } from '../grid/cover-grid';
+import { CoverGrid, GRID_TOP, MENUBAR_HEIGHT } from '../grid/cover-grid';
+import { MenuService } from '../menus/menu.service';
 import { GRID_TEXTS } from '../grid/grid-texts';
 import { GridStore } from '../grid/grid.store';
 import { VIEW_MODES, ViewMode } from '../grid/grouping';
@@ -44,7 +45,7 @@ import { CATEGORY_TEXTS } from './category-texts';
   styleUrl: './category-view.css',
   providers: [CategoryStore, GridStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[style.--grid-top.px]': 'gridTop' },
+  host: { '[style.--grid-top.px]': 'gridTop', '[style.--menu-inset.px]': 'menuInset' },
 })
 export class CategoryView {
   protected readonly categories = inject(CategoriesStore);
@@ -64,7 +65,9 @@ export class CategoryView {
   protected readonly jt = JOBS_TEXTS;
   protected readonly t = CATEGORY_TEXTS;
   protected readonly g = GRID_TEXTS;
-  protected readonly gridTop = GRID_TOP;
+  /** The HTML menu bar lies over this view, on the background of the toolbar. */
+  protected readonly menuInset = inject(MenuService).htmlBar ? MENUBAR_HEIGHT : 0;
+  protected readonly gridTop = this.menuInset + GRID_TOP;
   protected readonly sortModes = SORT_MODES;
   protected readonly viewModes = VIEW_MODES;
   protected readonly looks = LOOKS;
