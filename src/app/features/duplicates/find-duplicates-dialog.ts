@@ -1,5 +1,15 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+} from '@angular/core';
 import { describeFsError } from '../../core/errors/fs-error';
 import { BookFormat } from '../../core/scan/scan.models';
 import { SettingsStore } from '../../core/settings/settings.store';
@@ -31,6 +41,8 @@ const THRESHOLDS = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FindDuplicatesDialog {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   protected readonly dup = inject(DuplicatesStore);
   protected readonly settings = inject(SettingsStore);
   private readonly categories = inject(CategoriesStore);
@@ -64,6 +76,18 @@ export class FindDuplicatesDialog {
   constructor() {
     this.dup.seen();
     void this.dup.reconnect();
+    // the search is over: Enter goes on to the result
+    let was = false;
+    effect(() => {
+      const running = this.dup.running();
+      if (was && !running) {
+        afterNextRender(
+          () => this.host.nativeElement.querySelector<HTMLElement>('[data-autofocus]')?.focus(),
+          { injector: this.injector },
+        );
+      }
+      was = running;
+    });
   }
 
   protected setStage(

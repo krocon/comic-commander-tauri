@@ -218,22 +218,30 @@
       }
     </div>
     <div class="footer">
-      @if (dup.hasResult() && dup.summary().groups > 0) {
-        <button type="button" class="btn" (click)="show()">
-          {{ t.show(dup.summary().groups) }}
+      <!-- the way goes on to the right: with a result that is to look at it, not to search again -->
+      @let found = dup.hasResult() && dup.summary().groups > 0;
+      @if (found) {
+        <button type="button" class="btn" [disabled]="!category()" (click)="start()">
+          {{ t.again }}
         </button>
       }
       <span class="grow"></span>
       <button type="button" class="btn" (click)="close()">{{ t.close }}</button>
-      <button
-        type="button"
-        class="btn primary"
-        data-autofocus
-        [disabled]="!category()"
-        (click)="start()"
-      >
-        {{ dup.phase() === 'done' ? t.again : t.start }}
-      </button>
+      @if (found) {
+        <button type="button" class="btn primary" data-autofocus (click)="show()">
+          {{ t.show(dup.summary().groups) }}
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="btn primary"
+          data-autofocus
+          [disabled]="!category()"
+          (click)="start()"
+        >
+          {{ dup.phase() === 'done' ? t.again : t.start }}
+        </button>
+      }
     </div>
   }
 </app-modal>

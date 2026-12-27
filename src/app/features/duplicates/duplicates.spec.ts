@@ -166,6 +166,12 @@ describe('FindDuplicatesDialog', () => {
     expect(el.querySelector('.result')?.textContent).toContain('2 groups with 4 books found.');
     expect(store.summary().toRemove).toBe(0);
     expect(el.querySelector('.result')?.textContent).toContain('2 books could not be compared');
+    // the next step is the main button, on the right and focused; searching again is on the left
+    const foot = [...el.querySelectorAll('.footer button')].map((b) => b.textContent?.trim());
+    expect(foot).toEqual(['Search again', 'Close', 'Show 2 groups']);
+    expect(button('Show 2 groups')!.classList).toContain('primary');
+    expect(button('Search again')!.classList).not.toContain('primary');
+    expect(document.activeElement).toBe(button('Show 2 groups'));
     button('Show 2 groups')!.click();
     expect(dialogs.open()).toBeNull();
     expect(store.viewOpen()).toBe(true);
