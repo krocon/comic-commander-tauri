@@ -85,6 +85,7 @@ pub enum Outcome {
     Flat(ContainerKind),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct PageFp {
     pub width: u32,
     pub height: u32,
@@ -130,6 +131,15 @@ fn page_of(img: &DynamicImage, size: (u32, u32)) -> PageFp {
 pub(super) fn decode_page(data: &[u8], path: &Path) -> Result<PageFp, FsError> {
     cover_image::with_permit(|| {
         let img = cover_image::decode(data, path)?;
+        Ok(page_of(&img, (img.width(), img.height())))
+    })
+}
+
+/// [`decode_page`] in grey – for the comparison of whole books, where the time goes into decoding.
+/// The hash is close to the one of [`decode_page`], not equal: 0–2 bits, up to 6 measured.
+pub(super) fn decode_page_grey(data: &[u8], path: &Path) -> Result<PageFp, FsError> {
+    cover_image::with_permit(|| {
+        let img = cover_image::decode_grey(data, path)?;
         Ok(page_of(&img, (img.width(), img.height())))
     })
 }
@@ -198,12 +208,20 @@ fn archive(path: &Path, depth: Depth, cancel: Option<&AtomicBool>) -> Result<Out
     Ok(outcome(pages.len(), sampled, container.into()))
 }
 
+/// How the bytes of a page become its hash.
+pub(super) type Decode<'a> = dyn FnMut(&[u8], &Path) -> Result<PageFp, FsError> + 'a;
+
 /// A page of a PDF: a scanned one is its embedded JPEG; unless that cannot be used – then
 /// rendering.
-pub(super) fn pdf_page(book: &Arc<PdfBook>, index: usize, path: &Path) -> Result<PageFp, FsError> {
+pub(super) fn pdf_page(
+    book: &Arc<PdfBook>,
+    index: usize,
+    path: &Path,
+    decode: &mut Decode<'_>,
+) -> Result<PageFp, FsError> {
     let scan = book
         .page_jpeg(index)
-        .and_then(|data| decode_page(&data, path).ok());
+        .and_then(|data| decode(&data, path).ok());
     if let Some(page) = scan {
         return Ok(page);
     }
@@ -224,7 +242,7 @@ fn pdf_book(path: &Path, depth: Depth, cancel: Option<&AtomicBool>) -> Result<Ou
         if stopped(cancel) {
             return Err(book::timeout(path));
         }
-        sampled.push(pdf_page(&book, index, path)?);
+        sampled.push(pdf_page(&book, index, path, &mut decode_page)?);
     }
     Ok(outcome(pages, sampled, ContainerKind::Pdf))
 }

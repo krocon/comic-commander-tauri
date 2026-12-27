@@ -140,6 +140,7 @@
 | A83 | **Wortfolge im Filter** `'…'`/`"…"` (auch typografisch, `+`/`-`): ganze Wörter direkt hintereinander im Pfad, Trennzeichen egal; Suche als `includes()` im `wordKey()` je Buch-Objekt, gebildet erst mit der ersten Folge | ein regulärer Ausdruck je Buch wäre langsamer; alte Filter bleiben gleich | 019 E1–E7 |
 | A84 | **Ergebnis der letzten Duplikatsuche bleibt auf dem Server** (`AppCore::kept_duplicates`, nur im Speicher, nur die letzte Suche, mit Kategorie und Schwelle): Die Seite holt es über `kept_duplicates`, sobald ihre Bücherliste vollständig ist; eine beigetretene Suche nimmt ihr Ende ebenfalls von dort | Suchen dauern Stunden, der Browser ist dann zu; Gruppen ohne gelistete Bücher fielen sonst weg | 018 |
 | A85 | **Fingerabdruck so tief wie nötig** (`duplicates::titles`): Titelseite aus Such-Cache, sonst Cover im App-Cache (± 2 Bit, Buch bleibt zu), sonst Buch; geöffnet wird, wer einen Partner haben kann, Seiten 2–4 nur bei passender Titelseite. ZIP-Listen nur aus dem zentralen Verzeichnis; beim Gruppieren Hashes vor Namen | fast jedes Buch hat eine eigene Titelseite; auf NAS und Festplatte kostet jedes Öffnen | 018 §6b |
+| A86 | **Ganze Bücher in Graustufen vergleichen, gleiche Seitendaten nur einmal dekodieren** (`pages::Seen`, SHA-256 der Bytes); gelesen wird jede Seite – Prüfsummen aus dem Archiv-Verzeichnis beweisen nicht, dass die Seite heil ist, und das Skript des Servers verlässt sich auf die Suche | über 90 % der Zeit war Dekodieren | 018 §6c |
 
 ## DTO-Vertrag
 
@@ -345,6 +346,7 @@ Neue npm-Pakete oder Crates nur mit Begründung in dieser Tabelle (CLAUDE.md §4
 | `unrar-ng-sys` =0.7.7 (vendierte UnRAR-Quellen, C++, unRAR-Lizenz → `docs/licenses.md` in 012) | Rust | CBR (RAR4/RAR5), einziges FFI | 003 |
 | `sevenz-rust2` 0.24 (`bzip2`, `ppmd`), `lzma-rust2` 0.23, `crc32fast` | Rust | CB7, fail-closed Header-Prüfung aus fnf | 003 |
 | `image` 0.25 (`jpeg png gif webp bmp`) | Rust | dekodieren mit Limits, verkleinern, JPEG | 003 |
+| `zune-jpeg`, `zune-core` 0.5 (MIT/Apache-2.0/Zlib) | Rust | JPEG nur in Graustufen dekodieren (`image` bietet das nicht); beide schon über `image` im Lockfile | 018 §6c |
 | `hayro` 0.8 (+ `hayro-interpret`, `hayro-syntax`, `vello_cpu`, eingebettete Standard-Fonts aus PDFium/Foxit, BSD) – Lizenzen in 012 nach `docs/licenses.md` | Rust | PDF: Seiten zählen, Größen, Schnellweg, rendern | 006 |
 | `flate2` 1 (schon über `zip` im Baum) | Rust | PDF-Streams vorab begrenzt entpacken (Bomben, Review 006 #1) | 006 |
 | `quick-xml` 0.42 (`default-features = false`, über `plist` schon im Baum) | Rust | `ComicInfo.xml` lesen (A47) | 011 |

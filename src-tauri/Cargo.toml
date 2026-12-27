@@ -55,6 +55,9 @@ hayro = "0.8.0"
 flate2 = "1"
 # design 011 E1: ComicInfo.xml – pull parser without DTD/external entities, already in the tree via `plist`
 quick-xml = { version = "0.42", default-features = false }
+# design 018 §6c: pages in grey for the comparison of whole books – the JPEG decoder `image` uses itself
+zune-jpeg = "0.5"
+zune-core = { version = "0.5", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 # design 010: duplicates – identical files by SHA-256 (as the old app and files-and-folders)
 sha2 = "0.10"

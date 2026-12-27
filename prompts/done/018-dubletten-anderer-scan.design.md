@@ -210,13 +210,29 @@ Der Index liefert bei 107 491 Büchern 373 Mio. Paare: hochgerechnet 28 min auf 
 gemessen), ohne Anzeige und Abbruch. Jetzt zuerst die Hashes: 9 s, gleiches Ergebnis. Der Rest der Phase ist klein: Kandidatenpaare
 3 s, Abgleich zweier Bücher mit 200 Seiten 0,1 ms.
 
-**Phase 4** ist unverändert; sie liest jeden Kandidaten ganz. Ideen, nicht umgesetzt:
+**Phase 4**: §6c.
 
-1. Umgepackte Bücher an **Prüfsumme und Größe der Seiten** erkennen; beides steht in ZIP, RAR und 7z im Verzeichnis. Für
-   sie entfiele das Lesen ganz.
-2. JPEG nur in **Graustufen** dekodieren (`zune-jpeg` direkt, schon im Baum): 29,9 → 16,7 ms je Seite. Der Hash wich um
-   0–2, bei großen Flächen bis 6 Bit ab – vorher gegen den vorhandenen Cache prüfen.
-3. Mehr als 4 Leser bzw. 3 Decoder auf Rechnern mit vielen Kernen; auf einer einzelnen Festplatte eher schädlich.
+## 6c. Nachtrag: Phase 4 dekodiert weniger (27.12.2026)
+
+Gemessen: ein Buch mit 200 Seiten (177 MB, schon im Speicher) kostet 6,2 s, davon 0,2–0,3 s Lesen – der Rest ist
+Dekodieren.
+
+- **Nur Graustufen** (`cover::image::decode_grey`, `zune-jpeg` direkt; alles andere als YCbCr/Grau fällt auf `decode`
+  zurück): 29,9 → 16,7 ms je Seite. Nur in Phase 4 und in der Nachprüfung des Löschjobs; Fingerabdruck und Cover-Hash
+  bleiben, wie sie sind. Der Hash weicht bei 89 Seiten um 0–6 Bit vom alten ab; echte Scan-Abwandlungen gegen
+  alte Hashes aus dem Cache: höchstens 6 Bit, Schwelle 12 – der Cache bleibt gültig.
+- **Gleiche Seitendaten nur einmal dekodieren** (`pages::Seen`, SHA-256 der Bytes): Bücher mit derselben Titelseite liest
+  ein Thread nacheinander (`batches`, höchstens 8). Hilft bei umgepackten Büchern und wiederholten Scanner-Seiten.
+- 18 Bücher (6 × Original, umgepackt, anderer Scan; je 50 Seiten): Phase 3 und 4 zusammen 12,6 s → 5,0 s, gleiche
+  Gruppen, gleiche Deckung.
+
+**Verworfen: Prüfsummen aus dem Archiv-Verzeichnis statt Lesen** (Idee aus §6b). Ein beschädigtes Buch hat ein heiles
+Verzeichnis. Das Skript auf dem Server vergleicht bei „anderer Scan“ nur Größen und verlässt sich auf die Suche; andere
+Scans sind vorgemarkt. Es könnte das heile Buch wegräumen und das kaputte behalten. Darum wird jede Seite weiter gelesen
+(Test `a_damaged_copy_with_a_sound_directory_is_told_apart`).
+
+Offen: mehr als 4 Leser bzw. 3 Decoder auf Rechnern mit vielen Kernen (heute halbe Kernzahl, höchstens 4) – ein Tausch
+gegen die Reaktion der übrigen App, nicht ohne Messung auf dem NAS.
 
 ## 7. Offen für Marc
 

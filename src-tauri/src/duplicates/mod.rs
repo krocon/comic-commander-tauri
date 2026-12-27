@@ -506,6 +506,7 @@ fn fingerprint_cached(
 fn pages_cached(
     path: &str,
     key: Option<&cache::Key>,
+    seen: &mut pages::Seen,
     cache: &Mutex<DupCache>,
     control: &Control,
 ) -> (Result<PageSeq, FsErrorCode>, bool) {
@@ -519,7 +520,7 @@ fn pages_cached(
         return (known, true);
     }
     let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        pages::read(Path::new(path), Some(control.cancel_flag()))
+        pages::read_after(Path::new(path), seen, Some(control.cancel_flag()))
     }))
     .map_or(Err(FsErrorCode::ArchiveError), |r| r.map_err(|e| e.code));
     if let Some(key) = key
@@ -535,6 +536,30 @@ fn pages_cached(
         }
     }
     (read, false)
+}
+
+/// Books one worker reads after each other in [`Phase 4`](DupPhase::Scanning).
+const BATCH: usize = 8;
+
+/// Books that begin with the same page, one after the other: a book packed anew then finds its
+/// pages decoded ([`pages::Seen`]). At most [`BATCH`] together; the batches in the order of the
+/// books.
+fn batches(to_read: &[usize], fps: &HashMap<usize, Fp>) -> Vec<Vec<usize>> {
+    let mut alike: HashMap<u64, Vec<usize>> = HashMap::new();
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    for &u in to_read {
+        match fps.get(&u).and_then(|f| f.hashes.first()) {
+            Some(&title) => alike.entry(title).or_default().push(u),
+            None => out.push(vec![u]),
+        }
+    }
+    for mut units in alike.into_values() {
+        // many books with one logo in front: those of one length are the likely ones
+        units.sort_by_key(|u| (fps[u].pages, *u));
+        out.extend(units.chunks(BATCH).map(<[usize]>::to_vec));
+    }
+    out.sort_by_key(|batch| batch.iter().min().copied());
+    out
 }
 
 fn fold(text: &str) -> String {
@@ -824,27 +849,51 @@ fn search(
                 .map(|&u| units[u].size)
                 .sum();
             progress.begin(DupPhase::Scanning, to_read.len(), work);
-            let results = parallel_map(
-                &to_read,
+            // counted here, not by `parallel_map`: a batch takes minutes
+            let read = Mutex::new(0usize);
+            let tell = |unit: Option<(&Unit, bool)>| {
+                let mut done = lock(&read);
+                if let Some((unit, from_cache)) = unit {
+                    *done += 1;
+                    if !from_cache {
+                        progress.worked(unit.size);
+                    }
+                }
+                let current = unit.map(|(unit, _)| books[unit.primary].rel_path.as_str());
+                progress.send(DupPhase::Scanning, *done, to_read.len(), current, false);
+            };
+            let work = batches(&to_read, &fps);
+            let read_batches = parallel_map(
+                &work,
                 control,
-                |&u| {
-                    let unit = &units[u];
-                    pages_cached(&books[unit.primary].path, unit.key.as_ref(), cache, control)
-                },
-                &mut |done, finished| {
-                    let current = finished.map(|(i, (_, from_cache))| {
-                        let unit = &units[to_read[i]];
-                        if !from_cache {
-                            progress.worked(unit.size);
+                |batch| {
+                    let mut seen = pages::Seen::default();
+                    let mut out = Vec::with_capacity(batch.len());
+                    for &u in batch {
+                        if !control.wait_while_paused() {
+                            break;
                         }
-                        books[unit.primary].rel_path.as_str()
-                    });
-                    progress.send(DupPhase::Scanning, done, to_read.len(), current, false);
+                        let unit = &units[u];
+                        let path = &books[unit.primary].path;
+                        let read = pages_cached(path, unit.key.as_ref(), &mut seen, cache, control);
+                        tell(Some((unit, read.1)));
+                        out.push((u, read));
+                    }
+                    out
+                },
+                &mut |_, finished| {
+                    // the clock goes on while large books are read
+                    if finished.is_none() {
+                        tell(None);
+                    }
                 },
             );
+            let mut results: HashMap<usize, _> =
+                read_batches.into_iter().flatten().flatten().collect();
             stopped = control.cancelled();
             let mut left = 0;
-            for (&u, result) in to_read.iter().zip(results) {
+            for &u in &to_read {
+                let result = results.remove(&u);
                 let cut =
                     |r: &(Result<PageSeq, FsErrorCode>, bool)| stopped && r.0.is_err() && !r.1;
                 let Some((read, from_cache)) = result.filter(|r| !cut(r)) else {

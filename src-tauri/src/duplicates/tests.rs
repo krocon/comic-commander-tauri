@@ -1564,6 +1564,7 @@ fn a_whole_book_has_limits_of_its_own() {
         pages::read_within(
             &l.path("a.cb7"),
             &Budget::new(time, None).with_skip_limit(skip),
+            &mut pages::Seen::default(),
         )
         .map(|s| s.pages.len())
         .map_err(|e| e.code)
@@ -1764,4 +1765,79 @@ fn a_cover_that_is_not_the_first_page_never_makes_a_match() {
         shape(&books, &found),
         vec![(Relation::Scan, names(&["eins.cbz", "scan/Eins.cbt"]))]
     );
+}
+
+/// Design 018 §6c: the pages of a book packed anew are decoded once – and say the same.
+#[test]
+fn pages_seen_before_are_not_decoded_again() {
+    let l = lib();
+    let mut book = plates(1..9, 300, 90);
+    build::cbz(&l.path("a.cbz"), &refs(&book));
+    book.extend(
+        numbered(plates(50..51, 300, 90))
+            .into_iter()
+            .map(|p| ("x.jpg".into(), p.1)),
+    );
+    build::cbr4(&l.path("b.cbr"), &refs(&book));
+    build::cbt(&l.path("c.cbt"), &refs(&plates(1..9, 200, 60)));
+    let mut seen = pages::Seen::default();
+    for (name, hits) in [("a.cbz", 0), ("b.cbr", 8), ("c.cbt", 8)] {
+        let path = l.path(name);
+        let after = pages::read_after(&path, &mut seen, None).unwrap();
+        assert_eq!(after, pages::read(&path, None).unwrap(), "{name}");
+        assert_eq!(seen.hits, hits, "{name}");
+    }
+}
+
+/// The directory of a damaged copy still names the right sizes and checksums. Only reading
+/// tells – and the search must tell: the script on a server compares no pages.
+#[test]
+fn a_damaged_copy_with_a_sound_directory_is_told_apart() {
+    let l = lib();
+    let book = plates(1..13, 300, 90);
+    cbz_stored(&l.path("Heil.cbz"), &refs(&book));
+    let mut data = fs::read(l.path("Heil.cbz")).unwrap();
+    let page = &book[6].1;
+    let at = data
+        .windows(page.len())
+        .position(|w| w == page.as_slice())
+        .unwrap();
+    data[at + page.len() / 2] ^= 0xff;
+    fs::write(l.path("neu/Kaputt.cbz"), &data).unwrap();
+    let options = DupOptions {
+        name: false,
+        ..DupOptions::default()
+    };
+    // same size, beginning and end: make it another file for stage 1
+    let mut other = book.clone();
+    other.push(("info.txt".into(), b"packed anew".to_vec()));
+    cbz_stored(&l.path("Heil.cbz"), &refs(&other));
+    let (books, found) = run(&l, &options);
+    assert_eq!(found.groups.len(), 1, "{:?}", shape(&books, &found));
+    assert_eq!(member(&books, &found, "Heil.cbz").broken, None);
+    assert_eq!(member(&books, &found, "neu/Kaputt.cbz").broken, Some(1));
+}
+
+#[test]
+fn books_that_begin_alike_are_read_after_each_other() {
+    let fp = |title: u64, pages: u32| Fp {
+        pages,
+        width: 1,
+        height: 1,
+        hashes: vec![title],
+        flat: 0,
+        container: ContainerKind::Zip,
+    };
+    // 1 and 7 begin alike, 3 is unknown, a logo in front of 20 others
+    let mut fps = HashMap::from([(0, fp(5, 9)), (1, fp(6, 9)), (7, fp(6, 9))]);
+    for u in 10..30 {
+        fps.insert(u, fp(99, 200 - u as u32));
+    }
+    let to_read: Vec<usize> = [0, 1, 3, 7].into_iter().chain(10..30).collect();
+    let got = batches(&to_read, &fps);
+    assert_eq!(got[..3], [vec![0], vec![1, 7], vec![3]]);
+    assert!(got.iter().all(|b| b.len() <= BATCH));
+    let mut all: Vec<usize> = got.into_iter().flatten().collect();
+    all.sort_unstable();
+    assert_eq!(all, to_read);
 }

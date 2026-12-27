@@ -2,14 +2,18 @@
 //! and the usual size of its pages – read for candidates only, in one pass.
 //!
 //! The limits of `book::` are for four pages (20 s, 512 MiB skipped); a whole book gets its own
-//! (E4). Whatever breaks one of them is not comparable – an error, never a match.
+//! (E4). Nearly all the time goes into decoding, so pages are decoded in grey, and a page whose
+//! bytes were decoded before is not decoded again ([`Seen`]) – but every page **is** read: the script
+//! on a server trusts the search, and what a directory says about a page is no proof that the
+//! page is whole (design 018 §6c). Whatever breaks one of them is not comparable – an error, never a match.
 
 use super::align::Page;
-use super::fingerprint::{PageFp, decode_page, pdf_page};
+use super::fingerprint::{PageFp, decode_page_grey, pdf_page};
 use crate::book::{self, Budget, Container, Take};
 use crate::cover::choose;
 use crate::error::{FsError, FsErrorCode};
 use crate::pdf::PdfBook;
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -35,6 +39,33 @@ impl PageSeq {
     /// Pages nobody can read.
     pub fn broken(&self) -> u32 {
         broken(&self.pages)
+    }
+}
+
+/// The pages decoded so far, by the SHA-256 of their bytes: a book packed anew has the same ones.
+/// Broken ones are not in here.
+#[derive(Default)]
+pub struct Seen {
+    pages: HashMap<[u8; 32], PageFp>,
+    /// Pages that did not have to be decoded.
+    pub hits: usize,
+}
+
+impl Seen {
+    /// More are not kept (about 100 bytes each).
+    const MAX: usize = 50_000;
+
+    fn page(&mut self, data: &[u8], path: &Path) -> Result<PageFp, FsError> {
+        let key: [u8; 32] = Sha256::digest(data).into();
+        if let Some(page) = self.pages.get(&key) {
+            self.hits += 1;
+            return Ok(*page);
+        }
+        let page = decode_page_grey(data, path)?;
+        if self.pages.len() < Self::MAX {
+            self.pages.insert(key, page);
+        }
+        Ok(page)
     }
 }
 
@@ -77,7 +108,7 @@ fn too_long(path: &Path) -> FsError {
     book::too_large(format!("more than {MAX_PAGES} pages"), path)
 }
 
-fn archive(path: &Path, budget: &Budget<'_>) -> Result<PageSeq, FsError> {
+fn archive(path: &Path, budget: &Budget<'_>, seen: &mut Seen) -> Result<PageSeq, FsError> {
     let (container, entries) = book::list(path, budget)?;
     let pages = choose::pages(&entries);
     if pages.is_empty() {
@@ -103,7 +134,7 @@ fn archive(path: &Path, budget: &Budget<'_>) -> Result<PageSeq, FsError> {
         budget,
         &mut |pos, data| {
             // a page that is broken is a page less, not the end of the book
-            if let Ok(page) = data.and_then(|bytes| decode_page(&bytes, path)) {
+            if let Ok(page) = data.and_then(|bytes| seen.page(&bytes, path)) {
                 got.insert(pos, page);
             }
             // decoding counts, too
@@ -115,7 +146,7 @@ fn archive(path: &Path, budget: &Budget<'_>) -> Result<PageSeq, FsError> {
     sequence(wanted.iter().map(|pos| got.remove(pos)).collect(), path)
 }
 
-fn pdf_book(path: &Path, budget: &Budget<'_>) -> Result<PageSeq, FsError> {
+fn pdf_book(path: &Path, budget: &Budget<'_>, seen: &mut Seen) -> Result<PageSeq, FsError> {
     let book = PdfBook::open(path)?;
     let count = book.page_count();
     if count > MAX_PAGES {
@@ -124,7 +155,9 @@ fn pdf_book(path: &Path, budget: &Budget<'_>) -> Result<PageSeq, FsError> {
     let mut read = Vec::with_capacity(count);
     for index in 0..count {
         budget.check(path)?;
-        read.push(page_or_gap(pdf_page(&book, index, path))?);
+        read.push(page_or_gap(pdf_page(&book, index, path, &mut |d, p| {
+            seen.page(d, p)
+        }))?);
     }
     budget.check(path)?;
     sequence(read, path)
@@ -132,15 +165,29 @@ fn pdf_book(path: &Path, budget: &Budget<'_>) -> Result<PageSeq, FsError> {
 
 /// Reads every page of the book at `path` (blocking). Callers wrap it in `catch_unwind`.
 pub fn read(path: &Path, cancel: Option<&AtomicBool>) -> Result<PageSeq, FsError> {
+    read_after(path, &mut Seen::default(), cancel)
+}
+
+/// [`read`] with the pages of the books read before.
+pub fn read_after(
+    path: &Path,
+    seen: &mut Seen,
+    cancel: Option<&AtomicBool>,
+) -> Result<PageSeq, FsError> {
     read_within(
         path,
         &Budget::new(TIME_LIMIT, cancel).with_skip_limit(MAX_SKIPPED),
+        seen,
     )
 }
 
-pub(crate) fn read_within(path: &Path, budget: &Budget<'_>) -> Result<PageSeq, FsError> {
+pub(crate) fn read_within(
+    path: &Path,
+    budget: &Budget<'_>,
+    seen: &mut Seen,
+) -> Result<PageSeq, FsError> {
     match book::detect(path)? {
-        Container::Pdf => pdf_book(path, budget),
-        _ => archive(path, budget),
+        Container::Pdf => pdf_book(path, budget, seen),
+        _ => archive(path, budget, seen),
     }
 }

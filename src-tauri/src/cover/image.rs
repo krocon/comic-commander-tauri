@@ -66,6 +66,45 @@ pub fn decode(data: &[u8], path: &Path) -> Result<DynamicImage, FsError> {
     outcome.unwrap_or_else(|_| Err(bad("the image cannot be read (decoder failure)", path)))
 }
 
+/// Decodes a page in grey, for hashes: a JPEG without its colours (half the time of [`decode`]),
+/// everything else – and every JPEG this way does not like – as [`decode`] does, with its limits
+/// and its errors.
+pub fn decode_grey(data: &[u8], path: &Path) -> Result<DynamicImage, FsError> {
+    match catch_unwind(AssertUnwindSafe(|| grey_jpeg(data))) {
+        Ok(Some(img)) => Ok(img),
+        _ => decode(data, path),
+    }
+}
+
+fn grey_jpeg(data: &[u8]) -> Option<DynamicImage> {
+    use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+    if !data.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return None;
+    }
+    // not strict, as `image`: what one of them reads the other reads, too
+    let options = DecoderOptions::default()
+        .set_strict_mode(false)
+        .set_max_width(MAX_SIDE as usize)
+        .set_max_height(MAX_SIDE as usize)
+        .jpeg_set_out_colorspace(ColorSpace::Luma);
+    let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(data), options);
+    decoder.decode_headers().ok()?;
+    // the brightness is a channel of its own; RGB and CMYK have none
+    if !matches!(
+        decoder.input_colorspace()?,
+        ColorSpace::YCbCr | ColorSpace::Luma
+    ) {
+        return None;
+    }
+    let (w, h) = decoder.dimensions()?;
+    if w == 0 || h == 0 || w as u64 * h as u64 > MAX_PIXELS {
+        return None;
+    }
+    let pixels = decoder.decode().ok()?;
+    let img = image::GrayImage::from_raw(u32::try_from(w).ok()?, u32::try_from(h).ok()?, pixels)?;
+    Some(DynamicImage::ImageLuma8(img))
+}
+
 struct Permits {
     used: Mutex<usize>,
     freed: Condvar,
@@ -221,6 +260,25 @@ mod tests {
             size_of(&thumbnail_jpeg(&wide, 200, 300, p).unwrap()),
             (200, 67)
         );
+    }
+
+    #[test]
+    fn grey_pages_are_the_same_pages() {
+        let p = Path::new("x");
+        for data in [build::jpeg(640, 900, 1), build::png(90, 30)] {
+            let (full, grey) = (decode(&data, p).unwrap(), decode_grey(&data, p).unwrap());
+            assert_eq!((full.width(), full.height()), (grey.width(), grey.height()));
+        }
+        assert!(matches!(
+            decode_grey(&build::jpeg(640, 900, 1), p).unwrap(),
+            DynamicImage::ImageLuma8(_)
+        ));
+        // broken for one is broken for the other
+        let mut cut = build::jpeg(300, 300, 3);
+        cut.truncate(cut.len() / 3);
+        for data in [&cut[..], b"\xff\xd8\xff broken", b"hello", b""] {
+            assert_eq!(decode(data, p).is_ok(), decode_grey(data, p).is_ok());
+        }
     }
 
     #[test]
