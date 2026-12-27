@@ -46,6 +46,7 @@ Den Ablageort der Vorlagen (`templates-user`) nennen die Community-Anleitungen; 
 | Comics (Pfad) | `/comics` | – | der Share mit den Comics, **Read Only** genügt; nur Comic-Ordner mappen – was dort liegt, kann jeder im Netz herunterladen |
 | Appdata (Pfad) | `/config` | `/mnt/user/appdata/comic-commander` | Kategorien, Lesestand, Einstellungen und der Cache (`cache/`, bis etwa 3 GB) |
 | Password | `CC_PASSWORD` | leer | optional; dann fragt der Browser danach (Benutzername beliebig) |
+| Duplicates folder (advanced) | `CC_DUPLICATES_MOVE_DIR` | leer | optional; dann darf der Server überzählige Exemplare dorthin verschieben, siehe [unten](#duplikate-aufräumen) |
 | Allowed host names (advanced) | `CC_ALLOWED_HOSTS` | leer | nur für Reverse Proxy oder Namen mit Punkt, z. B. `comics.example.com,tower.fritz.box` |
 | PUID / PGID (advanced) | | `99` / `100` | Benutzer `nobody`, Gruppe `users` – wie bei Unraid üblich |
 | UMASK (advanced) | | `022` | Rechte neuer Dateien in appdata |
@@ -72,8 +73,9 @@ Beide Wege erklärt [`server-de.md`](server-de.md#duplikate-aufräumen). Auf Unr
   ablegen“ (nur mit **Password**, sonst „Herunterladen“) schreibt das Skript nach `/mnt/user/appdata/comic-commander/exports/`; ausführen im Unraid-Terminal mit
   `sh <Datei>`.
 - **Verschieben durch den Server**: **Comics** auf „Read/Write“ stellen, ein **Password** setzen, im Share einen leeren
-  Ordner `_Dubletten` anlegen und über „Add another Path, Port, Variable …“ eine **Variable** mit dem Key
-  `CC_DUPLICATES_MOVE_DIR` und dem Wert `/comics/_Dubletten` ergänzen (die Vorlage hat dafür noch kein Feld). Der
+  Ordner `_Dubletten` anlegen und `/comics/_Dubletten` als **Duplicates folder** eintragen (unter „Show more
+  settings …“). Einem Container, der vor dem 27.12.2026 installiert wurde, kann das Feld fehlen: dann über „Add another
+  Path, Port, Variable …“ eine **Variable** mit dem Key `CC_DUPLICATES_MOVE_DIR` und demselben Wert ergänzen. Der
   Ordner muss im eingehängten Share selbst liegen. PUID/PGID braucht dort Schreibrechte.
 
 Beide Wege sind auf einem echten Unraid-Server noch nicht ausprobiert. Kennt das Dateisystem der User Shares (shfs)

@@ -45,6 +45,7 @@ repository `ghcr.io/krocon/comic-commander:latest`, and the entries of the table
 | Comics (path) | `/comics` | – | the share with the comics, **Read Only** is enough; map only comic folders – what lies there can be downloaded by everybody in the network |
 | Appdata (path) | `/config` | `/mnt/user/appdata/comic-commander` | categories, reading positions, settings and the cache (`cache/`, up to about 3 GB) |
 | Password | `CC_PASSWORD` | empty | optional; then the browser asks for it (any user name) |
+| Duplicates folder (advanced) | `CC_DUPLICATES_MOVE_DIR` | empty | optional; the server may then move spare copies there, see [below](#cleaning-up-duplicates) |
 | Allowed host names (advanced) | `CC_ALLOWED_HOSTS` | empty | only for a reverse proxy or names with a dot, e.g. `comics.example.com,tower.fritz.box` |
 | PUID / PGID (advanced) | | `99` / `100` | user `nobody`, group `users` – as usual on Unraid |
 | UMASK (advanced) | | `022` | permissions of new files in appdata |
@@ -70,9 +71,9 @@ Both ways are explained in [`server.md`](server.md#cleaning-up-duplicates). On U
   `/mnt/user/Media/comics`; folder for the copies e.g. `/mnt/user/Media/comics/_Duplicates`. “Store on the server”
   (only with a **Password**, else “Download”) puts the script into `/mnt/user/appdata/comic-commander/exports/`; run it in the Unraid terminal with `sh <file>`.
 - **Moving by the server**: switch **Comics** to “Read/Write”, set a **Password**, create an empty folder
-  `_Duplicates` in the share, and add with “Add another Path, Port, Variable …” a **Variable** with the key
-  `CC_DUPLICATES_MOVE_DIR` and the value `/comics/_Duplicates` (the template has no field for it yet). The folder has to
-  lie in the mapped share itself. PUID/PGID needs the right to write there.
+  `_Duplicates` in the share, and enter `/comics/_Duplicates` as **Duplicates folder** (under “Show more settings …”).
+  A container installed before 27 December 2026 may not have this field: add with “Add another Path, Port, Variable …”
+  a **Variable** with the key `CC_DUPLICATES_MOVE_DIR` and the same value. The folder has to lie in the mapped share itself. PUID/PGID needs the right to write there.
 
 Neither way has been tried on a real Unraid server yet. Where the file system of the user shares (shfs) does not know
 renaming without replacing, the server links the file under the new name first, or looks whether the name is free and
