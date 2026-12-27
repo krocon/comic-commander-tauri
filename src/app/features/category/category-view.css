@@ -10,7 +10,7 @@
   align-items: center;
   gap: var(--space-2);
   /* the menu bar lies on the same background, without a line between them */
-  min-height: calc(var(--toolbar-height) + var(--menu-inset));
+  min-height: var(--grid-top);
   padding: calc(var(--space-2) + var(--menu-inset)) var(--space-4) var(--space-2);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);

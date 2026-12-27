@@ -8,7 +8,9 @@
 
 .menubar {
   display: flex;
-  height: var(--menubar-height);
+  /* down to the buttons of the toolbar: the words stand in the middle above them
+     (56px = GRID_TOP, the toolbar without the menu bar) */
+  height: calc(var(--menubar-height) + (56px - var(--control-height)) / 2);
   padding: 0 var(--space-2);
 }
 
