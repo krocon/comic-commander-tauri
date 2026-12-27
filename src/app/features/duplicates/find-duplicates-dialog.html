@@ -1,25 +1,27 @@
-<app-modal [heading]="t.findTitle" width="38rem" (closed)="close()">
+<app-modal [heading]="t.findTitle" width="62rem" height="44rem" (closed)="close()">
   @if (dup.running()) {
-    @let p = dup.progress();
-    <p role="status">
-      {{ p ? t.phase[p.phase] : t.starting }}
-      @if (dup.paused()) {
-        · {{ t.paused }}
-      }
-    </p>
-    @if (p && p.total > 0) {
-      <progress [attr.aria-label]="t.progressLabel" [max]="p.total" [value]="p.done"></progress>
-      <p class="counts">{{ t.counts(p.done, p.total) }}</p>
-    } @else {
-      <progress [attr.aria-label]="t.progressLabel"></progress>
-    }
-    <!-- not in the live region: the time changes with every event -->
-    @if (p) {
-      <p class="times">
-        {{ t.times(p.phaseNo, p.phases, duration(p.elapsedMs), dup.timeLeft()) }}
+    <div class="body">
+      @let p = dup.progress();
+      <p role="status">
+        {{ p ? t.phase[p.phase] : t.starting }}
+        @if (dup.paused()) {
+          · {{ t.paused }}
+        }
       </p>
-    }
-    <p class="file">{{ p?.currentFile ?? '' }}</p>
+      @if (p && p.total > 0) {
+        <progress [attr.aria-label]="t.progressLabel" [max]="p.total" [value]="p.done"></progress>
+        <p class="counts">{{ t.counts(p.done, p.total) }}</p>
+      } @else {
+        <progress [attr.aria-label]="t.progressLabel"></progress>
+      }
+      <!-- not in the live region: the time changes with every event -->
+      @if (p) {
+        <p class="times">
+          {{ t.times(p.phaseNo, p.phases, duration(p.elapsedMs), dup.timeLeft()) }}
+        </p>
+      }
+      <p class="file">{{ p?.currentFile ?? '' }}</p>
+    </div>
     <div class="footer">
       <button type="button" class="btn" (click)="togglePause()">
         {{ dup.paused() ? t.resume : t.pause }}
@@ -31,178 +33,186 @@
       </button>
     </div>
   } @else {
-    @if (category(); as c) {
-      <p class="intro">{{ t.intro(c.title) }}</p>
-    } @else {
-      <p class="intro">{{ t.noCategory }}</p>
-    }
-    @if (errorText()) {
-      <p class="error" role="alert">{{ errorText() }}</p>
-    }
-    @if (resultText()) {
-      <div class="result" role="status">
-        <p>{{ resultText() }}</p>
-        @if (dup.cancelled()) {
-          <p>{{ t.cancelledNote(dup.stats()!.left) }}</p>
-        }
-        <p>{{ t.duration(duration(dup.durationMs())) }}</p>
-        @if (dup.stats()?.truncated) {
-          <p>{{ t.truncatedNote }}</p>
-        }
-        @if (dup.stats()?.notComparable; as n) {
-          <p>{{ t.notComparable(n) }}</p>
-        }
-        @if (dup.stats()?.scanNotComparable; as n) {
-          <p>{{ t.scanNotComparable(n) }}</p>
-        }
-        @if (dup.errorList().length; as n) {
-          <p>{{ t.failedBooks(n) }}</p>
-        }
+    <div class="body">
+      @if (category(); as c) {
+        <p class="intro">{{ t.intro(c.title) }}</p>
+      } @else {
+        <p class="intro">{{ t.noCategory }}</p>
+      }
+      @if (errorText()) {
+        <p class="error" role="alert">{{ errorText() }}</p>
+      }
+      @if (resultText()) {
+        <div class="result" role="status">
+          <p>{{ resultText() }}</p>
+          @if (dup.cancelled()) {
+            <p>{{ t.cancelledNote(dup.stats()!.left) }}</p>
+          }
+          <p>{{ t.duration(duration(dup.durationMs())) }}</p>
+          @if (dup.stats()?.truncated) {
+            <p>{{ t.truncatedNote }}</p>
+          }
+          @if (dup.stats()?.notComparable; as n) {
+            <p>{{ t.notComparable(n) }}</p>
+          }
+          @if (dup.stats()?.scanNotComparable; as n) {
+            <p>{{ t.scanNotComparable(n) }}</p>
+          }
+          @if (dup.errorList().length; as n) {
+            <p>{{ t.failedBooks(n) }}</p>
+          }
+        </div>
+      }
+      @if (part; as p) {
+        <fieldset>
+          <legend>{{ t.scope }}</legend>
+          <label class="check">
+            <input
+              type="radio"
+              name="cc-dup-scope"
+              [checked]="!onlyPart()"
+              (change)="onlyPart.set(false)"
+            />
+            <span>{{ t.scopeAll(bookCount) }}</span>
+          </label>
+          <label class="check">
+            <input
+              type="radio"
+              name="cc-dup-scope"
+              [checked]="onlyPart()"
+              (change)="onlyPart.set(true)"
+            />
+            <span>{{ t.scopePart(p.name, p.bookIds.length) }}</span>
+          </label>
+        </fieldset>
+      }
+      <div class="columns">
+        <fieldset>
+          <legend>{{ t.stages }}</legend>
+          <label class="check">
+            <input type="checkbox" checked disabled />
+            <span>{{ t.stageIdentical }}</span>
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="dup.options().similar"
+              (change)="setStage('duplicates.similar', $event)"
+            />
+            <span>{{ t.stageSimilar }}</span>
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="dup.options().scan"
+              (change)="setStage('duplicates.scan', $event)"
+            />
+            <span>{{ t.stageScan }}</span>
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="dup.options().name"
+              (change)="setStage('duplicates.name', $event)"
+            />
+            <span>{{ t.stageName }}</span>
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="settings.values()['duplicates.markSimilar']"
+              [disabled]="!dup.options().similar"
+              (change)="setMark('duplicates.markSimilar', $event)"
+            />
+            <span>{{ t.markSimilar }}</span>
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="settings.values()['duplicates.markScan']"
+              [disabled]="!dup.options().scan"
+              (change)="setMark('duplicates.markScan', $event)"
+            />
+            <span>{{ t.markScan }}</span>
+          </label>
+          <label class="line">
+            <span>{{ t.threshold }}</span>
+            <select
+              class="input"
+              [disabled]="!dup.options().similar"
+              (change)="setThreshold($event)"
+            >
+              @for (step of thresholds; track step[0]) {
+                <option [value]="step[0]" [selected]="thresholdStep() === step[0]">
+                  {{ t.thresholds[step[0]] }}
+                </option>
+              }
+            </select>
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>{{ t.rulesTitle }}</legend>
+          <p class="hint">{{ t.rulesHint }}</p>
+          <ol class="rules">
+            @for (r of dup.rules(); track r.kind; let i = $index; let last = $last) {
+              <li>
+                <label class="check">
+                  <input type="checkbox" [checked]="r.on" (change)="toggleRule(i, $event)" />
+                  <span>{{ t.rule[r.kind] }}</span>
+                </label>
+                <button
+                  type="button"
+                  class="btn small"
+                  [disabled]="i === 0"
+                  [attr.aria-label]="t.ruleUp(t.rule[r.kind])"
+                  (click)="moveRule(i, -1)"
+                >
+                  <i class="fa fa-arrow-up" aria-hidden="true"></i>
+                </button>
+                <button
+                  type="button"
+                  class="btn small"
+                  [disabled]="last"
+                  [attr.aria-label]="t.ruleDown(t.rule[r.kind])"
+                  (click)="moveRule(i, 1)"
+                >
+                  <i class="fa fa-arrow-down" aria-hidden="true"></i>
+                </button>
+              </li>
+            }
+          </ol>
+          <div class="line">
+            <span id="cc-dup-formats">{{ t.formatOrder }}</span>
+            <span class="formats" role="group" aria-labelledby="cc-dup-formats">
+              @for (f of dup.formatOrder(); track f; let i = $index) {
+                <button
+                  type="button"
+                  class="btn small"
+                  [disabled]="i === 0"
+                  [attr.aria-label]="t.formatUp(f.toUpperCase())"
+                  (click)="preferFormat(i)"
+                >
+                  {{ f.toUpperCase() }}
+                </button>
+              }
+            </span>
+          </div>
+          <label class="line">
+            <span>{{ t.nameStyle }}</span>
+            <select class="input" (change)="setNameStyle($event)">
+              @for (style of nameStyles; track style) {
+                <option
+                  [value]="style"
+                  [selected]="settings.values()['duplicates.nameStyle'] === style"
+                >
+                  {{ t.nameStyles[style] }}
+                </option>
+              }
+            </select>
+          </label>
+        </fieldset>
       </div>
-    }
-    @if (part; as p) {
-      <fieldset>
-        <legend>{{ t.scope }}</legend>
-        <label class="check">
-          <input
-            type="radio"
-            name="cc-dup-scope"
-            [checked]="!onlyPart()"
-            (change)="onlyPart.set(false)"
-          />
-          <span>{{ t.scopeAll(bookCount) }}</span>
-        </label>
-        <label class="check">
-          <input
-            type="radio"
-            name="cc-dup-scope"
-            [checked]="onlyPart()"
-            (change)="onlyPart.set(true)"
-          />
-          <span>{{ t.scopePart(p.name, p.bookIds.length) }}</span>
-        </label>
-      </fieldset>
-    }
-    <fieldset>
-      <legend>{{ t.stages }}</legend>
-      <label class="check">
-        <input type="checkbox" checked disabled />
-        <span>{{ t.stageIdentical }}</span>
-      </label>
-      <label class="check">
-        <input
-          type="checkbox"
-          [checked]="dup.options().similar"
-          (change)="setStage('duplicates.similar', $event)"
-        />
-        <span>{{ t.stageSimilar }}</span>
-      </label>
-      <label class="check">
-        <input
-          type="checkbox"
-          [checked]="dup.options().scan"
-          (change)="setStage('duplicates.scan', $event)"
-        />
-        <span>{{ t.stageScan }}</span>
-      </label>
-      <label class="check">
-        <input
-          type="checkbox"
-          [checked]="dup.options().name"
-          (change)="setStage('duplicates.name', $event)"
-        />
-        <span>{{ t.stageName }}</span>
-      </label>
-      <label class="check">
-        <input
-          type="checkbox"
-          [checked]="settings.values()['duplicates.markSimilar']"
-          [disabled]="!dup.options().similar"
-          (change)="setMark('duplicates.markSimilar', $event)"
-        />
-        <span>{{ t.markSimilar }}</span>
-      </label>
-      <label class="check">
-        <input
-          type="checkbox"
-          [checked]="settings.values()['duplicates.markScan']"
-          [disabled]="!dup.options().scan"
-          (change)="setMark('duplicates.markScan', $event)"
-        />
-        <span>{{ t.markScan }}</span>
-      </label>
-      <label class="line">
-        <span>{{ t.threshold }}</span>
-        <select class="input" [disabled]="!dup.options().similar" (change)="setThreshold($event)">
-          @for (step of thresholds; track step[0]) {
-            <option [value]="step[0]" [selected]="thresholdStep() === step[0]">
-              {{ t.thresholds[step[0]] }}
-            </option>
-          }
-        </select>
-      </label>
-    </fieldset>
-    <details class="rules-box">
-      <summary>{{ t.rulesTitle }}</summary>
-      <p class="hint">{{ t.rulesHint }}</p>
-      <ol class="rules">
-        @for (r of dup.rules(); track r.kind; let i = $index; let last = $last) {
-          <li>
-            <label class="check">
-              <input type="checkbox" [checked]="r.on" (change)="toggleRule(i, $event)" />
-              <span>{{ t.rule[r.kind] }}</span>
-            </label>
-            <button
-              type="button"
-              class="btn small"
-              [disabled]="i === 0"
-              [attr.aria-label]="t.ruleUp(t.rule[r.kind])"
-              (click)="moveRule(i, -1)"
-            >
-              <i class="fa fa-arrow-up" aria-hidden="true"></i>
-            </button>
-            <button
-              type="button"
-              class="btn small"
-              [disabled]="last"
-              [attr.aria-label]="t.ruleDown(t.rule[r.kind])"
-              (click)="moveRule(i, 1)"
-            >
-              <i class="fa fa-arrow-down" aria-hidden="true"></i>
-            </button>
-          </li>
-        }
-      </ol>
-      <div class="line">
-        <span id="cc-dup-formats">{{ t.formatOrder }}</span>
-        <span class="formats" role="group" aria-labelledby="cc-dup-formats">
-          @for (f of dup.formatOrder(); track f; let i = $index) {
-            <button
-              type="button"
-              class="btn small"
-              [disabled]="i === 0"
-              [attr.aria-label]="t.formatUp(f.toUpperCase())"
-              (click)="preferFormat(i)"
-            >
-              {{ f.toUpperCase() }}
-            </button>
-          }
-        </span>
-      </div>
-      <label class="line">
-        <span>{{ t.nameStyle }}</span>
-        <select class="input" (change)="setNameStyle($event)">
-          @for (style of nameStyles; track style) {
-            <option
-              [value]="style"
-              [selected]="settings.values()['duplicates.nameStyle'] === style"
-            >
-              {{ t.nameStyles[style] }}
-            </option>
-          }
-        </select>
-      </label>
-    </details>
+    </div>
     <div class="footer">
       @if (dup.hasResult() && dup.summary().groups > 0) {
         <button type="button" class="btn" (click)="show()">
