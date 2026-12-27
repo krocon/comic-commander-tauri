@@ -155,7 +155,9 @@ all devices).
 
 - Several browsers can read at the same time; a scan runs only once per folder, further openers join it.
 - A **thumbnail job** goes on running on the server when the tab is closed; every device that opens the page shows
-  it and can pause or cancel it. A running duplicate search is joined the same way.
+  it and can pause or cancel it. A running duplicate search is joined the same way. When it ends while no page is open,
+  the server keeps its result: open the page again and the toolbar shows “Duplicates: … groups” as soon as the folder is
+  read. It keeps the last search only, and only until it is started again.
 - When the server is started again (an update of the container), it no longer knows the open books of the old pages:
   open pages show “The server was started again” with a button to reload.
 

@@ -294,6 +294,18 @@ pub enum DupEvent {
     },
 }
 
+/// The result of the last search as a server keeps it: a browser that was closed meanwhile gets it
+/// when the page is opened again. In memory only – a restart of the server forgets it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptSearch {
+    pub category_id: String,
+    /// How alike two pages had to be: the job that takes copies away checks with the same.
+    pub threshold: u32,
+    /// Always [`DupEvent::Done`].
+    pub result: DupEvent,
+}
+
 /// Where the events of a search go (the command layer wraps a `Channel`, the server a stream).
 pub type Sink = std::sync::Arc<dyn Fn(DupEvent) + Send + Sync>;
 

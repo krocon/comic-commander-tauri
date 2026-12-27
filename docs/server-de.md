@@ -155,6 +155,8 @@ Leser `n`, `1`, `2`, `3`, `+`; die Kombinationen mit `⌘` sind dort nicht probi
 - Mehrere Browser können gleichzeitig lesen; ein Scan läuft je Ordner nur einmal, weitere Öffner hängen sich an.
 - Ein **Thumbnail-Job** läuft auf dem Server weiter, wenn der Tab zu ist; jedes Gerät, das die Seite öffnet, zeigt
   ihn an und kann pausieren oder abbrechen. An eine laufende Duplikatsuche hängt man sich genauso an.
+  Endet sie, während keine Seite offen ist, behält der Server das Ergebnis: Seite wieder öffnen, und sobald der Ordner
+  eingelesen ist, steht in der Leiste „Duplikate: … Gruppen“. Er behält nur die letzte Suche und nur bis zum Neustart.
 - Wird der Server neu gestartet (Update des Containers), kennt er die offenen Bücher der alten Seiten nicht mehr:
   offene Seiten zeigen „The server was started again“ mit einem Knopf zum Neuladen.
 

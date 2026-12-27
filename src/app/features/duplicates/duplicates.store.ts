@@ -74,6 +74,8 @@ export type BookSource = () => {
   books: readonly BookEntry[];
   /** The open folder or series, when one is open (design 018 E8). */
   part?: SearchPart | null;
+  /** The list is what the scan found, not a part or the cache of an earlier one. */
+  complete?: boolean;
 } | null;
 
 /** A part of the category to search in: what the view shows. */
@@ -209,6 +211,11 @@ export class DuplicatesStore {
   /** Books that went away – the category view takes them out and scans again. */
   readonly removed = signal<{ categoryId: string; ids: readonly string[] } | null>(null);
 
+  /** A result that was waiting on the server and nobody has looked at yet. */
+  readonly waiting = signal(false);
+  /** The running search was started elsewhere, or by this page before it was loaded again. */
+  private joined = false;
+
   private run = 0;
   private source: BookSource = () => null;
 
@@ -261,6 +268,7 @@ export class DuplicatesStore {
     const from = this.source();
     if (!from) return;
     const run = ++this.run;
+    this.joined = false;
     this.reset(from.categoryId, from.books);
     this.phase.set('starting');
     const options = this.options();
@@ -288,9 +296,16 @@ export class DuplicatesStore {
         if (run !== this.run) return;
         // the first event of a search we did not start: show it as running
         if (!this.running() && e.kind === 'progress') {
-          const from = this.source();
-          this.reset(from?.categoryId ?? null, from?.books ?? []);
+          this.joined = true;
+          this.reset(null, []);
           this.phase.set('running');
+        }
+        if (this.joined && e.kind === 'done') {
+          // of which category, only the kept result says; its books may not be listed yet
+          this.reset(null, []);
+          this.phase.set('idle');
+          void this.takeKept();
+          return;
         }
         this.onFind(e);
       });
@@ -298,6 +313,40 @@ export class DuplicatesStore {
     } catch {
       // no server, nothing to join
     }
+  }
+
+  /**
+   * In a browser: shows the result the server kept of the last search of the shown category – it
+   * ended while no page was open. Only with the complete list of books: groups whose books are
+   * not listed yet would be missing. A result or a search of this page is never replaced.
+   */
+  async takeKept(): Promise<void> {
+    const from = this.source();
+    if (this.canTrash || !from?.complete || this.running() || this.phase() === 'done') return;
+    const run = this.run;
+    const kept = await this.api.keptResult(from.categoryId).catch(() => null);
+    const now = this.source();
+    if (!kept || run !== this.run || this.running() || this.hasResult()) return;
+    if (now?.categoryId !== kept.categoryId || !now.complete) return;
+    this.reset(now.categoryId, now.books);
+    this.threshold = kept.threshold;
+    this.onFind(kept.result);
+    this.waiting.set(this.groups().length > 0);
+  }
+
+  /** The dialog or the view was opened: no hint any more. */
+  seen(): void {
+    this.waiting.set(false);
+  }
+
+  /**
+   * The dialog opens: after a lost connection (a computer that slept) the search may still run
+   * on the server, or be over.
+   */
+  async reconnect(): Promise<void> {
+    if (this.canTrash || this.phase() !== 'failed') return;
+    await this.attach();
+    if (!this.running()) await this.takeKept();
   }
 
   /**
@@ -336,6 +385,7 @@ export class DuplicatesStore {
     this.cancelled.set(false);
     this.progress.set(null);
     this.pausedEarly.set(false);
+    this.waiting.set(false);
     this.jobId.set(null);
     this.groupCursor.set(0);
     this.copyCursor.set(0);
@@ -363,15 +413,7 @@ export class DuplicatesStore {
           remainingMs: e.paused ? null : (e.remainingMs ?? null),
         });
         break;
-      case 'done': {
-        // a search joined late (browser): the books of the category as they are now
-        if (this.books().size === 0) {
-          const from = this.source();
-          if (from) {
-            this.categoryId.set(from.categoryId);
-            this.books.set(new Map(from.books.map((b) => [b.id, b] as const)));
-          }
-        }
+      case 'done':
         this.allGroups.set(e.groups);
         this.stats.set(e.stats);
         this.errorList.set(e.errorList);
@@ -382,7 +424,6 @@ export class DuplicatesStore {
         this.phase.set('done');
         this.applyRules();
         break;
-      }
       case 'failed':
         this.error.set(e.error);
         this.jobId.set(null);

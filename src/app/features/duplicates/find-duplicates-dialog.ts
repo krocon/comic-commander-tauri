@@ -59,6 +59,11 @@ export class FindDuplicatesDialog {
     return s.groups === 0 ? this.t.none : this.t.found(s.groups, s.books);
   });
 
+  constructor() {
+    this.dup.seen();
+    void this.dup.reconnect();
+  }
+
   protected setStage(
     key: 'duplicates.similar' | 'duplicates.scan' | 'duplicates.name',
     event: Event,

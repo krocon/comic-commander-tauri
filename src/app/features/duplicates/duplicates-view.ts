@@ -106,6 +106,7 @@ export class DuplicatesView {
   });
 
   constructor() {
+    this.dup.seen();
     afterNextRender(() => this.focusList('.groups'));
   }
 

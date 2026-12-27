@@ -108,6 +108,7 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   scanNotComparable: (n: number) =>
     `${books(n)} ließen sich nicht Seite für Seite vergleichen (weniger als 5 Seiten, zu groß oder kaputt).`,
   failedBooks: (n: number) => `${books(n)} konnten nicht gelesen werden.`,
+  toolbarDone: (g: number) => `Duplikate: ${groups(g)}`,
   toolbar: (percent: number | null, left: string | null) =>
     percent === null ? 'Duplikate …' : `Duplikate ${percent} %${left === null ? '' : ` · ${left}`}`,
   viewTitle: (category: string) => `Duplikate · ${category}`,

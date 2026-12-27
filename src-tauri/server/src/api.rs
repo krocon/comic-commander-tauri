@@ -283,6 +283,12 @@ struct Kind {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct KeptDuplicates {
+    category_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PauseJob {
     job_id: String,
     paused: bool,
@@ -498,6 +504,11 @@ pub async fn command(
                 core.store_script(&script)
             })
             .await
+        }
+        // the result of the last search, for a page opened after its end
+        "kept_duplicates" => {
+            let a = args!(KeptDuplicates);
+            run(move || Ok(core.kept_duplicates(&a.category_id))).await
         }
         "attach_job" => {
             let a = args!(Kind);
@@ -1238,6 +1249,18 @@ mod tests {
         expected.sort_unstable();
         assert_eq!(same_bytes, expected);
         assert!(members.iter().all(|m| m["container"] == "zip"));
+        // who comes later gets the result, too – and only for this category
+        let (status, kept) = t
+            .call("kept_duplicates", json!({ "categoryId": cat }))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(kept["categoryId"], json!(cat));
+        assert_eq!(kept["threshold"], 8);
+        assert_eq!(kept["result"], done);
+        let (_, other) = t
+            .call("kept_duplicates", json!({ "categoryId": "c000000000000" }))
+            .await;
+        assert_eq!(other, json!(null));
         // no full path of the server in any event
         let lib = t.lib.to_string_lossy().into_owned();
         for (_, data) in &joined {

@@ -138,6 +138,7 @@
 | A81 | **Aufräum-Skript** (018 C.4, `duplicates::script`): POSIX-`sh`, jeder Name einfach quotiert, Namen mit Steuer- oder Bidi-Zeichen ausgelassen und gezählt; prüft je Schritt Größe, Inode und (bei gleichen Bytes) den Inhalt und hält an, wenn das behaltene Buch fehlt; verschiebt nie auf ein anderes Laufwerk (`df -P`). Ablage auf dem Server nur mit `CC_PASSWORD` (`AppInfo.storesScripts`, sonst 404 und nur der Download), nur unter `<config>/exports/` mit einem Namen des Servers (50 Dateien, 256 MiB, voll → abgelehnt) | wer dem Container keine Schreibrechte gibt, räumt selbst auf; **die App führt nie ein Skript aus** |
 | A82 | **Restzeit nur für die laufende Phase** (018 D, `duplicates::pace`): Tempo der letzten drei Minuten, Bücher aus dem Cache zählen null, nichts vor 10 s und 5 Büchern. Abgebrochen zeigt die Suche die Gruppen, die schon feststehen; wessen Seiten noch nicht verglichen sind, ist gekennzeichnet (`open`) und wird nie vorgemarkt | die Phasen sind verschieden schnell; lieber keine Angabe als eine geratene |
 | A83 | **Wortfolge im Filter** `'…'`/`"…"` (auch typografisch, `+`/`-`): ganze Wörter direkt hintereinander im Pfad, Trennzeichen egal; Suche als `includes()` im `wordKey()` je Buch-Objekt, gebildet erst mit der ersten Folge | ein regulärer Ausdruck je Buch wäre langsamer; alte Filter bleiben gleich | 019 E1–E7 |
+| A84 | **Ergebnis der letzten Duplikatsuche bleibt auf dem Server** (`AppCore::kept_duplicates`, nur im Speicher, nur die letzte Suche, mit Kategorie und Schwelle): Die Seite holt es über `kept_duplicates`, sobald ihre Bücherliste vollständig ist; eine beigetretene Suche nimmt ihr Ende ebenfalls von dort | Suchen dauern Stunden, der Browser ist dann zu; Gruppen ohne gelistete Bücher fielen sonst weg | 018 |
 
 ## DTO-Vertrag
 
@@ -233,6 +234,7 @@ bekommt sie nicht – keine neue Fläche in der WebView):
 | `list_folders` | `path: string \| null` (`null` = Start) | `FolderListing` | `outside_library`, `invalid_path`, `not_found`, `not_a_directory`, `permission_denied` |
 | `import_legacy_text` | `text` (≤ 1 MiB), `name?` (nur Anzeige) | `LegacyImport` | `invalid_legacy_config` |
 | `attach_job` | `kind: 'thumbs'` + Ereignisstrom | `string \| null` (Job-Id; `null` = läuft nichts) | – |
+| `kept_duplicates` (nur Server) | `categoryId` | `KeptSearch { categoryId, threshold, result } \| null` | – |
 
 | Weg | Antwort |
 |---|---|

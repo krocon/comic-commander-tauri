@@ -12,7 +12,7 @@
 use crate::book_registry::BookRegistry;
 use crate::categories::{self, CategoriesConfig, CategoriesLoaded, Category};
 use crate::cover::{self, CoverService, Reply};
-use crate::duplicates::model::{DupEvent, DupOptions, Relation};
+use crate::duplicates::model::{DupEvent, DupOptions, KeptSearch, Relation};
 use crate::duplicates::{covers, move_dir, script};
 use crate::error::{FsError, FsErrorCode};
 use crate::exports;
@@ -112,6 +112,9 @@ pub struct AppCore {
     settings_lock: Mutex<()>,
     /// Set while a duplicate search runs: late listeners join it (design 010 §8).
     dup_bus: Mutex<Option<DupBus>>,
+    /// The result of the last search, for a browser that comes back (server only: the desktop
+    /// app has one window, and it lives as long as the search).
+    dup_kept: Mutex<Option<KeptSearch>>,
     /// How alike two pages had to be in the last search: the job that removes copies never
     /// checks with more room than that, whatever the request says (review 010).
     dup_threshold: Mutex<Option<u8>>,
@@ -166,6 +169,7 @@ impl AppCore {
             settings: Mutex::new(None),
             settings_lock: Mutex::new(()),
             dup_bus: Mutex::new(None),
+            dup_kept: Mutex::new(None),
             dup_threshold: Mutex::new(None),
             dedupe_bus: Mutex::new(None),
             exports_lock: Mutex::new(()),
@@ -759,9 +763,14 @@ impl AppCore {
         bus.subscribe(sink);
         *lock(&self.dup_bus) = Some((id.clone(), bus.clone()));
         let me = self.clone();
+        let threshold = options.threshold();
         std::thread::spawn(move || {
             let control = running.control.clone();
-            let send = |e| bus.send(e);
+            let send = |e: DupEvent| {
+                // kept before anybody hears of the end: who asks then gets this one
+                me.keep_result(&target.category_id, threshold, &e);
+                bus.send(e);
+            };
             // the guard of the registry: what it would not hand out is not read (review 016 #1)
             let allowed = |path: &Path| me.registry.allows(path);
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -779,6 +788,34 @@ impl AppCore {
             bus.close();
         });
         Ok(id)
+    }
+
+    /// Keeps the end of a search ([`Self::kept_duplicates`]). A search cancelled before it found
+    /// anything does not take the place of a result.
+    fn keep_result(&self, category_id: &str, threshold: u32, event: &DupEvent) {
+        let DupEvent::Done {
+            groups, cancelled, ..
+        } = event
+        else {
+            return;
+        };
+        if self.options.library_writes || (*cancelled && groups.is_empty()) {
+            return;
+        }
+        *lock(&self.dup_kept) = Some(KeptSearch {
+            category_id: category_id.to_owned(),
+            threshold,
+            result: event.clone(),
+        });
+    }
+
+    /// The result of the last search of this category since the server started, `None` when
+    /// there is none or the last search was one of another category.
+    pub fn kept_duplicates(&self, category_id: &str) -> Option<KeptSearch> {
+        lock(&self.dup_kept)
+            .as_ref()
+            .filter(|k| k.category_id == category_id)
+            .cloned()
     }
 
     /// Joins the running duplicate search (design 010 §8, as [`Self::attach_job_while`] for the
@@ -1946,6 +1983,43 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_server_keeps_the_last_result_for_a_page_opened_later() {
+        let f = fixture(true);
+        for name in ["a.cbz", "b.cbz"] {
+            std::fs::write(f.lib.join(name), "the same bytes").unwrap();
+        }
+        let cat = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap()
+            .categories[0]
+            .id
+            .clone();
+        assert_eq!(f.core.kept_duplicates(&cat), None);
+        let groups = find_duplicates(&f, &cat);
+        assert_eq!(groups.len(), 1);
+        let kept = f.core.kept_duplicates(&cat).expect("kept");
+        assert_eq!(kept.threshold, DupOptions::default().threshold());
+        let mut nothing = kept.result.clone();
+        let DupEvent::Done {
+            groups: found,
+            cancelled,
+            ..
+        } = &mut nothing
+        else {
+            panic!("{nothing:?}");
+        };
+        assert_eq!(*found, groups);
+        // of another category there is none
+        assert_eq!(f.core.kept_duplicates("c000000000000"), None);
+        // a search cancelled before it found anything does not take its place
+        found.clear();
+        *cancelled = true;
+        f.core.keep_result(&cat, 8, &nothing);
+        assert_eq!(f.core.kept_duplicates(&cat), Some(kept));
+    }
+
     fn shown(path: &Path) -> Shown {
         let meta = std::fs::metadata(path).unwrap();
         Shown {
@@ -2091,6 +2165,8 @@ mod tests {
             Arc::strong_count(&first) == 1 && Arc::strong_count(&second) == 1
         });
         assert_eq!(f.core.attach_duplicates_while(dup_recorder().0, None), None);
+        // the desktop app has its window: nothing is kept
+        assert_eq!(f.core.kept_duplicates(&cat), None);
         let Some(DupEvent::Done { groups, stats, .. }) = dup_done(&second_log) else {
             panic!("{:?}", dup_done(&second_log));
         };

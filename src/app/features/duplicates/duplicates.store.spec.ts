@@ -9,6 +9,7 @@ import {
 } from '../../../testing/fake-duplicates-api';
 import { book } from '../../../testing/fixtures';
 import { DuplicatesApi } from '../../core/duplicates/duplicates-api';
+import { KeptSearch } from '../../core/duplicates/duplicates.models';
 import { BookEntry } from '../../core/scan/scan.models';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { DuplicatesStore } from './duplicates.store';
@@ -48,6 +49,12 @@ function setup(books: BookEntry[] = ALL, canRemove = true, markSimilar = true) {
   settings.set('duplicates.markSimilar', markSimilar);
   return { api, store, settings };
 }
+
+const keptOf = (categoryId: string): KeptSearch => ({
+  categoryId,
+  threshold: 8,
+  result: dupDone(GROUPS()) as KeptSearch['result'],
+});
 
 async function searched(s = setup()) {
   await s.store.start();
@@ -209,10 +216,70 @@ describe('DuplicatesStore – the search (design 010)', () => {
     });
     expect(store.running()).toBe(true);
     expect(store.paused()).toBe(true);
+    api.kept = keptOf('c1');
+    store.setBookSource(() => ({ categoryId: 'c1', books: ALL, complete: true }));
     api.emitFind(dupDone(GROUPS()));
+    await flush();
     expect(store.groups().length).toBe(2);
     expect(store.categoryId()).toBe('c1');
     expect(store.canRemove()).toBe(false);
+  });
+
+  it('in a browser a page opened later shows the result the server kept', async () => {
+    const { api, store } = setup(ALL, false);
+    api.kept = { ...keptOf('c1'), threshold: 4 };
+    // the list is still being read: groups would be missing
+    await store.takeKept();
+    expect(store.phase()).toBe('idle');
+    // another category is shown
+    store.setBookSource(() => ({ categoryId: 'c2', books: ALL, complete: true }));
+    await store.takeKept();
+    expect(store.phase()).toBe('idle');
+    store.setBookSource(() => ({ categoryId: 'c1', books: ALL, complete: true }));
+    await store.takeKept();
+    expect(store.hasResult()).toBe(true);
+    expect(store.groups().length).toBe(2);
+    expect(store.durationMs()).toBe(65_000);
+    expect(store.waiting()).toBe(true);
+    store.seen();
+    expect(store.waiting()).toBe(false);
+    // the copies are checked with the threshold of that search
+    api.moveDir = '/comics/_Duplicates';
+    await store.attachDedupe();
+    await store.startDedupe(store.dedupeGroups(), 'move');
+    expect(api.moves[0].threshold).toBe(4);
+  });
+
+  it('a kept result never replaces a search of this page', async () => {
+    const { api, store } = setup(ALL, false);
+    store.setBookSource(() => ({ categoryId: 'c1', books: ALL, complete: true }));
+    api.kept = keptOf('c1');
+    const late = store.takeKept();
+    await store.start();
+    await late;
+    expect(store.running()).toBe(true);
+    api.emitFind(dupDone([]));
+    await store.takeKept();
+    expect(store.groups()).toEqual([]);
+  });
+
+  it('after a lost connection the dialog finds the search or its result again', async () => {
+    const { api, store } = setup(ALL, false);
+    store.setBookSource(() => ({ categoryId: 'c1', books: ALL, complete: true }));
+    await store.start();
+    api.emitFind({ kind: 'failed', error: { code: 'backend_unavailable', message: '' } });
+    expect(store.phase()).toBe('failed');
+    api.kept = keptOf('c1');
+    await store.reconnect();
+    expect(store.groups().length).toBe(2);
+    expect(store.error()).toBeNull();
+  });
+
+  it('the desktop app never asks for a kept result', async () => {
+    const { api, store } = setup();
+    store.setBookSource(() => ({ categoryId: 'c1', books: ALL, complete: true }));
+    await store.takeKept();
+    expect(api.calls).toEqual([]);
   });
 });
 

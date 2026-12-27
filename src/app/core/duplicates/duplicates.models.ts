@@ -171,6 +171,13 @@ export type DupEvent =
     }
   | { kind: 'failed'; error: FsError };
 
+/** The result of the last search as a server keeps it (= Rust `KeptSearch`). */
+export interface KeptSearch {
+  categoryId: string;
+  threshold: number;
+  result: Extract<DupEvent, { kind: 'done' }>;
+}
+
 /** Two books as one of them sees it: `mine` are pages of the first, `theirs` of the second. */
 export interface Comparison {
   verdict: Verdict;

@@ -9,6 +9,7 @@ import {
   DupEvent,
   DupOptions,
   DupScript,
+  KeptSearch,
   ScriptOptions,
 } from './duplicates.models';
 
@@ -39,6 +40,11 @@ export abstract class DuplicatesApi {
    * nothing runs. The desktop app has one window and never needs it.
    */
   abstract attachFind(onEvent: (event: DupEvent) => void): Promise<string | null>;
+  /**
+   * Browser: the result of the last search of this category – it may have ended while no page
+   * was open. `null`: none since the server started. Never needed in the desktop app.
+   */
+  abstract keptResult(categoryId: string): Promise<KeptSearch | null>;
   /**
    * Moves copies to the trash (desktop app only). Books by id, as the result showed them;
    * every copy is checked again right before it goes. `threshold`: the one of the search.
@@ -139,6 +145,11 @@ export class BackendDuplicatesApi extends DuplicatesApi {
       run.see,
       run.lost,
     );
+  }
+
+  keptResult(categoryId: string): Promise<KeptSearch | null> {
+    if (this.host !== 'web') return Promise.resolve(null);
+    return call<KeptSearch | null>('kept_duplicates', { categoryId });
   }
 
   startDedupe(

@@ -157,6 +157,28 @@ describe('CategoryView', () => {
     expect(grid.filtered().length).toBe(2);
   });
 
+  it('a finished scan asks for the result a server kept, and the toolbar offers it', async () => {
+    const { scan, update, el } = await render(twoCategories);
+    const list = books('a.cbz', 'b.cbz');
+    const dup = TestBed.inject(DuplicatesStore);
+    const take = vi.spyOn(dup, 'takeKept').mockResolvedValue();
+    scan.last.emit({ kind: 'cached', books: list, scannedAt: 1, stats: stats(), complete: true });
+    scan.last.emit({ kind: 'started', firstScan: false });
+    await update();
+    // the list of the cache may name books that are gone
+    expect(take).not.toHaveBeenCalled();
+    scan.last.emit({ kind: 'done', scannedAt: 2, stats: stats() });
+    await update();
+    expect(take).toHaveBeenCalledTimes(1);
+    dup.waiting.set(true);
+    await update();
+    const button = [...el.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Duplicates: '),
+    )!;
+    button.click();
+    expect(TestBed.inject(DialogService).open()).toBe('duplicates');
+  });
+
   it('a changed category starts a new scan', async () => {
     const { scan, categories, update } = await render(twoCategories);
     await categories.select('c2');

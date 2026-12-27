@@ -142,7 +142,10 @@ export class CategoryView {
     // what it moved to the trash leaves the list at once – then the scan confirms it (E10)
     this.dup.setBookSource(() => {
       const id = this.categories.active()?.id;
-      return id ? { categoryId: id, books: this.store.books(), part: this.grid.openPart() } : null;
+      if (!id) return null;
+      const complete =
+        this.store.categoryId() === id && this.store.phase() === 'done' && !this.store.fromCache();
+      return { categoryId: id, books: this.store.books(), part: this.grid.openPart(), complete };
     });
     inject(DestroyRef).onDestroy(() => this.dup.setBookSource(() => null));
     effect(() => {
@@ -153,6 +156,14 @@ export class CategoryView {
         this.store.removeBooks(removed.ids);
         if (!this.store.scanning()) void this.store.rescan();
       });
+    });
+    // a search that ended while no page was open: its result waits on the server
+    effect(() => {
+      const id = this.categories.active()?.id ?? null;
+      const listed = this.store.phase() === 'done' && !this.store.fromCache();
+      if (id !== null && listed && this.store.categoryId() === id) {
+        untracked(() => void this.dup.takeKept());
+      }
     });
     // setting `thumbs.auto` (design 007 E2 → 009): after a finished scan the missing covers of
     // that category are made in the background – quietly, the toolbar shows the progress

@@ -10,6 +10,7 @@ import {
   DupPair,
   DupScript,
   DupStats,
+  KeptSearch,
   ScriptOptions,
 } from '../app/core/duplicates/duplicates.models';
 import { FsError } from '../app/core/errors/fs-error';
@@ -48,6 +49,8 @@ export class FakeDuplicatesApi extends DuplicatesApi {
   failWith: FsError | null = null;
   /** The search a page joins (design 016 E11); `null` = nothing runs on the server. */
   attached: string | null = null;
+  /** What the server kept of the last search. */
+  kept: KeptSearch | null = null;
   private seq = 0;
 
   startFind(
@@ -68,6 +71,12 @@ export class FakeDuplicatesApi extends DuplicatesApi {
     if (this.failWith) return Promise.reject(this.failWith);
     if (this.attached) this.emitFind = onEvent;
     return Promise.resolve(this.attached);
+  }
+
+  keptResult(categoryId: string): Promise<KeptSearch | null> {
+    this.calls.push(`kept ${categoryId}`);
+    if (this.failWith) return Promise.reject(this.failWith);
+    return Promise.resolve(this.kept?.categoryId === categoryId ? this.kept : null);
   }
 
   startDedupe(

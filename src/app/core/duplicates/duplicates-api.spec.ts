@@ -91,6 +91,13 @@ describe('duplicates in a browser (design 010 §8)', () => {
     expect(await dup.attachFind(() => undefined)).toBeNull();
   });
 
+  it('asks a server for the result it kept, the desktop app never', async () => {
+    const calls = stubFetch('null');
+    expect(await api('web').keptResult('c1')).toBeNull();
+    expect(calls[0].url).toBe('api/kept_duplicates');
+    expect(calls[0].init.body).toBe('{"categoryId":"c1"}');
+  });
+
   it('counts a search as failed when its events are lost', async () => {
     const dup = api('web');
     stubFetch(
