@@ -167,7 +167,8 @@ The server never deletes a book. Two ways to get rid of copies:
 
 **A script you run yourself** – works with a read-only collection. In the duplicates view choose “Export script…”,
 enter the folder for the copies and switch on “Replace the beginning of the paths”: in the container the library is
-called `/comics`, on the host for example `/mnt/user/Media/comics`. The dialog shows the first steps. “Download”
+called `/comics`, on the host for example `/mnt/user/Media/comics`. The dialog shows the first steps
+and remembers these paths for the next time (per category, in this browser). “Download”
 saves the file on your computer. With `CC_PASSWORD` there is also “Store on the server”: it puts the file into
 `/config/exports/` (at most 50 files and 256 MB; clean up there yourself). Read it, then run it on the host with `sh <file>`. The script checks every file again; a second
 run does no harm. Comic Commander never runs a script.

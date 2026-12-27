@@ -22,6 +22,7 @@ import { CategoriesStore } from '../categories/categories.store';
 import { ReaderService } from '../reader/reader.service';
 import { DedupeDialog } from './dedupe-dialog';
 import { DedupeScriptDialog } from './dedupe-script-dialog';
+import { SCRIPT_PATHS_KEY } from './script-memory';
 import { DuplicatesView } from './duplicates-view';
 import { DuplicatesStore } from './duplicates.store';
 import { FindDuplicatesDialog } from './find-duplicates-dialog';
@@ -596,6 +597,8 @@ describe('a server that moves copies (design 018 C.3)', () => {
 });
 
 describe('DedupeScriptDialog (design 018 C.4)', () => {
+  beforeEach(() => localStorage.removeItem(SCRIPT_PATHS_KEY));
+
   async function script(canRemove = true) {
     const all = await withResult(canRemove);
     all.dialogs.show('dedupeScript');
@@ -653,6 +656,33 @@ describe('DedupeScriptDialog (design 018 C.4)', () => {
     expect(button('Save…')!.getAttribute('aria-disabled')).toBe('true');
   });
 
+  it('what was entered is there the next time – but never that it deletes', async () => {
+    const first = await script(false);
+    const value = (el: HTMLElement, s: string) => el.querySelector<HTMLInputElement>(s)!.value;
+    // in a container the folder has another name outside: only that one is to be typed
+    const baseDir = TestBed.inject(CategoriesStore).config().categories[0].baseDir;
+    expect(value(first.el, '.from')).toBe(baseDir);
+    await first.type('.target', '/mnt/dup');
+    expect(first.api.scripts).toEqual([]);
+    await first.type('.to', '/mnt/user/Comics');
+    first.el.querySelectorAll<HTMLInputElement>('input[type=radio]')[1].click();
+    await first.type('.to', '/mnt/user/comics');
+    first.button('Store on the server')!.click();
+    await first.update();
+    first.fixture.destroy();
+
+    const again = mount(DedupeScriptDialog);
+    await again.update();
+    await new Promise((r) => setTimeout(r, 300));
+    await again.update();
+    expect(again.el.querySelector<HTMLInputElement>('input[type=radio]')!.checked).toBe(true);
+    expect(first.api.scripts.at(-1)!.options).toEqual({
+      action: 'move',
+      target: '/mnt/dup',
+      replace: { from: baseDir, to: '/mnt/user/comics' },
+    });
+  });
+
   it('deleting is chosen on purpose', async () => {
     const { api, el, update } = await script();
     el.querySelectorAll<HTMLInputElement>('input[type=radio]')[1].click();
@@ -681,6 +711,7 @@ describe('DedupeScriptDialog (design 018 C.4)', () => {
     });
     try {
       await type('.target', '/mnt/dup');
+      await type('.to', '/mnt/user/Comics');
       expect(button('Download')).toBeDefined();
       button('Store on the server')!.click();
       await update();

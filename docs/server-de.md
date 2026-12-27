@@ -167,7 +167,7 @@ Der Server löscht nie ein Buch. Kopien wirst du auf zwei Wegen los:
 **Ein Skript, das du selbst ausführst** – geht auch mit einer nur lesbar eingehängten Sammlung. In der
 Duplikat-Ansicht „Skript exportieren …“ wählen, den Ordner für die Exemplare eintragen und „Anfang der Pfade ersetzen“
 einschalten: Im Container heißt die Sammlung `/comics`, auf dem Host zum Beispiel `/mnt/user/Media/comics`. Der Dialog
-zeigt die ersten Schritte. „Herunterladen“ speichert die Datei auf deinem Rechner. Mit `CC_PASSWORD` gibt es auch
+zeigt die ersten Schritte und merkt sich die Pfade fürs nächste Mal (je Kategorie, in diesem Browser). „Herunterladen“ speichert die Datei auf deinem Rechner. Mit `CC_PASSWORD` gibt es auch
 „Auf dem Server ablegen“: Das schreibt sie nach `/config/exports/` (höchstens 50 Dateien und 256 MB; aufräumen musst
 du dort selbst). Lies sie und führe sie
 dann auf dem Host mit `sh <Datei>` aus. Das Skript prüft jede Datei noch einmal; ein zweiter Lauf schadet nicht. Der

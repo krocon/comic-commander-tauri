@@ -10,15 +10,18 @@ import {
   untracked,
 } from '@angular/core';
 import { HOST } from '../../core/backend/host';
+import { CategoriesStore } from '../categories/categories.store';
 import { canCopy, copyText } from '../../core/clipboard';
 import { DuplicatesApi } from '../../core/duplicates/duplicates-api';
 import { DupScript, ScriptOptions } from '../../core/duplicates/duplicates.models';
 import { describeFsError, toFsError } from '../../core/errors/fs-error';
+import { DEVICE_STORE } from '../../core/settings/device-store';
 import { downloadText } from '../../core/settings/download-text';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { Modal } from '../../shared/dialog/modal';
 import { DUPLICATES_TEXTS } from './duplicates-texts';
 import { DuplicatesStore } from './duplicates.store';
+import { rememberedPaths, rememberPaths } from './script-memory';
 
 /** More than this is no text to paste into a terminal. */
 export const MAX_COPY = 256 * 1024;
@@ -220,10 +223,16 @@ export class DedupeScriptDialog {
   };
 
   protected readonly action = signal<ScriptOptions['action']>('move');
-  protected readonly target = signal('');
-  protected readonly replace = signal(false);
-  protected readonly from = signal('');
-  protected readonly to = signal('');
+  /**
+   * As for the last script of this category. Else in a browser: the server runs in a container,
+   * the folder of the category has another name outside.
+   */
+  private readonly device = inject(DEVICE_STORE);
+  private readonly last = rememberedPaths(this.device, this.categoryId);
+  protected readonly target = signal(this.last?.target ?? '');
+  protected readonly replace = signal(this.last?.replace ?? this.web);
+  protected readonly from = signal(this.last?.from || this.baseDir());
+  protected readonly to = signal(this.last?.to ?? '');
   protected readonly preview = signal<DupScript | null>(null);
   protected readonly message = signal<{ text: string; error: boolean } | null>(null);
   private readonly busy = signal(false);
@@ -273,6 +282,11 @@ export class DedupeScriptDialog {
     });
   }
 
+  private baseDir(): string {
+    const all = inject(CategoriesStore).config().categories;
+    return all.find((c) => c.id === this.categoryId)?.baseDir ?? '';
+  }
+
   protected value(e: Event): string {
     return (e.target as HTMLInputElement).value;
   }
@@ -320,6 +334,14 @@ export class DedupeScriptDialog {
     this.message.set(null);
     try {
       const text = await run(options);
+      if (text) {
+        rememberPaths(this.device, this.categoryId, {
+          target: this.target().trim(),
+          replace: options.replace !== null,
+          from: this.from(),
+          to: this.to(),
+        });
+      }
       if (text) this.message.set({ text, error: false });
     } catch (e) {
       this.fail(e);
