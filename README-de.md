@@ -82,8 +82,9 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   Scan** (Vergleich aller Seiten der möglichen Treffer) und gleiche Namen (`Band 01.cbr` / `Band 1.cbz`). Die Gruppen stehen nebeneinander mit Cover, Format, Größe, Seiten und Pfad; Regeln
   schlagen vor, welches Exemplar bleibt (keine Seite fehlt, ohne „Kopie“ im Namen, CBZ, größere Seiten, ohne
   Scanner-Seiten, kürzerer Pfad – an-/abschaltbar und sortierbar). Die Suche lässt sich abbrechen: Gezeigt wird, was
-  schon sicher ist, die nächste setzt fort. Von selbst markiert werden nur byte-identische Kopien; die anderen sind
-  Vorschläge, die du je Gruppe bestätigst. Überzählige Exemplare gehen nach einer Rückfrage in den **Papierkorb** oder in
+  schon sicher ist, die nächste setzt fort. Von selbst markiert werden byte-identische Kopien und andere
+  Scans mit fast lauter gleichen Seiten (nur unter demselben obersten Ordner, nie das mit deutlich größeren Seiten);
+  die anderen sind Vorschläge, die du je Gruppe bestätigst. Überzählige Exemplare gehen nach einer Rückfrage in den **Papierkorb** oder in
   einen **Dubletten-Ordner**, Vorschaubilder daneben gehen mit; jede Datei wird unmittelbar davor noch einmal geprüft,
   das behaltene Exemplar wird nie angefasst. Oder du exportierst ein **Shell-Skript**, das du liest und selbst
   ausführst. Der Server löscht nie ein Buch; in einen Ordner verschieben kann er nur, wenn der Betreiber es erlaubt

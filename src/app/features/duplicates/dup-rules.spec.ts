@@ -314,6 +314,8 @@ describe('summarize', () => {
       groups: 3,
       books: 6,
       toRemove: 1,
+      groupsToRemove: 1,
+      suggested: 0,
       bytes: 70,
       undecided: 1,
       onlyShown: 1,

@@ -77,7 +77,7 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   format or packed again (by comparing its first pages, also PDF ↔ CBZ), the same volume in **another scan** (by
   comparing all pages of likely candidates) and equal names (`Band 01.cbr` / `Band 1.cbz`). The groups stand side by side with cover, format, size, pages and path; rules suggest which copy
   stays (no pages missing, no “copy” in the name, CBZ, larger pages, no extra scanner pages, the shorter path – each
-  can be switched off and reordered). A search can be cancelled: what it found so far is shown, the next one goes on. Only byte-identical copies are marked on their own; the others are suggestions you confirm per group.
+  can be switched off and reordered). A search can be cancelled: what it found so far is shown, the next one goes on. Byte-identical copies are marked on their own, and other scans when nearly all pages agree (only below the same top folder, never the one with clearly larger pages); the others are suggestions you confirm per group.
   Spare copies go to the **trash** or into a **duplicates folder** after a question, cover images next to them go
   along; every file is checked again right before, the copy that stays is never touched. Or export a **shell script**
   that you read and run yourself. The server never deletes a book; moving copies into a folder is possible there only

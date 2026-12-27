@@ -32,7 +32,7 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   markSimilar:
     'Exemplare mit denselben Seiten gleich zum Entfernen markieren (sonst nur identische Dateien – die anderen bestätigst du je Gruppe)',
   markScan:
-    'Auch einen anderen Scan desselben Bandes markieren, wenn mindestens 90 % der Seiten gleich sind (schwarz-weiß oder eine andere Sprache kann gleich aussehen)',
+    'Auch einen anderen Scan desselben Bandes markieren, wenn mindestens 90 % der Seiten gleich sind (nur unter demselben obersten Ordner, nie das mit den größeren Seiten; schwarz-weiß oder eine andere Sprache kann gleich aussehen)',
   scope: 'Wo gesucht wird',
   scopeAll: (n: number) => `In der ganzen Kategorie (${books(n)})`,
   scopePart: (name: string, n: number) => `Nur in „${name}“ (${books(n)})`,
@@ -113,7 +113,11 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
     percent === null ? 'Duplikate …' : `Duplikate ${percent} %${left === null ? '' : ` · ${left}`}`,
   viewTitle: (category: string) => `Duplikate · ${category}`,
   summary: (g: number, b: number) => `${groups(g)}, ${books(b)}`,
-  toRemove: (n: number, size: number) => `${num(n)} zu entfernen (${bytes(size)})`,
+  toRemove: (n: number, from: number, size: number) =>
+    `${num(n)} aus ${groups(from)} zu entfernen (${bytes(size)})`,
+  suggested: (n: number) => `${num(n)} entscheidest du`,
+  groupPlan: (remove: number, open: number) =>
+    `1 bleibt, ${num(remove)} zu entfernen${open ? `, ${num(open)} entscheidest du` : ''}`,
   undecided: (n: number) => `${num(n)} unentschieden`,
   groupsLabel: 'Gruppen',
   copiesLabel: (pos: number, count: number, kind: string) =>
@@ -172,8 +176,8 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   unmark: 'Nicht entfernen',
   read: 'Lesen',
   applyRules: 'Regeln anwenden',
-  cleanUp: (n: number, size: number) =>
-    n === 0 ? 'Aufräumen …' : `${copies(n)} aufräumen (${bytes(size)}) …`,
+  cleanUp: (n: number, from: number, size: number) =>
+    n === 0 ? 'Aufräumen …' : `${copies(n)} aus ${groups(from)} aufräumen (${bytes(size)}) …`,
   more: 'Mehr …',
   less: 'Weniger',
   advanced: 'Erweitert: was gesucht wird und welches Exemplar bleibt',

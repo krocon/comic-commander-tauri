@@ -24,6 +24,111 @@
     "suggested": ["a"]
   },
   {
+    "name": "two scans, four files (Marc): the smaller one goes with its double, the larger stays",
+    "options": { "markScan": true, "nameStyle": "underscores" },
+    "rules": ["complete", "nameStyle", "resolution"],
+    "members": [
+      {
+        "id": "a",
+        "path": "_deu/r/K 01 (c2c).cbr",
+        "exact": 1,
+        "median": [1920, 2747],
+        "relation": "scan"
+      },
+      {
+        "id": "b",
+        "path": "_deu/r/K 01 (c2c-).cbr",
+        "exact": 1,
+        "median": [1920, 2747],
+        "relation": "scan"
+      },
+      {
+        "id": "c",
+        "path": "_deu/r/K 01.cbr",
+        "exact": 2,
+        "median": [2048, 2900],
+        "relation": "scan"
+      },
+      {
+        "id": "d",
+        "path": "_deu/r/K_01.cbr",
+        "exact": 2,
+        "median": [2048, 2900],
+        "relation": "scan"
+      }
+    ],
+    "pairs": [
+      {
+        "a": "a",
+        "b": "c",
+        "cover": [0.94, 0.96],
+        "gaps": [
+          ["middle", 1, 1],
+          ["end", 1, 0]
+        ]
+      },
+      {
+        "a": "a",
+        "b": "d",
+        "cover": [0.94, 0.96],
+        "gaps": [
+          ["middle", 1, 1],
+          ["end", 1, 0]
+        ]
+      },
+      {
+        "a": "b",
+        "b": "c",
+        "cover": [0.94, 0.96],
+        "gaps": [
+          ["middle", 1, 1],
+          ["end", 1, 0]
+        ]
+      },
+      {
+        "a": "b",
+        "b": "d",
+        "cover": [0.94, 0.96],
+        "gaps": [
+          ["middle", 1, 1],
+          ["end", 1, 0]
+        ]
+      }
+    ],
+    "keep": "d",
+    "reason": "nameStyle",
+    "remove": ["a", "b", "c"],
+    "suggested": []
+  },
+  {
+    "name": "the scan with clearly larger pages is never marked unseen",
+    "options": { "markScan": true },
+    "rules": ["nameStyle"],
+    "members": [
+      { "id": "a", "path": "K_01.cbr", "median": [1000, 1500], "relation": "scan" },
+      { "id": "b", "path": "K 01.cbr", "median": [2048, 2900], "relation": "scan" }
+    ],
+    "pairs": [{ "a": "a", "b": "b", "cover": [1, 1], "gaps": [] }],
+    "keep": "a",
+    "reason": "nameStyle",
+    "remove": [],
+    "suggested": ["b"]
+  },
+  {
+    "name": "another top folder may be another language: a suggestion",
+    "options": { "markScan": true },
+    "rules": ["shortestPath"],
+    "members": [
+      { "id": "a", "path": "_deu/K 01.cbr", "relation": "scan" },
+      { "id": "b", "path": "_eng/x/K 01.cbr", "relation": "scan" }
+    ],
+    "pairs": [{ "a": "a", "b": "b", "cover": [1, 1], "gaps": [] }],
+    "keep": "a",
+    "reason": "shortestPath",
+    "remove": [],
+    "suggested": ["b"]
+  },
+  {
     "name": "the same, marked when the user asked for it",
     "options": { "markScan": true },
     "members": [
@@ -59,8 +164,8 @@
     "pairs": [{ "a": "a", "b": "b", "cover": [1, 0.98], "gaps": [["middle", 0, 1]] }],
     "keep": "b",
     "reason": "complete",
-    "remove": ["a"],
-    "suggested": []
+    "remove": [],
+    "suggested": ["a"]
   },
   {
     "name": "the copy has a page the kept one lacks: never marked unseen",
@@ -195,7 +300,7 @@
     "members": [
       { "id": "g", "path": "g.cbz", "relation": "contained" },
       { "id": "a", "path": "x/a.cbz", "relation": "scan" },
-      { "id": "b", "path": "y/deep/a.cbz", "relation": "scan" }
+      { "id": "b", "path": "x/deep/a.cbz", "relation": "scan" }
     ],
     "pairs": [
       { "a": "a", "b": "b" },

@@ -142,6 +142,8 @@ describe('DuplicatesStore – the search (design 010)', () => {
       groups: 2,
       books: 5,
       toRemove: 1,
+      groupsToRemove: 1,
+      suggested: 1,
       bytes: 70,
       undecided: 1,
       onlyShown: 0,

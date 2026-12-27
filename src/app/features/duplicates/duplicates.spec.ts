@@ -128,8 +128,8 @@ describe('FindDuplicatesDialog', () => {
     expect(checks[2].checked).toBe(true);
     checks[3].click();
     expect(TestBed.inject(SettingsStore).get('duplicates.name')).toBe(false);
-    // marking copies with the same pages is a deliberate choice
-    expect(checks[5].checked).toBe(false);
+    // another scan with nearly all pages is marked (1.4.1), unless switched off
+    expect(checks[5].checked).toBe(true);
     const mark = checks[4];
     expect(mark.checked).toBe(true);
     mark.click();
@@ -297,7 +297,7 @@ describe('DuplicatesView', () => {
     await update();
     expect(el.querySelector('#cc-dup-title')?.textContent).toBe('Duplicates · Comics');
     expect(el.querySelector('.summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      '2 groups, 4 books · 1 to remove (2 MB) · 1 undecided',
+      '2 groups, 4 books · 1 to remove from 1 group (2 MB) · 1 undecided',
     );
     const groups = el.querySelector<HTMLElement>('.groups')!;
     expect(groups.getAttribute('role')).toBe('listbox');
@@ -470,7 +470,7 @@ describe('DuplicatesView', () => {
       'Stays – because: the preferred format',
       'To be removed',
     ]);
-    expect(el.querySelector('.summary')?.textContent).toContain('1 to remove (2 MB)');
+    expect(el.querySelector('.summary')?.textContent).toContain('1 to remove from 1 group (2 MB)');
     expect([...el.querySelectorAll('.copy button')].map((b) => b.textContent?.trim())).toEqual([
       'Read',
       'Keep this one',
@@ -497,11 +497,11 @@ describe('DuplicatesView', () => {
     const { el, update, button } = mount(DuplicatesView);
     await update();
     const bar = () => [...el.querySelectorAll('.bar button')].map((b) => b.textContent?.trim());
-    expect(bar()).toEqual(['More…', 'Close', 'Clean up 1 copy (2 MB)…']);
+    expect(bar()).toEqual(['More…', 'Close', 'Clean up 1 copy from 1 group (2 MB)…']);
     button('More…')!.click();
     await update();
     expect(bar().slice(0, 4)).toEqual(['Rules…', 'Apply rules', 'Export script…', 'Less']);
-    button('Clean up 1 copy (2 MB)…')!.click();
+    button('Clean up 1 copy from 1 group (2 MB)…')!.click();
     expect(dialogs.open()).toBe('dedupe');
     // the way to the rules leads to the rules
     button('Rules…')!.click();

@@ -5,7 +5,10 @@
     <p class="summary" role="status">
       {{ t.summary(s.groups, s.books) }}
       @if (s.toRemove) {
-        · {{ t.toRemove(s.toRemove, s.bytes) }}
+        · {{ t.toRemove(s.toRemove, s.groupsToRemove, s.bytes) }}
+      }
+      @if (s.suggested) {
+        · {{ t.suggested(s.suggested) }}
       }
       @if (s.undecided) {
         · {{ t.undecided(s.undecided) }}
@@ -38,7 +41,7 @@
     <button type="button" class="btn" (click)="close()">{{ t.close }}</button>
     @if (dup.canRemove()) {
       <button type="button" class="btn primary" [disabled]="!s.toRemove" (click)="askDelete()">
-        {{ t.cleanUp(dup.cleanable().books, dup.cleanable().bytes) }}
+        {{ t.cleanUp(dup.cleanable().books, dup.cleanable().groups, dup.cleanable().bytes) }}
       </button>
     } @else {
       <button type="button" class="btn primary" [disabled]="!s.toRemove" (click)="openScript()">
@@ -87,7 +90,12 @@
         }
       </ul>
       <section class="group-view" [attr.aria-label]="copiesLabel()">
-        <h3>{{ copiesLabel() }}</h3>
+        <h3>
+          {{ copiesLabel() }}
+          @if (dup.decision()?.keep) {
+            · {{ t.groupPlan(dup.decision()!.remove.length, dup.decision()!.suggested.length) }}
+          }
+        </h3>
         <ul
           class="copies"
           role="listbox"

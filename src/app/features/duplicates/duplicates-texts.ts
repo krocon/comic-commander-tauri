@@ -42,7 +42,7 @@ const EN = {
   markSimilar:
     'Mark copies with the same pages for removal right away (otherwise only identical files – the others you confirm per group)',
   markScan:
-    'Mark another scan of the same volume, too, when at least 90 % of the pages agree (black and white or another language may look the same)',
+    'Mark another scan of the same volume, too, when at least 90 % of the pages agree (only below the same top folder, never the one with larger pages; black and white or another language may look the same)',
   scope: 'Where to look',
   scopeAll: (n: number) => `The whole category (${books(n)})`,
   scopePart: (name: string, n: number) => `Only “${name}” (${books(n)})`,
@@ -126,7 +126,12 @@ const EN = {
   // result view
   viewTitle: (category: string) => `Duplicates · ${category}`,
   summary: (g: number, b: number) => `${groups(g)}, ${books(b)}`,
-  toRemove: (n: number, size: number) => `${num(n)} to remove (${bytes(size)})`,
+  /** Over all groups: one book per group stays. */
+  toRemove: (n: number, from: number, size: number) =>
+    `${num(n)} to remove from ${groups(from)} (${bytes(size)})`,
+  suggested: (n: number) => `${num(n)} for you to decide`,
+  groupPlan: (remove: number, open: number) =>
+    `1 stays, ${num(remove)} to remove${open ? `, ${num(open)} for you to decide` : ''}`,
   undecided: (n: number) => `${num(n)} undecided`,
   groupsLabel: 'Groups',
   copiesLabel: (pos: number, count: number, kind: string) =>
@@ -186,8 +191,8 @@ const EN = {
   unmark: 'Do not remove',
   read: 'Read',
   applyRules: 'Apply rules',
-  cleanUp: (n: number, size: number) =>
-    n === 0 ? 'Clean up…' : `Clean up ${copies(n)} (${bytes(size)})…`,
+  cleanUp: (n: number, from: number, size: number) =>
+    n === 0 ? 'Clean up…' : `Clean up ${copies(n)} from ${groups(from)} (${bytes(size)})…`,
   more: 'More…',
   less: 'Less',
   advanced: 'Advanced: what to look for and which copy stays',

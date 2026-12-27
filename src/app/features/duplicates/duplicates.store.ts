@@ -553,8 +553,9 @@ export class DuplicatesStore {
 
   /** What "clean up" would take now: a server leaves copies that are not certain. */
   readonly cleanable = computed(() => {
-    const all = this.planFor(this.canTrash ? 'trash' : 'move').flatMap((g) => g.remove);
-    return { books: all.length, bytes: all.reduce((n, r) => n + r.size, 0) };
+    const plan = this.planFor(this.canTrash ? 'trash' : 'move');
+    const all = plan.flatMap((g) => g.remove);
+    return { groups: plan.length, books: all.length, bytes: all.reduce((n, r) => n + r.size, 0) };
   });
 
   /** The folder copies are moved to (desktop app). */

@@ -24,8 +24,10 @@ import { BookEntry, BookFormat } from '../../core/scan/scan.models';
  * switched `markSimilar` on, a copy whose pages look the same: the comparison of four pages can
  * be fooled by books that look alike (found in the E2E test with pages of one plain gradient),
  * and the copy would go to the trash without anyone having looked at the group. The same goes
- * for another scan of the volume (`markScan`, design 018 E6): all pages agree, but black and
- * white against colour or another language look the same to the comparison.
+ * for another scan of the volume (`markScan`, design 018 E6, on by default since 1.4.1): all pages
+ * agree, but black and white against colour or another language look the same to the comparison.
+ * So it is only marked below the same top folder (languages often have one each), and never when
+ * its pages are clearly larger than those of the kept one.
  *
  * A book that is contained in another one or shares only a part with it is no copy: no rule
  * looks at it, and it can never be kept or marked.
@@ -301,7 +303,7 @@ export interface DecideOptions {
   formatOrder?: readonly BookFormat[];
   /** Also mark copies that have the same pages (not the same bytes). Default: no. */
   markSimilar?: boolean;
-  /** Also mark another scan of the volume when (nearly) all pages agree (018 E6). Default: no. */
+  /** Also mark another scan of the volume when (nearly) all pages agree (018 E6). */
   markScan?: boolean;
   /** What the rule `nameStyle` prefers. */
   nameStyle?: NameStyle;
@@ -380,6 +382,20 @@ function sureScan(copy: Comparison): boolean {
   return copy.cover >= 0.9 && copy.coverOther >= 0.9 && lacksNothing(copy);
 }
 
+/** The first folder below the category; '' = the book lies in the category itself. */
+function topFolder(book: BookEntry): string {
+  const parts = book.relPath.split('/');
+  return parts.length > 1 ? parts[0] : '';
+}
+
+/** Another scan to mark unseen: not one of another top folder, not the better one of the two. */
+function lesserScan(copy: Candidate, keep: Candidate): boolean {
+  const [a, b] = [topFolder(copy.book), topFolder(keep.book)];
+  if (a !== '' && b !== '' && a !== b) return false;
+  const [mine, kept] = [medianPixels(copy.member), medianPixels(keep.member)];
+  return mine === null || kept === null || kept >= mine * SAME_PIXELS;
+}
+
 /** The kept book has every page the copy has – but for a page of the scanner at an end. */
 function lacksNothing(copy: Comparison): boolean {
   return !copy.gaps.some((g) => lacking(g.at, g.theirs, g.mine) > 0);
@@ -413,7 +429,7 @@ function split(
     }
     if (relation === 'scan' && compared && !losesPages(c, keep)) {
       sure =
-        (options.markScan === true && sureScan(compared)) ||
+        (options.markScan === true && sureScan(compared) && lesserScan(c, keep)) ||
         (options.markSimilar === true &&
           lookAlike(c.member, keep.member) &&
           lacksNothing(compared));
@@ -430,6 +446,10 @@ export interface DupSummary {
   /** Copies marked for the trash and their bytes. */
   toRemove: number;
   bytes: number;
+  /** Groups `toRemove` comes from: in each of them one book stays. */
+  groupsToRemove: number;
+  /** Copies the rules would remove but that wait for the user. */
+  suggested: number;
   /** Groups without a kept book. */
   undecided: number;
   /** Groups with nothing to decide: a book in another one, or parts of it. */
@@ -446,6 +466,8 @@ export function summarize(
     books: 0,
     toRemove: 0,
     bytes: 0,
+    groupsToRemove: 0,
+    suggested: 0,
     undecided: 0,
     onlyShown: 0,
   };
@@ -460,6 +482,8 @@ export function summarize(
       out.undecided++;
       continue;
     }
+    if (d.remove.length > 0) out.groupsToRemove++;
+    out.suggested += d.suggested.length;
     for (const id of d.remove) {
       out.toRemove++;
       out.bytes += books.get(id)?.size ?? 0;

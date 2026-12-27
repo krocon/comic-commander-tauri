@@ -160,7 +160,7 @@
   },
   "duplicates.markScan": {
     "type": "bool",
-    "default": false,
+    "default": true,
     "scope": "app"
   },
   "duplicates.rules": {
