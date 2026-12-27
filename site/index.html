@@ -369,7 +369,7 @@
             <p class="lead">Every book as its cover, edge to edge.</p>
             <p>Scroll through the whole collection, by series or by folder. A series shows the cover of its first volume, the number of volumes and how far you have read.</p>
             <ul>
-              <li>Filter as you type: <code>asterix -album</code>, <code>series:</code>, <code>year:1990-1999</code>, <code>writer:</code></li>
+              <li>Filter as you type: <code>asterix -album</code>, <code>"red empress"</code>, <code>series:</code>, <code>year:1990-1999</code>, <code>writer:</code></li>
               <li>Sort by series and number, name, date or size</li>
               <li>Cover size, filter and position are kept per category</li>
             </ul>
@@ -423,7 +423,7 @@
             <li><b>Keyboard first</b>Every function is an action with a shortcut, in the menu and in the command palette. Your own keys in <code>keymap.json</code>.</li>
             <li><b>Natural order</b><i>Volume 2</i> comes before <i>Volume 10</i>; umlauts are found in either Unicode form.</li>
             <li><b>Coming from comiccommander?</b>Import your old <code>config.json</code> with a preview; existing thumbnails are used.</li>
-            <li><b>Find duplicates</b>The same file twice, the same book as CBR and CBZ, <i>Band 01</i> next to <i>Band 1</i>: compare the copies by their covers and move the spare ones to the trash – every file is checked again right before.</li>
+            <li><b>Find duplicates</b>The same file twice, the same book as CBR and CBZ, the same volume in another scan, <i>Band 01</i> next to <i>Band 1</i>: rules suggest which copy stays, the spare ones go to the trash or into a folder of your choice – every file is checked again right before.</li>
             <li><b>Settings, your way</b>Cover size, titles under the covers, reader defaults, cache limits – every change works at once. Five colour schemes, two of them made for comics: Paper and Ink.</li>
             <li><b>English and German</b>Switch the language while the app runs – texts, menus, numbers and dates follow.</li>
             <li><b>On your NAS</b>The same app as a small server in a Docker container, also on Unraid: the collection stays on the NAS, you read in the browser of any device.</li>
@@ -501,7 +501,7 @@
           </details>
           <details>
             <summary>Does it change my comic files?</summary>
-            <p>No. Comic Commander only reads your books. Covers, scan results and unpacked pages are kept in the app's own cache folder, reading positions in its settings folder. Two things happen only when you ask for them: moving duplicate copies to the trash, and – a setting that is off by default – saving new covers next to their books.</p>
+            <p>No. Comic Commander only reads your books. Covers, scan results and unpacked pages are kept in the app's own cache folder, reading positions in its settings folder. Two things happen only when you ask for them: moving duplicate copies to the trash or into a folder, and – a setting that is off by default – saving new covers next to their books.</p>
           </details>
           <details>
             <summary>Which formats can it read?</summary>
@@ -525,11 +525,11 @@
           </details>
           <details>
             <summary>Can it run on my NAS?</summary>
-            <p>Yes – as a server in a Docker container, for example on Unraid. The collection is mounted read-only, you browse and read in the browser of a PC, tablet or phone. The server never deletes or changes a book; duplicates are only shown there, removing them is left to the desktop app. The ready-made image is <code>ghcr.io/krocon/comic-commander</code>; one command starts it (see the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">server guide</a>).</p>
+            <p>Yes – as a server in a Docker container, for example on Unraid. The collection can be mounted read-only, you browse and read in the browser of a PC, tablet or phone. The server never deletes or changes a book. For duplicates it writes a script you run yourself; if you allow it with a password and a writable collection, it moves the spare copies into a folder. The ready-made image is <code>ghcr.io/krocon/comic-commander</code>; one command starts it (see the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">server guide</a>).</p>
           </details>
           <details>
             <summary>How does it find duplicates?</summary>
-            <p>In three steps: identical files by their checksum, the same book in another file or format by comparing its first pages, and books with the same name such as <i>Band 01.cbr</i> and <i>Band 1.cbz</i>. You see each group side by side with covers, format, size and pages; rules suggest which copy stays, you decide. Spare copies go to the trash of your system, never straight to deletion, and a file that changed since the search is left alone.</p>
+            <p>In four steps: identical files by their checksum, the same book in another file or format by comparing its first pages, the same volume in another scan by comparing all pages, and books with the same name such as <i>Band 01.cbr</i> and <i>Band 1.cbz</i>. You see each group side by side with covers, format, size and pages; rules suggest which copy stays, you decide. Spare copies go to the trash of your system or into a folder you choose, never straight to deletion, and a file that changed since the search is left alone.</p>
           </details>
         </div>
       </section>
