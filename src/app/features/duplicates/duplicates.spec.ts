@@ -111,6 +111,10 @@ describe('FindDuplicatesDialog', () => {
     await update();
     expect(el.querySelector('[role=dialog]')).not.toBeNull();
     expect(el.textContent).toContain('Looks for books of “Comics”');
+    // only the content scrolls, never the buttons: they stay in reach in a small window
+    expect(el.querySelector('.body .rules')).not.toBeNull();
+    expect(el.querySelector('.footer')).not.toBeNull();
+    expect(el.querySelector('.body .footer')).toBeNull();
     const checks = [...el.querySelectorAll<HTMLInputElement>('fieldset input[type=checkbox]')];
     expect(checks[0].disabled && checks[0].checked).toBe(true);
     expect(checks[2].checked).toBe(true);
