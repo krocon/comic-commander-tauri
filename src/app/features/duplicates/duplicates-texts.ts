@@ -186,13 +186,16 @@ const EN = {
   unmark: 'Do not remove',
   read: 'Read',
   applyRules: 'Apply rules',
-  delete: (n: number) => (n === 0 ? 'Clean up…' : `Clean up ${num(n)}…`),
-  moveAside: (n: number) => (n === 0 ? 'Move aside…' : `Move ${num(n)} aside…`),
+  cleanUp: (n: number, size: number) =>
+    n === 0 ? 'Clean up…' : `Clean up ${copies(n)} (${bytes(size)})…`,
+  more: 'More…',
+  less: 'Less',
+  advanced: 'Advanced: what to look for and which copy stays',
   script: 'Export script…',
   rules: 'Rules…',
   help: 'Enter keeps a copy, Space marks one, Delete cleans up the marked copies.',
   webNote:
-    'Enter keeps a copy, Space marks one. This server does not remove books: export a script and run it yourself, or use the desktop app.',
+    'Enter keeps a copy, Space marks one. This server has no folder for duplicates: export a script and run it yourself, or name a folder (server guide, “Cleaning up duplicates”).',
   empty: 'No duplicates left.',
   // confirmation
   dedupeTitle: { trash: 'Clean up duplicates', move: 'Move to the duplicates folder' },

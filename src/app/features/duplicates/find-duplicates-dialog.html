@@ -1,4 +1,4 @@
-<app-modal [heading]="t.findTitle" width="72rem" [fill]="true" (closed)="close()">
+<app-modal [heading]="t.findTitle" width="72rem" [fill]="dup.advanced()" (closed)="close()">
   @if (dup.running()) {
     <div class="body">
       @let p = dup.progress();
@@ -68,157 +68,154 @@
           }
         </div>
       }
-      <div class="columns">
-        <div class="column">
-          @if (part; as p) {
+      @if (!dup.advanced()) {
+        <ng-container [ngTemplateOutlet]="scope" />
+      }
+      <button
+        type="button"
+        class="btn advanced"
+        [attr.aria-expanded]="dup.advanced()"
+        (click)="dup.advanced.set(!dup.advanced())"
+      >
+        <i
+          class="fa"
+          [class.fa-caret-right]="!dup.advanced()"
+          [class.fa-caret-down]="dup.advanced()"
+          aria-hidden="true"
+        ></i>
+        {{ t.advanced }}
+      </button>
+      @if (dup.advanced()) {
+        <div class="columns">
+          <div class="column">
+            <ng-container [ngTemplateOutlet]="scope" />
             <fieldset>
-              <legend>{{ t.scope }}</legend>
+              <legend>{{ t.stages }}</legend>
               <label class="check">
-                <input
-                  type="radio"
-                  name="cc-dup-scope"
-                  [checked]="!onlyPart()"
-                  (change)="onlyPart.set(false)"
-                />
-                <span>{{ t.scopeAll(bookCount) }}</span>
+                <input type="checkbox" checked disabled />
+                <span>{{ t.stageIdentical }}</span>
               </label>
               <label class="check">
                 <input
-                  type="radio"
-                  name="cc-dup-scope"
-                  [checked]="onlyPart()"
-                  (change)="onlyPart.set(true)"
+                  type="checkbox"
+                  [checked]="dup.options().similar"
+                  (change)="setStage('duplicates.similar', $event)"
                 />
-                <span>{{ t.scopePart(p.name, p.bookIds.length) }}</span>
+                <span>{{ t.stageSimilar }}</span>
+              </label>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  [checked]="dup.options().scan"
+                  (change)="setStage('duplicates.scan', $event)"
+                />
+                <span>{{ t.stageScan }}</span>
+              </label>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  [checked]="dup.options().name"
+                  (change)="setStage('duplicates.name', $event)"
+                />
+                <span>{{ t.stageName }}</span>
+              </label>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  [checked]="settings.values()['duplicates.markSimilar']"
+                  [disabled]="!dup.options().similar"
+                  (change)="setMark('duplicates.markSimilar', $event)"
+                />
+                <span>{{ t.markSimilar }}</span>
+              </label>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  [checked]="settings.values()['duplicates.markScan']"
+                  [disabled]="!dup.options().scan"
+                  (change)="setMark('duplicates.markScan', $event)"
+                />
+                <span>{{ t.markScan }}</span>
+              </label>
+              <label class="line">
+                <span>{{ t.threshold }}</span>
+                <select
+                  class="input"
+                  [disabled]="!dup.options().similar"
+                  (change)="setThreshold($event)"
+                >
+                  @for (step of thresholds; track step[0]) {
+                    <option [value]="step[0]" [selected]="thresholdStep() === step[0]">
+                      {{ t.thresholds[step[0]] }}
+                    </option>
+                  }
+                </select>
               </label>
             </fieldset>
-          }
+          </div>
           <fieldset>
-            <legend>{{ t.stages }}</legend>
-            <label class="check">
-              <input type="checkbox" checked disabled />
-              <span>{{ t.stageIdentical }}</span>
-            </label>
-            <label class="check">
-              <input
-                type="checkbox"
-                [checked]="dup.options().similar"
-                (change)="setStage('duplicates.similar', $event)"
-              />
-              <span>{{ t.stageSimilar }}</span>
-            </label>
-            <label class="check">
-              <input
-                type="checkbox"
-                [checked]="dup.options().scan"
-                (change)="setStage('duplicates.scan', $event)"
-              />
-              <span>{{ t.stageScan }}</span>
-            </label>
-            <label class="check">
-              <input
-                type="checkbox"
-                [checked]="dup.options().name"
-                (change)="setStage('duplicates.name', $event)"
-              />
-              <span>{{ t.stageName }}</span>
-            </label>
-            <label class="check">
-              <input
-                type="checkbox"
-                [checked]="settings.values()['duplicates.markSimilar']"
-                [disabled]="!dup.options().similar"
-                (change)="setMark('duplicates.markSimilar', $event)"
-              />
-              <span>{{ t.markSimilar }}</span>
-            </label>
-            <label class="check">
-              <input
-                type="checkbox"
-                [checked]="settings.values()['duplicates.markScan']"
-                [disabled]="!dup.options().scan"
-                (change)="setMark('duplicates.markScan', $event)"
-              />
-              <span>{{ t.markScan }}</span>
-            </label>
+            <legend>{{ t.rulesTitle }}</legend>
+            <p class="hint">{{ t.rulesHint }}</p>
+            <ol class="rules">
+              @for (r of dup.rules(); track r.kind; let i = $index; let last = $last) {
+                <li>
+                  <label class="check">
+                    <input type="checkbox" [checked]="r.on" (change)="toggleRule(i, $event)" />
+                    <span>{{ t.rule[r.kind] }}</span>
+                  </label>
+                  <button
+                    type="button"
+                    class="btn small"
+                    [disabled]="i === 0"
+                    [attr.aria-label]="t.ruleUp(t.rule[r.kind])"
+                    (click)="moveRule(i, -1)"
+                  >
+                    <i class="fa fa-arrow-up" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn small"
+                    [disabled]="last"
+                    [attr.aria-label]="t.ruleDown(t.rule[r.kind])"
+                    (click)="moveRule(i, 1)"
+                  >
+                    <i class="fa fa-arrow-down" aria-hidden="true"></i>
+                  </button>
+                </li>
+              }
+            </ol>
+            <div class="line">
+              <span id="cc-dup-formats">{{ t.formatOrder }}</span>
+              <span class="formats" role="group" aria-labelledby="cc-dup-formats">
+                @for (f of dup.formatOrder(); track f; let i = $index) {
+                  <button
+                    type="button"
+                    class="btn small"
+                    [disabled]="i === 0"
+                    [attr.aria-label]="t.formatUp(f.toUpperCase())"
+                    (click)="preferFormat(i)"
+                  >
+                    {{ f.toUpperCase() }}
+                  </button>
+                }
+              </span>
+            </div>
             <label class="line">
-              <span>{{ t.threshold }}</span>
-              <select
-                class="input"
-                [disabled]="!dup.options().similar"
-                (change)="setThreshold($event)"
-              >
-                @for (step of thresholds; track step[0]) {
-                  <option [value]="step[0]" [selected]="thresholdStep() === step[0]">
-                    {{ t.thresholds[step[0]] }}
+              <span>{{ t.nameStyle }}</span>
+              <select class="input" (change)="setNameStyle($event)">
+                @for (style of nameStyles; track style) {
+                  <option
+                    [value]="style"
+                    [selected]="settings.values()['duplicates.nameStyle'] === style"
+                  >
+                    {{ t.nameStyles[style] }}
                   </option>
                 }
               </select>
             </label>
           </fieldset>
         </div>
-        <fieldset>
-          <legend>{{ t.rulesTitle }}</legend>
-          <p class="hint">{{ t.rulesHint }}</p>
-          <ol class="rules">
-            @for (r of dup.rules(); track r.kind; let i = $index; let last = $last) {
-              <li>
-                <label class="check">
-                  <input type="checkbox" [checked]="r.on" (change)="toggleRule(i, $event)" />
-                  <span>{{ t.rule[r.kind] }}</span>
-                </label>
-                <button
-                  type="button"
-                  class="btn small"
-                  [disabled]="i === 0"
-                  [attr.aria-label]="t.ruleUp(t.rule[r.kind])"
-                  (click)="moveRule(i, -1)"
-                >
-                  <i class="fa fa-arrow-up" aria-hidden="true"></i>
-                </button>
-                <button
-                  type="button"
-                  class="btn small"
-                  [disabled]="last"
-                  [attr.aria-label]="t.ruleDown(t.rule[r.kind])"
-                  (click)="moveRule(i, 1)"
-                >
-                  <i class="fa fa-arrow-down" aria-hidden="true"></i>
-                </button>
-              </li>
-            }
-          </ol>
-          <div class="line">
-            <span id="cc-dup-formats">{{ t.formatOrder }}</span>
-            <span class="formats" role="group" aria-labelledby="cc-dup-formats">
-              @for (f of dup.formatOrder(); track f; let i = $index) {
-                <button
-                  type="button"
-                  class="btn small"
-                  [disabled]="i === 0"
-                  [attr.aria-label]="t.formatUp(f.toUpperCase())"
-                  (click)="preferFormat(i)"
-                >
-                  {{ f.toUpperCase() }}
-                </button>
-              }
-            </span>
-          </div>
-          <label class="line">
-            <span>{{ t.nameStyle }}</span>
-            <select class="input" (change)="setNameStyle($event)">
-              @for (style of nameStyles; track style) {
-                <option
-                  [value]="style"
-                  [selected]="settings.values()['duplicates.nameStyle'] === style"
-                >
-                  {{ t.nameStyles[style] }}
-                </option>
-              }
-            </select>
-          </label>
-        </fieldset>
-      </div>
+      }
     </div>
     <div class="footer">
       @if (dup.hasResult() && dup.summary().groups > 0) {
@@ -240,3 +237,29 @@
     </div>
   }
 </app-modal>
+
+<ng-template #scope>
+  @if (part; as p) {
+    <fieldset>
+      <legend>{{ t.scope }}</legend>
+      <label class="check">
+        <input
+          type="radio"
+          name="cc-dup-scope"
+          [checked]="!onlyPart()"
+          (change)="onlyPart.set(false)"
+        />
+        <span>{{ t.scopeAll(bookCount) }}</span>
+      </label>
+      <label class="check">
+        <input
+          type="radio"
+          name="cc-dup-scope"
+          [checked]="onlyPart()"
+          (change)="onlyPart.set(true)"
+        />
+        <span>{{ t.scopePart(p.name, p.bookIds.length) }}</span>
+      </label>
+    </fieldset>
+  }
+</ng-template>

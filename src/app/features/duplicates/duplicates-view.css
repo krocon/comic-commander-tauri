@@ -45,6 +45,11 @@
   flex: 1;
 }
 
+.more {
+  display: flex;
+  gap: var(--space-2);
+}
+
 .empty {
   margin: auto;
   color: var(--color-text-muted);

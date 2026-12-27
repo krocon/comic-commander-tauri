@@ -165,6 +165,9 @@ export class DuplicatesStore {
   );
   readonly hasResult = computed(() => this.phase() === 'done' && this.categoryId() !== null);
 
+  /** The kinds of match and the rules are shown in the search dialog: most people need neither. */
+  readonly advanced = signal(false);
+
   // --- the view -----------------------------------------------------------------------------
   readonly viewOpen = signal(false);
   private readonly groupCursor = signal(0);
@@ -547,6 +550,12 @@ export class DuplicatesStore {
       .map((g) => ({ ...g, remove: g.remove.filter((r) => isCertain(r.relation)) }))
       .filter((g) => g.remove.length > 0);
   }
+
+  /** What "clean up" would take now: a server leaves copies that are not certain. */
+  readonly cleanable = computed(() => {
+    const all = this.planFor(this.canTrash ? 'trash' : 'move').flatMap((g) => g.remove);
+    return { books: all.length, bytes: all.reduce((n, r) => n + r.size, 0) };
+  });
 
   /** The folder copies are moved to (desktop app). */
   setMoveDir(path: string): void {

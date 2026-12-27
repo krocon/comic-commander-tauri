@@ -66,17 +66,28 @@ Comic Commander schreibt nur nach `/config` (und in den Dubletten-Ordner, wenn d
 
 ## Duplikate aufräumen
 
-Beide Wege erklärt [`server-de.md`](server-de.md#duplikate-aufräumen). Auf Unraid:
+**Der kurze Weg: ein Klick im Browser.** Einmal einrichten:
 
-- **Skript**: „Anfang der Pfade ersetzen“ von `/comics` auf den Host-Pfad des Shares, z. B.
-  `/mnt/user/Media/comics`; Ordner für die Exemplare z. B. `/mnt/user/Media/comics/_Dubletten`. „Auf dem Server
-  ablegen“ (nur mit **Password**, sonst „Herunterladen“) schreibt das Skript nach `/mnt/user/appdata/comic-commander/exports/`; ausführen im Unraid-Terminal mit
-  `sh <Datei>`.
-- **Verschieben durch den Server**: **Comics** auf „Read/Write“ stellen, ein **Password** setzen, im Share einen leeren
-  Ordner `_Dubletten` anlegen und `/comics/_Dubletten` als **Duplicates folder** eintragen (unter „Show more
-  settings …“). Einem Container, der vor dem 27.12.2026 installiert wurde, kann das Feld fehlen: dann über „Add another
-  Path, Port, Variable …“ eine **Variable** mit dem Key `CC_DUPLICATES_MOVE_DIR` und demselben Wert ergänzen. Der
-  Ordner muss im eingehängten Share selbst liegen. PUID/PGID braucht dort Schreibrechte.
+1. Einen leeren Ordner für die Exemplare **neben** den Comics anlegen, z. B. `/mnt/user/Media/comics/_Dubletten` neben
+   `/mnt/user/Media/comics/deutsch`. PUID/PGID (`99`/`100`) braucht in beiden Schreibrechte.
+2. In den Container-Einstellungen **Comics** auf den Ordner legen, der beide enthält (`/mnt/user/Media/comics`), und
+   auf „Read/Write“ stellen. Ein **Password** setzen. Als **Duplicates folder** `/comics/_Dubletten` eintragen (unter
+   „Show more settings …“; einem Container, der vor dem 27.12.2026 installiert wurde, kann das Feld fehlen: dann eine
+   **Variable** mit dem Key `CC_DUPLICATES_MOVE_DIR` ergänzen).
+3. War vorher nur `deutsch` eingehängt? Dann in der App den Ordner der Kategorie neu wählen: `/comics/deutsch`.
+   Lesepositionen hängen am Pfad eines Buchs und beginnen von vorn.
+
+Ab dann: **Datei → Duplikate finden … → Suchen → … Gruppen zeigen → … Exemplare aufräumen**. Hänge den Ordner für die
+Exemplare nicht als eigenen Pfad ein: Das gilt als anderes Laufwerk, und der Server benennt nur um, er kopiert nie.
+Verschoben werden nur sichere Treffer (dieselbe Datei oder durchgehend dieselben Seiten), gelöscht wird nie ein Buch –
+den Ordner leerst du.
+
+**Mit einer nur lesbaren Sammlung** geht es über ein Skript: „Skript exportieren …“, „Anfang der Pfade ersetzen“ von
+`/comics` auf den Host-Pfad, z. B. `/mnt/user/Media/comics`; Ordner für die Exemplare z. B.
+`/mnt/user/Media/comics/_Dubletten`. „Auf dem Server ablegen“ (nur mit **Password**, sonst „Herunterladen“) schreibt es
+nach `/mnt/user/appdata/comic-commander/exports/`; ausführen im Unraid-Terminal mit `sh <Datei>`.
+
+Beide Wege erklärt [`server-de.md`](server-de.md#duplikate-aufräumen).
 
 Beide Wege sind auf einem echten Unraid-Server noch nicht ausprobiert. Kennt das Dateisystem der User Shares (shfs)
 kein Umbenennen ohne Ersetzen, verlinkt der Server die Datei zuerst unter dem neuen Namen oder prüft, ob der Name frei

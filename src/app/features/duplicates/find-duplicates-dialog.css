@@ -32,6 +32,10 @@ p {
   min-width: 0;
 }
 
+.btn.advanced {
+  align-self: flex-start;
+}
+
 .hint,
 .counts,
 .where,

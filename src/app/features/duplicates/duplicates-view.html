@@ -15,17 +15,36 @@
       }
     </p>
     <span class="grow"></span>
-    <button type="button" class="btn" (click)="openRules()">{{ t.rules }}</button>
-    <button type="button" class="btn" (click)="dup.applyRules()">{{ t.applyRules }}</button>
-    <button type="button" class="btn" [disabled]="!s.toRemove" (click)="openScript()">
-      {{ t.script }}
+    @if (more()) {
+      <span class="more" id="cc-dup-more">
+        <button type="button" class="btn" (click)="openRules()">{{ t.rules }}</button>
+        <button type="button" class="btn" (click)="dup.applyRules()">{{ t.applyRules }}</button>
+        @if (dup.canRemove()) {
+          <button type="button" class="btn" [disabled]="!s.toRemove" (click)="openScript()">
+            {{ t.script }}
+          </button>
+        }
+      </span>
+    }
+    <button
+      type="button"
+      class="btn"
+      [attr.aria-expanded]="more()"
+      aria-controls="cc-dup-more"
+      (click)="more.set(!more())"
+    >
+      {{ more() ? t.less : t.more }}
     </button>
+    <button type="button" class="btn" (click)="close()">{{ t.close }}</button>
     @if (dup.canRemove()) {
       <button type="button" class="btn primary" [disabled]="!s.toRemove" (click)="askDelete()">
-        {{ dup.canTrash ? t.delete(s.toRemove) : t.moveAside(s.toRemove) }}
+        {{ t.cleanUp(dup.cleanable().books, dup.cleanable().bytes) }}
+      </button>
+    } @else {
+      <button type="button" class="btn primary" [disabled]="!s.toRemove" (click)="openScript()">
+        {{ t.script }}
       </button>
     }
-    <button type="button" class="btn" (click)="close()">{{ t.close }}</button>
   </header>
   <p class="help">{{ dup.canRemove() ? t.help : t.webNote }}</p>
   @if (dup.cancelled() && dup.stats(); as stats) {

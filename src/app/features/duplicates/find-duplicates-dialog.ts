@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { describeFsError } from '../../core/errors/fs-error';
 import { BookFormat } from '../../core/scan/scan.models';
@@ -24,7 +25,7 @@ const THRESHOLDS = [
  */
 @Component({
   selector: 'app-find-duplicates-dialog',
-  imports: [Modal],
+  imports: [Modal, NgTemplateOutlet],
   templateUrl: './find-duplicates-dialog.html',
   styleUrl: './find-duplicates-dialog.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

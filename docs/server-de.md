@@ -165,7 +165,7 @@ Leser `n`, `1`, `2`, `3`, `+`; die Kombinationen mit `⌘` sind dort nicht probi
 Der Server löscht nie ein Buch. Kopien wirst du auf zwei Wegen los:
 
 **Ein Skript, das du selbst ausführst** – geht auch mit einer nur lesbar eingehängten Sammlung. In der
-Duplikat-Ansicht „Skript exportieren …“ wählen, den Ordner für die Exemplare eintragen und „Anfang der Pfade ersetzen“
+Duplikat-Ansicht „Skript exportieren …“ wählen (unter „Mehr …“, wenn der Server verschieben darf), den Ordner für die Exemplare eintragen und „Anfang der Pfade ersetzen“
 einschalten: Im Container heißt die Sammlung `/comics`, auf dem Host zum Beispiel `/mnt/user/Media/comics`. Der Dialog
 zeigt die ersten Schritte und merkt sich die Pfade fürs nächste Mal (je Kategorie, in diesem Browser). „Herunterladen“ speichert die Datei auf deinem Rechner. Mit `CC_PASSWORD` gibt es auch
 „Auf dem Server ablegen“: Das schreibt sie nach `/config/exports/` (höchstens 50 Dateien und 256 MB; aufräumen musst
@@ -173,7 +173,7 @@ du dort selbst). Lies sie und führe sie
 dann auf dem Host mit `sh <Datei>` aus. Das Skript prüft jede Datei noch einmal; ein zweiter Lauf schadet nicht. Der
 Comic Commander führt nie ein Skript aus.
 
-**Den Server verschieben lassen** – ab Werk aus. Der Container braucht dann
+**Den Server verschieben lassen** – ein Klick („… Exemplare aufräumen“) und eine Rückfrage, ab Werk aus. Der Container braucht dann
 - `CC_DUPLICATES_MOVE_DIR`, z. B. `/comics/_Dubletten` – ein Ordner, den es gibt und der beim ersten Start leer ist,
 - `CC_PASSWORD` – ohne startet der Server nicht,
 - die Sammlung **beschreibbar** eingehängt (ohne `:ro`).

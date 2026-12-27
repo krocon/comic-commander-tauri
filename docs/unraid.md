@@ -65,15 +65,27 @@ Unraid's Docker FAQ applies here too: whatever an app writes into a folder that 
 
 ## Cleaning up duplicates
 
-Both ways are explained in [`server.md`](server.md#cleaning-up-duplicates). On Unraid:
+**The short way: one click in the browser.** Set it up once:
 
-- **Script**: “Replace the beginning of the paths” from `/comics` to the host path of the share, e.g.
-  `/mnt/user/Media/comics`; folder for the copies e.g. `/mnt/user/Media/comics/_Duplicates`. “Store on the server”
-  (only with a **Password**, else “Download”) puts the script into `/mnt/user/appdata/comic-commander/exports/`; run it in the Unraid terminal with `sh <file>`.
-- **Moving by the server**: switch **Comics** to “Read/Write”, set a **Password**, create an empty folder
-  `_Duplicates` in the share, and enter `/comics/_Duplicates` as **Duplicates folder** (under “Show more settings …”).
-  A container installed before 27 December 2026 may not have this field: add with “Add another Path, Port, Variable …”
-  a **Variable** with the key `CC_DUPLICATES_MOVE_DIR` and the same value. The folder has to lie in the mapped share itself. PUID/PGID needs the right to write there.
+1. Create an empty folder for the copies **beside** your comics, e.g. `/mnt/user/Media/comics/_Duplicates` next to
+   `/mnt/user/Media/comics/english`. PUID/PGID (`99`/`100`) needs the right to write in both.
+2. In the container settings map **Comics** to the folder that holds both (`/mnt/user/Media/comics`) and switch it to
+   “Read/Write”. Set a **Password**. Enter `/comics/_Duplicates` as **Duplicates folder** (under “Show more
+   settings …”; a container installed before 27 December 2026 may not have the field: add a **Variable** with the key
+   `CC_DUPLICATES_MOVE_DIR`).
+3. Did you map only `english` before? Then choose the folder of the category again in the app: `/comics/english`.
+   Reading positions belong to the path of a book and start anew.
+
+From then on: **File → Find duplicates… → Search → Show … groups → Clean up … copies**. Do not map the folder for the
+copies as a path of its own: that counts as another drive, and the server only renames, it never copies. It moves only
+copies that are certain (the same file, or the same pages throughout) and never deletes a book – you empty the folder.
+
+**With a read-only collection** the way is a script: “Export script…”, “Replace the beginning of the paths” from
+`/comics` to the host path, e.g. `/mnt/user/Media/comics`; folder for the copies e.g.
+`/mnt/user/Media/comics/_Duplicates`. “Store on the server” (only with a **Password**, else “Download”) puts it into
+`/mnt/user/appdata/comic-commander/exports/`; run it in the Unraid terminal with `sh <file>`.
+
+Both ways are explained in [`server.md`](server.md#cleaning-up-duplicates).
 
 Neither way has been tried on a real Unraid server yet. Where the file system of the user shares (shfs) does not know
 renaming without replacing, the server links the file under the new name first, or looks whether the name is free and

@@ -5,6 +5,7 @@ import {
   computed,
   ElementRef,
   inject,
+  signal,
 } from '@angular/core';
 import { CoversApi } from '../../core/covers/covers-api';
 import { comparisonOf, DupMember, Relation } from '../../core/duplicates/duplicates.models';
@@ -104,6 +105,9 @@ export class DuplicatesView {
       ? this.t.copiesLabel(this.dup.groupIndex() + 1, this.dup.groups().length, this.t.kind[g.kind])
       : '';
   });
+
+  /** Rules and the script: for who wants more than to clean up. */
+  protected readonly more = signal(false);
 
   constructor() {
     this.dup.seen();
@@ -220,6 +224,7 @@ export class DuplicatesView {
   }
 
   protected openRules(): void {
+    this.dup.advanced.set(true);
     this.dialogs.show('duplicates');
   }
 

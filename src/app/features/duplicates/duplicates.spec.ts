@@ -112,6 +112,13 @@ describe('FindDuplicatesDialog', () => {
     await update();
     expect(el.querySelector('[role=dialog]')).not.toBeNull();
     expect(el.textContent).toContain('Looks for books of “Comics”');
+    // what most people never touch is folded away
+    expect(el.querySelector('.rules')).toBeNull();
+    const advanced = el.querySelector<HTMLButtonElement>('.advanced')!;
+    expect(advanced.getAttribute('aria-expanded')).toBe('false');
+    advanced.click();
+    await update();
+    expect(advanced.getAttribute('aria-expanded')).toBe('true');
     // only the content scrolls, never the buttons: they stay in reach in a small window
     expect(el.querySelector('.body .rules')).not.toBeNull();
     expect(el.querySelector('.footer')).not.toBeNull();
@@ -203,6 +210,7 @@ describe('FindDuplicatesDialog', () => {
   it('the rules can be switched off and reordered, the formats preferred', async () => {
     const { store, dialogs } = await setup();
     dialogs.show('duplicates');
+    TestBed.inject(DuplicatesStore).advanced.set(true);
     const { el, update } = mount(FindDuplicatesDialog);
     await update();
     const label = (text: string) => el.querySelector<HTMLButtonElement>(`[aria-label="${text}"]`)!;
@@ -255,6 +263,7 @@ describe('FindDuplicatesDialog – scope and name style (design 018)', () => {
       'The whole category (4 books)',
       'Only “x” (2 books)',
     ]);
+    expect(el.querySelector('select')).toBeNull();
     // who opened a series means the series
     expect(radios.map((r) => r.checked)).toEqual([false, true]);
     button('Search')!.click();
@@ -264,6 +273,9 @@ describe('FindDuplicatesDialog – scope and name style (design 018)', () => {
     api.emitFind(dupDone([], { scanNotComparable: 3 }));
     await update();
     expect(el.textContent).toContain('3 books could not be compared page by page');
+    el.querySelector<HTMLButtonElement>('.advanced')!.click();
+    await update();
+    expect(el.querySelectorAll('input[type=radio]').length).toBe(2);
     const style = [...el.querySelectorAll('select')].at(-1)!;
     style.value = 'spaces';
     style.dispatchEvent(new Event('change'));
@@ -426,6 +438,9 @@ describe('DuplicatesView', () => {
     inCopy('Keep this one').click();
     await update();
     expect(store.decision()).toMatchObject({ keep: cbr.id, remove: [cbz.id] });
+    expect(button('Apply rules')).toBeUndefined();
+    button('More…')!.click();
+    await update();
     button('Apply rules')!.click();
     await update();
     expect(store.decision()?.keep).toBe(cbz.id);
@@ -442,7 +457,9 @@ describe('DuplicatesView', () => {
     store.viewOpen.set(true);
     const { el, update } = mount(DuplicatesView);
     await update();
-    expect(el.querySelector('.help')?.textContent).toContain('This server does not remove books');
+    expect(el.querySelector('.help')?.textContent).toContain(
+      'This server has no folder for duplicates',
+    );
     expect([...el.querySelectorAll('.copy .state')].map((s) => s.textContent)).toEqual([
       'Stays – because: the preferred format',
       'To be removed',
@@ -466,6 +483,36 @@ describe('DuplicatesView', () => {
       new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }),
     );
     expect(dialogs.open()).toBeNull();
+  });
+
+  it('one button cleans up and says how much; rules and script wait behind “More”', async () => {
+    const { store, dialogs } = await withResult();
+    store.viewOpen.set(true);
+    const { el, update, button } = mount(DuplicatesView);
+    await update();
+    const bar = () => [...el.querySelectorAll('.bar button')].map((b) => b.textContent?.trim());
+    expect(bar()).toEqual(['More…', 'Close', 'Clean up 1 copy (2 MB)…']);
+    button('More…')!.click();
+    await update();
+    expect(bar().slice(0, 4)).toEqual(['Rules…', 'Apply rules', 'Export script…', 'Less']);
+    button('Clean up 1 copy (2 MB)…')!.click();
+    expect(dialogs.open()).toBe('dedupe');
+    // the way to the rules leads to the rules
+    button('Rules…')!.click();
+    expect(dialogs.open()).toBe('duplicates');
+    expect(store.advanced()).toBe(true);
+  });
+
+  it('the button of a server counts only what it moves', async () => {
+    const { api, store } = await withResult(false);
+    api.moveDir = '/comics/_Duplicates';
+    await store.attachDedupe();
+    store.viewOpen.set(true);
+    const { el, update } = mount(DuplicatesView);
+    await update();
+    // the marked copy has only the same first pages: not certain
+    expect(store.summary().toRemove).toBe(1);
+    expect(el.querySelector('.bar .primary')?.textContent?.trim()).toBe('Clean up…');
   });
 });
 
