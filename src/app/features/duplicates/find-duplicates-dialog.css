@@ -21,10 +21,20 @@ p {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
   gap: var(--space-3);
+  align-items: start;
+}
+
+/* Where and what for on the left, the rules on the right: as low as it can be. */
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
 }
 
 .hint,
 .counts,
+.where,
 .times,
 .file {
   color: var(--color-text-muted);

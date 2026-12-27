@@ -10,8 +10,10 @@ use crate::error::{FsError, FsErrorCode};
 use crate::paths;
 use crate::scan::natural_cmp;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
 
 /// Folders listed at most.
 pub const MAX_FOLDERS: usize = 2000;
@@ -105,6 +107,35 @@ impl LinkGuard {
         roots
             .iter()
             .any(|root| fs::canonicalize(root).is_ok_and(|r| real.starts_with(r)))
+    }
+
+    /// The same answer as [`Self::allows`] for many paths of one run: a folder is resolved once,
+    /// not again for each of its books – on a network share or a FUSE file system every part of
+    /// a path costs a round trip.
+    pub fn for_many(&self) -> impl Fn(&Path) -> bool + Sync + use<> {
+        let guard = self.clone();
+        let folders: Mutex<HashMap<PathBuf, bool>> = Mutex::default();
+        move |path| {
+            if guard.roots.is_none() {
+                return true;
+            }
+            let (Some(folder), Some(_)) = (path.parent(), path.file_name()) else {
+                return guard.allows(path);
+            };
+            match fs::symlink_metadata(path) {
+                Err(_) => return false,
+                // where a link leads, only the whole way tells
+                Ok(m) if m.is_symlink() => return guard.allows(path),
+                Ok(_) => {}
+            }
+            let mut folders = folders.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(known) = folders.get(folder) {
+                return *known;
+            }
+            let inside = guard.allows(folder);
+            folders.insert(folder.to_owned(), inside);
+            inside
+        }
     }
 }
 
@@ -257,6 +288,24 @@ mod tests {
         assert!(!guard.allows(&lib.join("dir/secret")));
         assert!(!guard.allows(&lib.join("broken.cbz")));
         assert!(!guard.allows(&lib.join("sub/../../out/secret")));
+        // for many books: the same answers, twice – the second time from memory
+        let many = guard.for_many();
+        for _ in 0..2 {
+            for p in [
+                "sub/a.cbz",
+                "in.cbz",
+                "leak.cbz",
+                "dir/secret",
+                "broken.cbz",
+                "gone.cbz",
+                "gone/a.cbz",
+                "sub/../../out/secret",
+            ] {
+                let p = lib.join(p);
+                assert_eq!(many(&p), guard.allows(&p), "{}", p.display());
+            }
+        }
+        assert!(LinkGuard::default().for_many()(&lib.join("broken.cbz")));
         // without roots (the desktop app): everything, also what is not there
         let open = LinkGuard::default();
         assert!(open.allows(&lib.join("leak.cbz")));

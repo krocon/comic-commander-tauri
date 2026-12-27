@@ -211,6 +211,8 @@ export class DuplicatesStore {
   /** Books that went away – the category view takes them out and scans again. */
   readonly removed = signal<{ categoryId: string; ids: readonly string[] } | null>(null);
 
+  /** Where this page searches; `null`: a search joined later, only the server knows. */
+  readonly searchedIn = signal<{ part: string | null; books: number } | null>(null);
   /** A result that was waiting on the server and nobody has looked at yet. */
   readonly waiting = signal(false);
   /** The running search was started elsewhere, or by this page before it was loaded again. */
@@ -273,7 +275,12 @@ export class DuplicatesStore {
     this.phase.set('starting');
     const options = this.options();
     this.threshold = options.threshold;
-    const bookIds = onlyPart ? (from.part?.bookIds ?? null) : null;
+    const part = onlyPart ? (from.part ?? null) : null;
+    const bookIds = part?.bookIds ?? null;
+    this.searchedIn.set({
+      part: part?.name ?? null,
+      books: bookIds?.length ?? from.books.length,
+    });
     try {
       const id = await this.api.startFind(from.categoryId, options, bookIds, (e) => {
         if (run === this.run) this.onFind(e);
@@ -386,6 +393,7 @@ export class DuplicatesStore {
     this.progress.set(null);
     this.pausedEarly.set(false);
     this.waiting.set(false);
+    this.searchedIn.set(null);
     this.jobId.set(null);
     this.groupCursor.set(0);
     this.copyCursor.set(0);

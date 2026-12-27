@@ -290,6 +290,30 @@ fn the_guard_looks_only_at_the_books_that_were_asked_for() {
     assert_eq!(*asked.lock().unwrap(), [PathBuf::from(&wanted.path)]);
 }
 
+/// A minute without a word looks like a search that hangs.
+#[test]
+fn the_time_goes_on_while_the_list_is_checked() {
+    let f = fixture();
+    collection(&f.lib);
+    let events = run_guarded(&f, &DupOptions::default(), &|_| {
+        std::thread::sleep(Duration::from_millis(200));
+        true
+    });
+    let before: Vec<u64> = events
+        .iter()
+        .map_while(|e| match e {
+            DupEvent::Progress {
+                total: 0,
+                elapsed_ms,
+                ..
+            } => Some(*elapsed_ms),
+            _ => None,
+        })
+        .collect();
+    assert!(before.len() >= 2, "{before:?}");
+    assert!(before.last().unwrap() >= &400, "{before:?}");
+}
+
 #[test]
 fn a_cancel_does_not_wait_for_the_guard() {
     let f = fixture();

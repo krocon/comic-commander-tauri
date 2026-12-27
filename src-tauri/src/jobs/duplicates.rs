@@ -9,6 +9,7 @@ use super::Control;
 use crate::duplicates::cache::DupCache;
 use crate::duplicates::model::{DupEvent, DupOptions, DupPhase};
 use crate::error::FsError;
+use crate::model::BookEntry;
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
@@ -80,6 +81,51 @@ pub fn run(
     );
 }
 
+/// Ends the thread that watches – also when the work panics, or the scope never ends.
+struct Over<'a>(&'a AtomicBool);
+impl Drop for Over<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+/// How often the time is told before the first book is counted.
+const TICK: Duration = Duration::from_millis(500);
+
+struct Prepared {
+    books: Vec<BookEntry>,
+    /// The whole category: the cache keeps what it knows of the others.
+    listed_paths: Vec<String>,
+    cache: Mutex<DupCache>,
+}
+
+fn prepare(
+    target: &Target,
+    cache_dir: &Path,
+    allowed: &(dyn Fn(&Path) -> bool + Sync),
+    control: &Control,
+) -> Result<Prepared, FsError> {
+    let mut books = match super::books_of(cache_dir, &target.base_dir, &target.extensions, control)
+    {
+        Ok(books) => books,
+        Err(_) if control.cancelled() => Vec::new(),
+        Err(e) => return Err(e),
+    };
+    crate::scan::sort_books(&mut books);
+    let listed_paths = books.iter().map(|b| b.path.clone()).collect();
+    if let Some(only) = &target.only {
+        books.retain(|b| only.contains(&b.id));
+    }
+    // the list may come from an older cache. After the choice: on a network share the guard costs
+    // time for every book. After a cancel nothing is read any more, so nothing is asked either.
+    books.retain(|b| !control.wait_while_paused() || allowed(Path::new(&b.path)));
+    Ok(Prepared {
+        books,
+        listed_paths,
+        cache: Mutex::new(DupCache::load(cache_dir, &target.category_id)),
+    })
+}
+
 fn run_saving(
     target: &Target,
     cache_dir: &Path,
@@ -89,21 +135,42 @@ fn run_saving(
     save_every: Duration,
     sink: &(dyn Fn(DupEvent) + Sync),
 ) {
-    sink(DupEvent::Progress {
-        phase: DupPhase::Listing,
-        done: 0,
-        total: 0,
-        current_file: None,
-        elapsed_ms: 0,
-        paused: false,
-        phase_no: 1,
-        phases: options.phases().len(),
-        remaining_ms: None,
+    let started = || {
+        sink(DupEvent::Progress {
+            phase: DupPhase::Listing,
+            done: 0,
+            total: 0,
+            current_file: None,
+            elapsed_ms: control.elapsed().as_millis() as u64,
+            paused: control.paused(),
+            phase_no: 1,
+            phases: options.phases().len(),
+            remaining_ms: None,
+        });
+    };
+    started();
+    // reading the list, the guard and the cache take a while with many books: the clock goes on
+    let ready = AtomicBool::new(false);
+    let prepared = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let mut told = std::time::Instant::now();
+            while !ready.load(Ordering::SeqCst) {
+                if told.elapsed() >= TICK {
+                    started();
+                    told = std::time::Instant::now();
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let _ready = Over(&ready);
+        prepare(target, cache_dir, allowed, control)
     });
-    let mut books = match super::books_of(cache_dir, &target.base_dir, &target.extensions, control)
-    {
-        Ok(books) => books,
-        Err(_) if control.cancelled() => Vec::new(),
+    let Prepared {
+        books,
+        listed_paths,
+        cache,
+    } = match prepared {
+        Ok(p) => p,
         Err(e) => {
             // the code says enough – no folder of the user in an event (review 007 #5)
             return sink(DupEvent::Failed {
@@ -111,16 +178,6 @@ fn run_saving(
             });
         }
     };
-    crate::scan::sort_books(&mut books);
-    // the cache keeps what it knows of the others: `listed` below is the whole category
-    let listed_paths: Vec<String> = books.iter().map(|b| b.path.clone()).collect();
-    if let Some(only) = &target.only {
-        books.retain(|b| only.contains(&b.id));
-    }
-    // the list may come from an older cache. After the choice: on a network share the guard costs
-    // time for every book. After a cancel nothing is read any more, so nothing is asked either.
-    books.retain(|b| !control.wait_while_paused() || allowed(Path::new(&b.path)));
-    let cache = Mutex::new(DupCache::load(cache_dir, &target.category_id));
     let listed: HashSet<&str> = listed_paths.iter().map(String::as_str).collect();
     let live: HashSet<&str> = target.live_categories.iter().map(String::as_str).collect();
     let copy = || {
@@ -149,13 +206,6 @@ fn run_saving(
                 std::thread::sleep(Duration::from_millis(100));
             }
         });
-        // also when the search panics: the thread above must end, or the scope never does
-        struct Over<'a>(&'a AtomicBool);
-        impl Drop for Over<'_> {
-            fn drop(&mut self) {
-                self.0.store(true, Ordering::SeqCst);
-            }
-        }
         let _over = Over(&over);
         crate::duplicates::find(&books, options, &cache, control, sink)
     });

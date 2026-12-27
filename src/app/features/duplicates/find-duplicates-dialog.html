@@ -1,4 +1,4 @@
-<app-modal [heading]="t.findTitle" width="62rem" height="44rem" (closed)="close()">
+<app-modal [heading]="t.findTitle" width="72rem" [fill]="true" (closed)="close()">
   @if (dup.running()) {
     <div class="body">
       @let p = dup.progress();
@@ -8,6 +8,11 @@
           · {{ t.paused }}
         }
       </p>
+      @if (dup.searchedIn(); as s) {
+        <p class="where">
+          {{ s.part === null ? t.scopeAll(s.books) : t.scopePart(s.part, s.books) }}
+        </p>
+      }
       @if (p && p.total > 0) {
         <progress [attr.aria-label]="t.progressLabel" [max]="p.total" [value]="p.done"></progress>
         <p class="counts">{{ t.counts(p.done, p.total) }}</p>
@@ -63,93 +68,95 @@
           }
         </div>
       }
-      @if (part; as p) {
-        <fieldset>
-          <legend>{{ t.scope }}</legend>
-          <label class="check">
-            <input
-              type="radio"
-              name="cc-dup-scope"
-              [checked]="!onlyPart()"
-              (change)="onlyPart.set(false)"
-            />
-            <span>{{ t.scopeAll(bookCount) }}</span>
-          </label>
-          <label class="check">
-            <input
-              type="radio"
-              name="cc-dup-scope"
-              [checked]="onlyPart()"
-              (change)="onlyPart.set(true)"
-            />
-            <span>{{ t.scopePart(p.name, p.bookIds.length) }}</span>
-          </label>
-        </fieldset>
-      }
       <div class="columns">
-        <fieldset>
-          <legend>{{ t.stages }}</legend>
-          <label class="check">
-            <input type="checkbox" checked disabled />
-            <span>{{ t.stageIdentical }}</span>
-          </label>
-          <label class="check">
-            <input
-              type="checkbox"
-              [checked]="dup.options().similar"
-              (change)="setStage('duplicates.similar', $event)"
-            />
-            <span>{{ t.stageSimilar }}</span>
-          </label>
-          <label class="check">
-            <input
-              type="checkbox"
-              [checked]="dup.options().scan"
-              (change)="setStage('duplicates.scan', $event)"
-            />
-            <span>{{ t.stageScan }}</span>
-          </label>
-          <label class="check">
-            <input
-              type="checkbox"
-              [checked]="dup.options().name"
-              (change)="setStage('duplicates.name', $event)"
-            />
-            <span>{{ t.stageName }}</span>
-          </label>
-          <label class="check">
-            <input
-              type="checkbox"
-              [checked]="settings.values()['duplicates.markSimilar']"
-              [disabled]="!dup.options().similar"
-              (change)="setMark('duplicates.markSimilar', $event)"
-            />
-            <span>{{ t.markSimilar }}</span>
-          </label>
-          <label class="check">
-            <input
-              type="checkbox"
-              [checked]="settings.values()['duplicates.markScan']"
-              [disabled]="!dup.options().scan"
-              (change)="setMark('duplicates.markScan', $event)"
-            />
-            <span>{{ t.markScan }}</span>
-          </label>
-          <label class="line">
-            <span>{{ t.threshold }}</span>
-            <select
-              class="input"
-              [disabled]="!dup.options().similar"
-              (change)="setThreshold($event)"
-            >
-              @for (step of thresholds; track step[0]) {
-                <option [value]="step[0]" [selected]="thresholdStep() === step[0]">
-                  {{ t.thresholds[step[0]] }}
-                </option>
-              }
-            </select>
-          </label>
-        </fieldset>
+        <div class="column">
+          @if (part; as p) {
+            <fieldset>
+              <legend>{{ t.scope }}</legend>
+              <label class="check">
+                <input
+                  type="radio"
+                  name="cc-dup-scope"
+                  [checked]="!onlyPart()"
+                  (change)="onlyPart.set(false)"
+                />
+                <span>{{ t.scopeAll(bookCount) }}</span>
+              </label>
+              <label class="check">
+                <input
+                  type="radio"
+                  name="cc-dup-scope"
+                  [checked]="onlyPart()"
+                  (change)="onlyPart.set(true)"
+                />
+                <span>{{ t.scopePart(p.name, p.bookIds.length) }}</span>
+              </label>
+            </fieldset>
+          }
+          <fieldset>
+            <legend>{{ t.stages }}</legend>
+            <label class="check">
+              <input type="checkbox" checked disabled />
+              <span>{{ t.stageIdentical }}</span>
+            </label>
+            <label class="check">
+              <input
+                type="checkbox"
+                [checked]="dup.options().similar"
+                (change)="setStage('duplicates.similar', $event)"
+              />
+              <span>{{ t.stageSimilar }}</span>
+            </label>
+            <label class="check">
+              <input
+                type="checkbox"
+                [checked]="dup.options().scan"
+                (change)="setStage('duplicates.scan', $event)"
+              />
+              <span>{{ t.stageScan }}</span>
+            </label>
+            <label class="check">
+              <input
+                type="checkbox"
+                [checked]="dup.options().name"
+                (change)="setStage('duplicates.name', $event)"
+              />
+              <span>{{ t.stageName }}</span>
+            </label>
+            <label class="check">
+              <input
+                type="checkbox"
+                [checked]="settings.values()['duplicates.markSimilar']"
+                [disabled]="!dup.options().similar"
+                (change)="setMark('duplicates.markSimilar', $event)"
+              />
+              <span>{{ t.markSimilar }}</span>
+            </label>
+            <label class="check">
+              <input
+                type="checkbox"
+                [checked]="settings.values()['duplicates.markScan']"
+                [disabled]="!dup.options().scan"
+                (change)="setMark('duplicates.markScan', $event)"
+              />
+              <span>{{ t.markScan }}</span>
+            </label>
+            <label class="line">
+              <span>{{ t.threshold }}</span>
+              <select
+                class="input"
+                [disabled]="!dup.options().similar"
+                (change)="setThreshold($event)"
+              >
+                @for (step of thresholds; track step[0]) {
+                  <option [value]="step[0]" [selected]="thresholdStep() === step[0]">
+                    {{ t.thresholds[step[0]] }}
+                  </option>
+                }
+              </select>
+            </label>
+          </fieldset>
+        </div>
         <fieldset>
           <legend>{{ t.rulesTitle }}</legend>
           <p class="hint">{{ t.rulesHint }}</p>

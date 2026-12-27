@@ -20,7 +20,7 @@ let modalSeq = 0;
 @Component({
   selector: 'app-modal',
   template: `
-    <div class="backdrop" (pointerdown)="onBackdrop($event)">
+    <div class="backdrop" [class.fill]="fill()" (pointerdown)="onBackdrop($event)">
       <div
         class="dialog"
         [attr.role]="dialogRole()"
@@ -45,6 +45,8 @@ export class Modal {
   readonly width = input('34rem');
   /** Fixed height for large dialogs; default: as high as the content. */
   readonly height = input<string | null>(null);
+  /** As high as the window: for a dialog with a lot in it, so that nothing has to be scrolled. */
+  readonly fill = input(false);
   /** `alertdialog` for questions that interrupt work. */
   readonly dialogRole = input<'dialog' | 'alertdialog'>('dialog');
   /** Id of the element that explains the question (`aria-describedby`). */

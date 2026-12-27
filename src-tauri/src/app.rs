@@ -772,7 +772,7 @@ impl AppCore {
                 bus.send(e);
             };
             // the guard of the registry: what it would not hand out is not read (review 016 #1)
-            let allowed = |path: &Path| me.registry.allows(path);
+            let allowed = me.registry.allows_many();
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 dup_job::run(&target, &me.dirs.cache, &options, &allowed, &control, &send)
             }));

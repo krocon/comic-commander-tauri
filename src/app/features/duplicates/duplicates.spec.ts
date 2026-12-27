@@ -254,10 +254,11 @@ describe('FindDuplicatesDialog – scope and name style (design 018)', () => {
       'The whole category (4 books)',
       'Only “x” (2 books)',
     ]);
-    expect(radios[0].checked).toBe(true);
-    radios[1].click();
+    // who opened a series means the series
+    expect(radios.map((r) => r.checked)).toEqual([false, true]);
     button('Search')!.click();
     await update();
+    expect(el.querySelector('.where')?.textContent?.trim()).toBe('Only “x” (2 books)');
     expect(api.finds[0].bookIds).toEqual([x1.id, x2.id]);
     api.emitFind(dupDone([], { scanNotComparable: 3 }));
     await update();

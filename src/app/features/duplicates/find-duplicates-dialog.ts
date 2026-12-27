@@ -47,7 +47,8 @@ export class FindDuplicatesDialog {
   /** The open folder or series (design 018 E8) – as it was when the dialog opened. */
   protected readonly part = this.dup.part();
   protected readonly bookCount = this.dup.bookCount();
-  protected readonly onlyPart = signal(false);
+  /** Who opened a series means the series: a search of everything takes hours. */
+  protected readonly onlyPart = signal(this.part !== null);
   /** The step that is nearest to the stored threshold. */
   protected readonly thresholdStep = computed(() => {
     const value = this.dup.options().threshold;
