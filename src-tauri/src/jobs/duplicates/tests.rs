@@ -271,6 +271,49 @@ fn only_the_books_that_were_asked_for() {
     assert_eq!(again.books, all.books);
 }
 
+/// On a network share the guard costs time for every book: with 79 300 books a search of one
+/// series of 20 stood still for minutes, and could not be cancelled.
+#[test]
+fn the_guard_looks_only_at_the_books_that_were_asked_for() {
+    let mut f = fixture();
+    collection(&f.lib);
+    let books = crate::duplicates::tests::scan(&f.lib.root);
+    let wanted = books.iter().find(|b| b.rel_path == "Asterix 01.cbz");
+    let wanted = wanted.unwrap().clone();
+    f.target.only = Some([wanted.id].into());
+    let asked = Mutex::new(Vec::new());
+    let events = run_guarded(&f, &DupOptions::default(), &|p| {
+        asked.lock().unwrap().push(p.to_path_buf());
+        true
+    });
+    assert_eq!(done(&events).1.books, 1);
+    assert_eq!(*asked.lock().unwrap(), [PathBuf::from(&wanted.path)]);
+}
+
+#[test]
+fn a_cancel_does_not_wait_for_the_guard() {
+    let f = fixture();
+    collection(&f.lib);
+    let control = Control::default();
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let events = Mutex::new(Vec::new());
+    run(
+        &f.target,
+        f.cache.path(),
+        &DupOptions::default(),
+        &|_| {
+            asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            control.cancel();
+            true
+        },
+        &control,
+        &|e| events.lock().unwrap().push(e),
+    );
+    assert_eq!(asked.into_inner(), 1);
+    let (groups, _, cancelled) = done(&events.into_inner().unwrap());
+    assert!(cancelled && groups.is_empty());
+}
+
 #[test]
 fn the_save_clock_counts_working_time_and_a_pause() {
     let s = Duration::from_secs;

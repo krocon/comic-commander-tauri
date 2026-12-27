@@ -111,14 +111,15 @@ fn run_saving(
             });
         }
     };
-    // from an older cache or the walk above
-    books.retain(|b| allowed(Path::new(&b.path)));
     crate::scan::sort_books(&mut books);
     // the cache keeps what it knows of the others: `listed` below is the whole category
     let listed_paths: Vec<String> = books.iter().map(|b| b.path.clone()).collect();
     if let Some(only) = &target.only {
         books.retain(|b| only.contains(&b.id));
     }
+    // the list may come from an older cache. After the choice: on a network share the guard costs
+    // time for every book. After a cancel nothing is read any more, so nothing is asked either.
+    books.retain(|b| !control.wait_while_paused() || allowed(Path::new(&b.path)));
     let cache = Mutex::new(DupCache::load(cache_dir, &target.category_id));
     let listed: HashSet<&str> = listed_paths.iter().map(String::as_str).collect();
     let live: HashSet<&str> = target.live_categories.iter().map(String::as_str).collect();
