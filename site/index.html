@@ -421,12 +421,13 @@
             <li><b>PDF in Rust</b>Covers and pages without external programs; scanned PDFs show their embedded images directly.</li>
             <li><b>Hostile files stay harmless</b>Archives and images are read with limits – no zip bombs, no zip slip, broken books just show their format.</li>
             <li><b>Keyboard first</b>Every function is an action with a shortcut, in the menu and in the command palette. Your own keys in <code>keymap.json</code>.</li>
-            <li><b>Natural order</b><i>Volume 2</i> comes before <i>Volume 10</i>; umlauts are found in either Unicode form.</li>
+            <li><b>Natural order</b><i>Volume 2</i> comes before <i>Volume 10</i>; <i>göttin</i> finds <i>goettin</i>, too, and the other way round.</li>
             <li><b>Coming from comiccommander?</b>Import your old <code>config.json</code> with a preview; existing thumbnails are used.</li>
             <li><b>Find duplicates</b>The same file twice, the same book as CBR and CBZ, the same volume in another scan, <i>Band 01</i> next to <i>Band 1</i>: rules suggest which copy stays, the spare ones go to the trash or into a folder of your choice – every file is checked again right before.</li>
             <li><b>Settings, your way</b>Cover size, titles under the covers, reader defaults, cache limits – every change works at once. Five colour schemes, two of them made for comics: Paper and Ink.</li>
-            <li><b>English and German</b>Switch the language while the app runs – texts, menus, numbers and dates follow.</li>
+            <li><b>41 languages</b>From Albanian to Welsh. Switch while the app runs – texts, menus, numbers and dates follow.</li>
             <li><b>On your NAS</b>The same app as a small server in a Docker container, also on Unraid: the collection stays on the NAS, you read in the browser of any device.</li>
+            <li><b>Order on the NAS</b>If you allow it, the server files new books into the folders of their series and brings those folders into another order. You see a plan before anything moves, and the last regrouping can be undone.</li>
             <li><b>Open with Comic Commander</b>Double-click a CBZ, CBR, CB7 or CBT in your file manager and it opens right in the reader.</li>
           </ul>
           <p class="note">Unraid® is a registered trademark of Lime Technology, Inc. This application is not affiliated with, endorsed, or sponsored by Lime Technology, Inc.</p>
@@ -521,11 +522,11 @@
           </details>
           <details>
             <summary>Which languages?</summary>
-            <p>English and German, switchable while the app runs.</p>
+            <p>41, switchable while the app runs – most languages of Europe, among them English, German, French, Spanish, Italian, Portuguese, Dutch, Polish, Greek, Turkish, Ukrainian and Russian. All but English and German are translated by machine; corrections are welcome <a href="https://github.com/krocon/comic-commander-tauri">on GitHub</a>.</p>
           </details>
           <details>
             <summary>Can it run on my NAS?</summary>
-            <p>Yes – as a server in a Docker container, for example on Unraid. The collection can be mounted read-only, you browse and read in the browser of a PC, tablet or phone. The server never deletes or changes a book. For duplicates it writes a script you run yourself; if you allow it with a password and a writable collection, it moves the spare copies into a folder. The ready-made image is <code>ghcr.io/krocon/comic-commander</code>; one command starts it (see the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">server guide</a>).</p>
+            <p>Yes – as a server in a Docker container, for example on Unraid. The collection can be mounted read-only, you browse and read in the browser of a PC, tablet or phone. The server never changes a book and never deletes one of your collection. For duplicates it writes a script you run yourself; if you allow it with a password and a writable collection, it moves the spare copies into a folder and files new books from an import folder – there, and only there, a copy you already have is deleted. The ready-made image is <code>ghcr.io/krocon/comic-commander</code>; one command starts it (see the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">server guide</a>).</p>
           </details>
           <details>
             <summary>How does it find duplicates?</summary>
