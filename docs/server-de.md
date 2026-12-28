@@ -142,7 +142,9 @@ Der Proxy muss den `Host`-Header durchreichen (bei NPM Standard). Antworten werd
 
 **Einstellungen** (`Ctrl/⌘ + ,`): Sprache, Farbschema, Raster und Leser gehören zum **Gerät** und bleiben in dessen
 Browser; Cache-Grenzen, alte Thumbnails neben den Büchern nutzen, Threads und „Thumbnails nach dem Scan“ gehören zum
-**Server** (`settings.json` unter `/config`) und gelten für alle. Export lädt eine Datei herunter, Import liest eine
+**Server** (`settings.json` unter `/config`) und gelten für alle. „Threads“ ist die Zahl der Cover, die der Lauf für
+Thumbnails gleichzeitig erzeugt: 0 wählt eine passende, höchstens 4; bis zu 16 sind auf einem schnellen Prozessor mit SSD
+schneller, brauchen mehr Speicher (bei 16 etwa 600 MB) und können auf einer einzelnen Festplatte langsamer sein. Export lädt eine Datei herunter, Import liest eine
 gewählte Datei. Die Einstellung „neue Cover neben die Bücher schreiben“ gibt es im Browser nicht.
 
 **Tastatur**: Die Kürzel der App gelten auch im Browser. Geprüft im Chromium der Claude-App (macOS): `⌘ + R`
@@ -220,8 +222,29 @@ sich nichts, bevor du „Ausführen“ drückst.** Für jedes Buch kannst du ein
   zusätzliche am Anfang oder Ende, meist vom Scanner) und keine kaputte.
 - Bücher, die sich nicht lesen lassen, keine Serie nennen oder deren Name vergeben ist, bleiben im Import-Ordner.
 
-**Datei → Lose Comics gruppieren …** ist derselbe Plan für Bücher der Sammlung, die neben ihren Ordnern liegen. Bücher im
-Ordner einer Serie werden nie angefasst. Lesestand und Vorschaubilder neben einem Buch gehen mit.
+**Datei → Lose Comics gruppieren …** ist derselbe Plan für Bücher der Sammlung, die neben ihren Ordnern liegen, und für
+Bände, die je einen eigenen Ordner haben (aus `g/go/godzilla 01 carlsen`, `g/go/godzilla 02 carlsen` … wird
+`g/go/godzilla`). Bücher im Ordner einer Serie werden nie angefasst. Lesestand und Vorschaubilder neben einem Buch gehen
+mit.
+
+**Datei → Comics neu gruppieren …** bringt die Ordner der Serien in eine andere Ordnung: `a/ab/Serie`, `a/Serie` oder
+`Serie`.
+
+1. Die ganze Kategorie oder einen obersten Ordner wählen (zum Beispiel nur `deutsch`). Der Dialog zeigt die erkannte
+   Ordnung.
+2. Die neue Ordnung wählen. Der Plan nennt jeden Ordner mit altem und neuem Platz und der Zahl seiner Bücher; ein Filter
+   findet einzelne, jeder lässt sich abwählen. Vor „Ordner verschieben“ ändert sich nichts.
+3. Verschoben werden ganze Ordner mit allem darin; ihre Namen und die Dateien bleiben, wie sie sind. Nur die
+   Buchstabenordner darüber ändern sich, und die danach leeren verschwinden.
+
+Was nicht eindeutig der Ordner einer Serie ist, bleibt liegen – lose Bücher, Haufen, Ordner mit `_` am Anfang, der Import-
+und der Dubletten-Ordner –, und der Dialog nennt die Zahl. Liegt am neuen Platz schon etwas, bleibt der Ordner, wo er
+ist: Zusammengelegt, kopiert oder gelöscht wird nie. Lesestand, Cover und was die Duplikatsuche weiß, gehen mit; nichts
+muss neu gelesen werden. Zwischen zwei Ordnern lässt sich ein Lauf anhalten und abbrechen; noch einmal nachsehen macht mit
+dem Rest weiter.
+
+**Rückgängig**: Der letzte Lauf steht in `/config/regroup/`. Den Dialog noch einmal öffnen und „Rückgängig …“ wählen: Der
+Plan zeigt den Weg zurück, nach denselben Regeln. Das geht nur mit dem letzten Lauf, auch nach einem Neustart des Servers.
 
 **Datei → Leere Ordner löschen …** listet Ordner ohne jede Datei auf (`.DS_Store`, `Thumbs.db` und `desktop.ini` zählen
 nicht) und löscht sie nach einem Klick. Der Import-Ordner, der Dubletten-Ordner und die Kategorie selbst bleiben. Auch der

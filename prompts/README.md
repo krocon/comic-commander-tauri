@@ -41,8 +41,9 @@ in beliebiger Reihenfolge, 008 → 009, dann 010–013.
 | 019 | [019-filter-wortfolge.md](done/019-filter-wortfolge.md) | Filter: Wortfolge in `'…'` oder `"…"` (Wörter direkt hintereinander, Trennzeichen egal), auch als `+'…'` und Ausschluss `-'…'` | 004, 011 | S | ✅ 26.12.2026 (echtes Fenster, Windows und Linux nicht geprüft) |
 | 020 | [020-duplikat-cache-grosse-sammlung.md](020-duplikat-cache-grosse-sammlung.md) | Fix: der Duplikat-Cache verliert bei großen Sammlungen nicht mehr alle Seitenfolgen auf einmal (Grenze 128 MiB); dazu, nur nach Messung, weniger Kandidaten in Phase 4 | 010, 018 | M | Teil A ✅ 28.12.2026 ([Design](020-duplikat-cache-grosse-sammlung.design.md), auf dem NAS nicht geprüft); Teil B offen |
 | 021 | [021-import-einsortieren.md](done/021-import-einsortieren.md) | Server: neue Comics aus einem Import-Ordner einsortieren (Ordnung wird aus der Sammlung gelesen, Dubletten nach den Regeln aus 010/018), lose Bücher gruppieren, leere Ordner löschen | 010, 016, 018 | L | ✅ 28.12.2026 (Container geprüft; echtes Unraid und NAS nicht) |
+| 022 | [022-verbesserungen-1.6.0.design.md](done/022-verbesserungen-1.6.0.design.md) | Verbesserungen für 1.6.0: Serienordner neu gruppieren mit Rückgängig, 41 Sprachen, Umlaute im Filter, Ordner öffnen, Threads bis 16, ruhigerer Einstellungsdialog – Auftrag steht im Design-Dokument | 004, 007, 009, 021 | L | ✅ 28.12.2026 (echtes Unraid/shfs und NAS nicht geprüft; Übersetzungen von keinem Muttersprachler gelesen) |
 
-001–019 und 021 sind umgesetzt (Stand 28.12.2026), 020 ist zum Teil offen.
+001–019, 021 und 022 sind umgesetzt (Stand 28.12.2026), 020 ist zum Teil offen.
 
 ## Weitere Aufträge (keine Features der App)
 

@@ -13,7 +13,7 @@ Neuauflage des Comic-Servers *comiccommander* (Angular + NestJS) als Desktop-App
 [GuiExpert Table](https://github.com/guiexperttable/mono) im Cover-Grid-Modus.
 
 > **Stand:** alle geplanten Prompts sind umgesetzt – Cover-Grid und Regal, Serien, Leser (auch PDF) mit Zoom und
-> Drehen, Thumbnails im Stapel, Duplikate finden und aufräumen, Einstellungen, Deutsch/Englisch, Farbschemata,
+> Drehen, Thumbnails im Stapel, Duplikate finden und aufräumen, Einstellungen, 41 Sprachen, Farbschemata,
 > Menüleiste, Befehlspalette und Tastaturkürzel; dazu ein **Server-Modus für NAS und Unraid** (Docker, Oberfläche im
 > Browser). Übersicht in [`prompts/README.md`](prompts/README.md), Abgleich mit dem alten Comic Commander in
 > [`docs/feature-parity.md`](docs/feature-parity.md).
@@ -36,7 +36,8 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   (höchstens 2 GiB, einstellbar) und erscheinen beim nächsten Start sofort. Kaputte oder verschlüsselte Bücher zeigen das
   Format-Kürzel.
 - **Cover-Grid**: randlos über die ganze Breite, die Toolbar schwebt darüber. Filter wie im alten Comic Commander
-  (`asterix obelix` = eins davon, `+asterix` = muss, `-album` = darf nicht). **Wörter in Anführungszeichen**
+  (`asterix obelix` = eins davon, `+asterix` = muss, `-album` = darf nicht); `göttin` findet auch `goettin` und umgekehrt.
+  **Wörter in Anführungszeichen**
   müssen direkt hintereinander stehen: `'der planet ohne'` findet `Der_Planet_ohne_Wiederkehr` und `der-planet-ohne`,
   aber nicht `Der rote Planet ohne …`; ganze Wörter, `"…"` geht genauso, auch `+'…'` und `-'…'`. „Thumb size“
   aus der Kategorie, Sortierung nach Ordner und Name, Dateiname, Datum oder Größe. Filter, Größe, Sortierung
@@ -55,7 +56,7 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   Titel. Alles andere (Filter, Ansichten, Größen, Tastatur, Lesen) geht wie im Raster; die Wahl merkt sich die App je
   Kategorie.
 - **Aktionen je Buch** (Klick, Leertaste oder Rechtsklick): mit der Standard-App öffnen, im Finder zeigen, Serie
-  filtern, Pfad kopieren – mit den Tastenkürzeln daneben.
+  filtern, seinen Ordner in der Ordneransicht öffnen, Pfad kopieren – mit den Tastenkürzeln daneben.
 - **Leser** (`Enter`/Doppelklick): Einzelseite oder fortlaufend; Zoom **Fit width, Fit height, Fit page, Full size**
   oder frei (Zoom-Regler, `+`/`-`, Strg/⌘ + Mausrad, Pinch); große Seiten erst bildschirmweise in Zeilen lesen, dann
   blättern, mit der Maus ziehen; **drehen** links/rechts (je Buch gemerkt); Klick ins linke/rechte Drittel, Wischen,
@@ -91,7 +92,8 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   ([`docs/server-de.md`](docs/server-de.md#duplikate-aufräumen)).
 - **Import** (nur im Server, Datei → „Neue Comics importieren …“): Neue Bücher aus einem Ordner werden in die Sammlung
   einsortiert. Die Ordnung liest die App aus deinen Ordnern (`a/ab/Serie`, `Serie`, je Sprache …), Bücher, die du schon
-  hast, erkennt sie, und ein Plan zeigt alles, bevor sich etwas bewegt. Dazu: lose Bücher gruppieren, leere Ordner löschen
+  hast, erkennt sie, und ein Plan zeigt alles, bevor sich etwas bewegt. Dazu: lose Bücher gruppieren, die
+  Ordner der Serien in eine andere Ordnung bringen (`a/ab/Serie` ⇄ `a/Serie` ⇄ `Serie`, mit Rückgängig), leere Ordner löschen
   ([`docs/server-de.md`](docs/server-de.md#importieren-und-einsortieren)).
 - **„Öffnen mit Comic Commander“ & Standard-App**: die Pakete melden die App für `.cbz`, `.cbr`, `.cb7`, `.cbt` an,
   und unter **Einstellungen → Allgemein** (oder über Datei → „Als Standard-App für Comics festlegen …“ sowie die
@@ -101,7 +103,13 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   Kategorien, Leser (Modus, Zoom, Leserichtung, Vorausladen), Thumbnails (automatisch nach dem Scan, Threads, alte
   Thumbnails neben den Büchern nutzen bzw. – nur auf Wunsch – neue dort ablegen), Cache-Grenzen samt „Cache leeren“,
   Export/Import als Datei. Jede Änderung wirkt sofort; der Dialog hat eine Suche.
-- **Deutsch und Englisch**, umschaltbar ohne Neustart (Standard: Sprache des Systems) – Texte, Menü, Zahlen und Datum.
+- **41 Sprachen**, umschaltbar ohne Neustart (Standard: Sprache des Systems) – Texte, Menü, Zahlen und Datum: Albanisch,
+  Baskisch, Belarussisch, Bosnisch, Bulgarisch, Dänisch, Deutsch, Englisch, Estnisch, Finnisch, Französisch, Galicisch,
+  Griechisch, Irisch, Isländisch, Italienisch, Katalanisch, Kroatisch, Lettisch, Litauisch, Luxemburgisch, Maltesisch,
+  Mazedonisch, Montenegrinisch, Niederländisch, Norwegisch, Polnisch, Portugiesisch, Rumänisch, Russisch, Schwedisch,
+  Serbisch (kyrillisch und lateinisch), Slowakisch, Slowenisch, Spanisch, Tschechisch, Türkisch, Ukrainisch, Ungarisch,
+  Walisisch. Alle außer Deutsch und Englisch sind maschinell übersetzt – Korrekturen sind willkommen
+  ([`src/app/core/i18n/texts/`](src/app/core/i18n/texts/)).
 - **Fünf Farbschemata**: Dunkel (Standard), Hell, wie das System, dazu **Papier** und **Tusche** für Comics.
 
 ### Tastenkürzel

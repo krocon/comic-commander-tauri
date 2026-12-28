@@ -104,8 +104,15 @@ Set it up once, on top of the steps 1 to 3 above (one folder that holds everythi
 
 From then on: copy comics into `_Imports`, then **File → Import new comics…** in the browser. A plan shows where each
 book goes and which ones you already have; nothing changes before “Carry out”. Whatever lies in `_Imports/<folder>/`
-goes to the top folder of that name. The same menu has “Group loose comics…” and “Remove empty folders…”. The rules are
-in [`server.md`](server.md#importing-and-filing-books).
+goes to the top folder of that name. The same menu has “Group loose comics…”, “Regroup comics…” (the folders of the
+series in another order, with undo) and “Remove empty folders…”. The rules are in
+[`server.md`](server.md#importing-and-filing-books).
+
+**Regrouping a folder that lies on several disks**: a user share shows one folder where each disk holds a part of it.
+Renaming is up to Unraid's file system (shfs) then. The server never copies: if shfs refuses, the folder stays and is
+named at the end; if a part stays behind, the dialog says so. In a container with two disks joined by mergerfs both ways worked where the file system creates
+the new place on every disk; the real shfs has not been tried. So try it with one folder first (switch off “All”, then
+choose one) and look at both places – afterwards “Undo…” brings it back.
 
 This has not been tried on a real Unraid server yet.
 
@@ -187,6 +194,12 @@ Since design 021, not tried yet:
 
 - [ ] `CC_IMPORT_DIR`: a new volume lands in the folder of its series, a copy goes, a better scan replaces the old one;
       time for a large collection noted. Files copied over SMB by another user can be moved (rights!).
+
+Since design 022, not tried yet:
+
+- [ ] “Regroup comics…” with one folder whose files lie on several disks (`ls -d /mnt/disk*/Media/comics/…` shows it): after
+      the run every disk has it at the new place and none at the old one; “Undo…” brings it back.
+- [ ] The same for a whole top folder: time noted; the reading position and the cover of one of the books are still there.
 
 ## Community Apps
 

@@ -146,6 +146,10 @@
 | A89 | **Einsortieren immer in zwei Schritten** (`jobs::filing`, eine Job-Art): der Plan ändert nichts und bleibt im Speicher des Servers (nur der letzte); der Client schickt Plan-Id, Buch-Ids und Zweige, **nie einen Pfad**. Vor jedem Schritt wird geprüft: Datei unverändert, Ziel frei, kein Link auf dem Weg, gleiches Laufwerk; dann Umbenennen ohne Ersetzen. Ein Fehler lässt das eine Buch liegen, der Rest geht weiter | der Server darf in der Sammlung schreiben – dann nur, was jemand gesehen und bestätigt hat | 021 E7 |
 | A90 | **Die eine Stelle, an der der Server ein Buch löscht**: ein neues Exemplar im Import-Ordner. Bedingung schärfer als beim Verschieben: byte-gleich, oder das bleibende Buch hat **jede** Seite des neuen (`Alignment::first_lacks_nothing`) und keine kaputte. Die Kopie wird erst beiseite benannt (`<id>.cc-discard`), dann das bleibende Buch noch einmal angesehen, dann gelöscht. Ersetzte alte Bücher gehen in den Dubletten-Ordner, nie in den Müll | „verwerfen (löschen)“ steht so im Auftrag | 021 E9, E10, §6 |
 | A91 | **Leere Ordner** (`filing::empty`): leer heißt nichts oder nur `.DS_Store`/`Thumbs.db`/`desktop.ini`; gelöscht wird mit `remove_dir` von unten nach oben, nie rekursiv. Nach jedem Umzug die leer gewordenen Ordner darüber, vorhandene nur auf Knopfdruck. Nie: Kategorie, Import- und Dubletten-Ordner, Ordner mit Merkdatei | ein Buch, das im letzten Augenblick dazukommt, lässt `remove_dir` scheitern statt zu verschwinden | 021 E12 |
+| A92 | **Neu gruppieren verschiebt ganze Serienordner** (`layout::regroup` rein, `jobs::filing::regroup`): Plan alt → neu, der Client schickt nur Ids der Ordner; Buchstabenordner nach derselben gelernten Regel wie A88. Ein Ordner ist ein Buchstabenordner, wenn er so aussieht **und** seine Bücher nicht so heißen oder seine Unterordner zu ihm passen; alles Unklare (`_…`, Haufen, lose Bücher) bleibt und wird gezählt. Liegt am Ziel etwas, bleibt der Ordner – nie zusammenlegen, kopieren, löschen | ganze Ordner behalten Specials und Begleitdateien; 11 847 Umbenennungen statt 78 289 | 022 E1–E4 |
+| A93 | **Rückgängig aus einem Protokoll, das vor jedem Schritt geschrieben wird** (`filing::journal`, `<config>/regroup/<Kategorie>.jsonl`, eine Zeile je Ordner): Abbruch und Absturz lassen sich zurücknehmen; ein abgebrochener Lauf mit derselben Form schreibt weiter, ein neuer ersetzt die Datei erst mit seinem ersten Schritt. Das Zurück läuft durch denselben Plan und dieselben Prüfungen | nur im Speicher wäre es nach einem Neustart des Containers weg | 022 E5 |
+| A94 | **Was am Pfad hängt, geht beim Verschieben mit** (`app::regroup::Follow`): Lesestand und Cover je Ordner sofort, Scan-Liste (mit ComicInfo) und Fingerabdrücke gesammelt alle 60 s und am Ende, in jeder Kategorie, die dieselben Bücher zeigt. Ein laufender Scan wird vorher beendet | neu lesen hieße bei 107 000 Büchern auf dem NAS Tage | 022 E6 |
+| A95 | **41 Sprachen, 39 davon auf Abruf** (`core/i18n/languages.ts`, `texts/<code>.ts`): Englisch (Quelle, Rückfall) und Deutsch stecken im Programm, jede andere Sprache ist eine Datei, die `setLanguage` erst lädt und dann zeigt; der letzte Wunsch gewinnt, ohne Datei bleibt die alte Sprache. `main.ts` nimmt die Sprache der letzten Sitzung (`cc.language`) vor dem ersten Bild. Mehrzahl über `forLanguage(code).pick` (`Intl.PluralRules`); Chromium kennt Zahlen und Datum von elf dieser Sprachen nicht → die eines Nachbarn, Datum in Ziffern (`NEIGHBOURS`). `catalogs.spec.ts` prüft jede Sprache: vollständig, Namen und Zahlen erhalten, alle Mehrzahlformen, richtige Schrift | ein Start lädt höchstens eine Sprache; die Typen machen eine Lücke zum Baufehler | 022 E7 |
 
 ## DTO-Vertrag
 
@@ -168,7 +172,7 @@
 | `folders::{FolderListing, FolderEntry}` | `categories.models.ts` | Ordnerliste des Servers (016): `path` opak, `''` = Liste der Wurzeln; `parent: null` = oben |
 | `server::api::health` | `ServerHealth` in `core/backend/http.ts` | `{ status, version, instance }` – nur Server |
 | `duplicates::model::{DupOptions, DupGroup, DupMember, DupStats, DupEvent}`, `jobs::dedupe::{DedupeGroup, Shown, RemoveCopy, DedupeEvent, Skipped}` | `core/duplicates/duplicates.models.ts` | 010: `DupEvent`/`DedupeEvent` `tag = "kind"` (`progress`, `done`, `failed`); Mitglieder nur mit `bookId` – Größe, Datum, Pfad kommen aus dem `BookEntry`; `relationBetween()` auf beiden Seiten gleich |
-| `jobs::filing::{Plan, PlanBranch, PlanItem, PlanTarget, PlanPartner, FilingEvent, FileBook, Decision, Copy, Discard, Source, Step}`, `filing::layout::Shape` | `core/filing/filing.models.ts` | 021: `FilingEvent` `tag = "kind"` (`progress`, `planned`, `done`, `failed`); `PlanTarget.folder` und `relPath` sind nur Anzeige |
+| `jobs::filing::{Plan, PlanBranch, PlanItem, PlanTarget, PlanPartner, FilingEvent, FileBook, Decision, Copy, Discard, Source, Step}`, `filing::layout::Shape` | `core/filing/filing.models.ts` | 021, 022 (`Plan.regroup`: `RegroupPlan`, `RegroupArea`, `RegroupFolder`, `LastRun`): `FilingEvent` `tag = "kind"` (`progress`, `planned`, `done`, `failed`); `PlanTarget.folder` und `relPath` sind nur Anzeige |
 | `model::OpenedBooks` | `OpenedBooks` in `core/books/books-api.ts` | 012 E1: `{ categoryId, books }` – Bücher vom System |
 | `settings::{LoadedSettings, SettingsWarning, ImportReport}`, `model::CacheUsage`, `platform::default_app::{DefaultAppStatus, FormatDefaultStatus, SetDefaultAppResult}` | `core/settings/settings.models.ts` | 009: `settings` = nur Abweichungen vom Default; `SettingsWarning.file` ist ein Dateiname, nie ein Pfad; Schema `settings-schema.json` auf beiden Seiten; Standard-App-Status je Format (`cbz`/`cbr`/`cb7`/`cbt`, nur Desktop) |
 | `FsError { code, message, path }` | `FsError` in `fs-error.ts` | Codes `snake_case` (016: `outside_library`, 009: `invalid_settings`); UI-Text nur aus `describeFsError()` (Katalog `fs-error-texts.ts`, en/de); `fs-error.spec.ts` vergleicht die Codes mit `error.rs` |
@@ -216,9 +220,9 @@ Die Listen `SUPPORTED_EXTENSIONS`, `DEFAULT_EXTENSIONS`, `ICONS` stehen in `cate
 | `dedupe_script` | `categoryId`, `groups`, `options: { action, target, replace? }`, `preview` | `Script` (`preview`: nur die ersten Schritte) | `invalid_export`, `export_too_large`, `unknown_book`, `duplicate_changed` |
 | `save_dedupe_script` | `categoryId`, `groups`, `options` (**nur Desktop**, Speichern-Dialog) | `string \| null` (Dateiname) | wie `dedupe_script` |
 | `store_dedupe_script` | `categoryId`, `groups`, `options` (**nur Server mit `CC_PASSWORD`**, sonst 404) | `string` (Pfad unter `exports/`) | wie `dedupe_script`, `exports_full` |
-| `start_filing_plan` | `categoryId`, `source: imports \| loose \| empty`, `layout?: Shape`, `onEvent: Channel<FilingEvent>` (**nur Server mit `CC_IMPORT_DIR`**, sonst 404) | `string` (Job-Id `filing-N`); letztes Ereignis `planned` | `job_running`, `unknown_category`, `outside_library`, `invalid_import_dir` |
+| `start_filing_plan` | `categoryId`, `source: imports \| loose \| empty \| regroup`, `layout?: Shape`, für `regroup` (022) dazu `area?` (Id eines obersten Ordners), `undo?: boolean`, `onEvent: Channel<FilingEvent>` (**nur Server mit `CC_IMPORT_DIR`**, sonst 404) | `string` (Job-Id `filing-N`); letztes Ereignis `planned` | `job_running`, `unknown_category`, `outside_library`, `invalid_import_dir` |
 | `kept_filing_plan` | `categoryId` (wie oben) | `Plan \| null` – der letzte Plan, solange er noch gilt | – |
-| `start_filing` | `planId`, `file: [{ bookId, branch }]`, `groups: [{ keep, remove: [{ bookId, relation }] }]`, `discard: delete \| move`, `onEvent` (wie oben) | `string` (Job-Id `filing-N`); letztes Ereignis `done` | `plan_expired`, `job_running`, `invalid_import_dir`, `invalid_move_dir`; je Buch in `done.skipped`: `already_exists`, `duplicate_changed`, `other_drive`, `old_set_aside` … |
+| `start_filing` | `planId`, `file: [{ bookId, branch }]`, `groups: [{ keep, remove: [{ bookId, relation }] }]`, `discard: delete \| move`, `folders?: string[]` (Ids, nur `regroup`), `onEvent` (wie oben) | `string` (Job-Id `filing-N`); letztes Ereignis `done` | `plan_expired`, `job_running`, `invalid_import_dir`, `invalid_move_dir`; je Buch in `done.skipped`: `already_exists`, `duplicate_changed`, `other_drive`, `old_set_aside`, `moved_partly` … (bei `regroup` je Ordner) |
 | `take_opened_books` | – (nur Desktop) | `OpenedBooks` – was das System seit dem letzten Aufruf übergeben hat | – |
 
 **Ereignis `menu-action`** (`{ id }`, 008): Klick im nativen Menü → `MenuApi.onAction` (einzige Stelle mit `listen`)
@@ -276,6 +280,22 @@ Die letzte Spalte zeigt einen Fehler, den erst diese Messung fand: `zip` 9 sucht
 **durch die ganze Datei** – jedes CBZ wurde für ein Cover vollständig gelesen, auch über das Netz. Seither wird zuerst an
 der im Dateiende genannten Stelle gelesen (`zip_book::parse`), gesucht nur noch, wenn dort nichts ist. Die Automatik (0,
 höchstens 4) blieb unverändert; sie anzuheben ist Marcs Entscheidung. Nicht gemessen: NAS und einzelne Festplatte.
+
+**Neu gruppieren (Design 022, 28.12.2026)** – Apple M1 Max, lokale SSD, Release-Build des Servers, `_deu` aus
+`files.json` mit leeren Dateien nachgebaut (78 197 Bücher, 11 843 Serienordner):
+
+| Schritt | Zeit |
+|---|---|
+| Plan `a/ab/Serie` → `a/Serie` | 1,5 s |
+| 3 232 Ordner verschoben, dann abgebrochen | 1,5 s |
+| nachsehen, die übrigen 8 588 verschoben | 1,5 s + 3,4 s |
+| Rückgängig: Plan + 11 820 Ordner | 1,2 s + 3,2 s |
+
+Danach lag jede Datei wieder an ihrem Platz. Auf dem Mac blieben 23 Ordner liegen, auf dem NAS wären es drei
+(`d/do/do`, `h/ho/ho`, `m/mw/mw`): Ihr neuer Name ist der eines Buchstabenordners, und macOS unterscheidet Groß- und
+Kleinschreibung nicht. Ein Ordner auf zwei Platten (mergerfs im Container): hin und zurück vollständig, wenn das
+Dateisystem den neuen Platz auf jeder Platte anlegt (`category.create=mfs`); mit der pfadtreuen Voreinstellung bleibt beim
+Zurück ein Teil liegen und wird als `moved_partly` gemeldet. Echtes shfs und NAS: nicht gemessen.
 
 **Scan (Design 002, 22.10.2026)** – Container (2 Kerne, ext4), Release-Build,
 `cargo test --release --lib -- --ignored --nocapture measure`: 50 000 leere `.cbr` in 2 500 Ordnern.

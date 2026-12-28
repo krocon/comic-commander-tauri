@@ -71,6 +71,10 @@
   `app/filing.rs`), Dubletten nur gegen mögliche Partner (`duplicates/partners.rs`), leere Ordner (`filing/empty.rs`),
   Dialog `features/filing/`. Geprüft im Container (`docker/smoke-test.sh`), nicht auf Unraid oder NAS. Design:
   `prompts/done/021-import-einsortieren.design.md`.
+- **Design 022 (Verbesserungen für 1.6.0)** ist fertig: „Comics neu gruppieren“ (ganze Serienordner zwischen `a/ab/Serie`,
+  `a/Serie`, `Serie`, mit Rückgängig; nur im Server mit `CC_IMPORT_DIR`), 41 Sprachen (39 auf Abruf), Umlaute im Filter,
+  „Ordner öffnen“, Threads bis 16. Nicht geprüft: echtes shfs, NAS, Übersetzungen durch Muttersprachler. Design:
+  `prompts/done/022-verbesserungen-1.6.0.design.md`.
 - **Prompt 009 (Einstellungen, Schemata, i18n)** ist fertig: `settings.json` mit einem Schema für Rust und TS
   (`settings.rs`, `core/settings/`), im Browser bleiben Geräte-Einstellungen im Browser; Dialog mit vertikalen Tabs
   und Suche; Farbschemata `dark`/`light`/`system`/`paper`/`ink` mit Kontrast-Spec; alle Texte in Katalogen
@@ -131,7 +135,9 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
                               neu gestartet → Hinweis)
   app/core/errors/            FsError, toFsError, describeFsError (Codes = Rust error.rs; Texte im Katalog
                               fs-error-texts.ts + .de.ts)
-  app/core/i18n/              i18n.ts (Sprach-Signal, translatable(), Locale), format.ts (num, dateTime, bytes),
+  app/core/i18n/              i18n.ts (Sprach-Signal, setLanguage lädt bei Bedarf, translatable(), Locale), languages.ts
+                              (die 41 Sprachen, Aliase), texts.ts + texts/<code>.ts (39 Sprachen auf Abruf – 022),
+                              plural.ts (Mehrzahlformen), format.ts (num, dateTime, bytes),
                               catalogs.spec.ts (Vollständigkeit aller Kataloge, kein Text außerhalb) – 009
   app/core/settings/          settings-schema.json (= Kopie in src-tauri/src/), Modelle, SettingsApi, SettingsStore
                               (Root: Defaults + Datei, entprellt, Gerät/Server im Browser), device-store – 009
@@ -156,7 +162,8 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
                               Job, Ergebnis, Entscheidungen, Löschen), FindDuplicatesDialog, DuplicatesView (Ebene
                               über der Kategorie-Ansicht, eigene Tasten), DedupeDialog, Texte
   app/features/filing/        Einsortieren (021, nur Web): filing-rules (rein: was mit jedem Buch geschieht), FilingStore
-                              (Root: Plan, Wahl, Ausführen, Wiederanhängen), FilingDialog, Texte
+                              (Root: Plan, Wahl, Ausführen, Wiederanhängen), FilingDialog, RegroupPlanView (neu
+                              gruppieren, 022), Texte
   app/features/category/      CategoryStore (je Ansicht, ereignisgetrieben, Cache in Teilen), CategoryView (schwebende
                               Toolbar: Menü, Filter, Größe, Sortierung; Status, Hinweise, Erststart), CategoryMenu
                               (Menü-Button nach APG), book-order.ts (Intl.Collator, Sortierarten, NFC-Filterschlüssel)
@@ -214,10 +221,13 @@ src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib
   src/keymap_file.rs          <app config>/keymap.json laden (≤ 64 KiB, Syntax geprüft, 008)
   src/jobs/                   Jobs (007): mod.rs (JobHub, Control, Reporter), thumbs.rs (fehlende Cover im Stapel),
                               duplicates.rs (Suche, 010), dedupe.rs (Kopien in den Papierkorb oder Dubletten-Ordner, Prüfung je Datei),
-                              filing.rs (Plan und Ausführen des Einsortierens, 021)
+                              filing.rs (Plan und Ausführen des Einsortierens, 021), filing/regroup.rs (ganze
+                              Serienordner, 022)
   src/filing/                 Einsortieren (021, rein bis auf empty): name (Serie, Nummer, Jahr aus dem Dateinamen), layout
-                              (Ordnung lernen, Ziel und Zweig eines Buchs, Vorschlag), empty (leere Ordner)
-  src/app/filing.rs           Ablauf dazu in AppCore: Import-Ordner prüfen, Plan behalten, starten
+                              (Ordnung lernen, Ziel und Zweig eines Buchs, Vorschlag), layout/regroup (Serienordner → neue
+                              Ordnung, 022), journal (Protokoll fürs Rückgängig), empty (leere Ordner)
+  src/app/filing.rs           Ablauf dazu in AppCore: Import-Ordner prüfen, Plan behalten, starten; app/regroup.rs: neu
+                              gruppieren, und was am Pfad hängt, geht mit (Lesestand, Cover, Scan-Liste, Abdrücke)
   src/reader/                 Leser (005): mod.rs (ReaderService: Sitzungen/Token, Durchlauf Maße/Entpacken, serve,
                               Gate, LRU), page_cache (App-Cache pages/, trim), image (sniff, Maße, skalieren), url, model
   src/reading_state.rs        reading-state.json (≤ 5 000 Bücher)
@@ -323,7 +333,8 @@ prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbei
 - **Modale Dialoge** über `DialogService` (ein Dialog zur Zeit) + `Modal`; Tastaturkürzel der Ansicht ruhen, solange
   ein Dialog offen ist (der Dispatcher tut dann nichts).
 - **Texte** nur aus Katalogen (009): `*-texts.ts` (Englisch = Quelle) + `*-texts.de.ts` mit
-  `translatable(name, EN, { de })`; Zahlen, Datum, Größen über `core/i18n/format.ts` – nie `toLocaleString('en')`.
+  `translatable(name, EN, { de })`; ein neuer oder geänderter Text kommt auch in **alle 39 Dateien** `core/i18n/texts/`
+  (022; ein fehlender bricht den Bau), Mehrzahl dort mit `forLanguage(code).pick`; Zahlen, Datum, Größen über `core/i18n/format.ts` – nie `toLocaleString('en')`.
   Jeder neue Katalog wird in `catalogs.spec.ts` importiert; die Spec prüft auch, dass kein Template eigenen Text
   trägt. Aktionen: englisches Label im `action-catalog.ts`, deutsches in `action-catalog.de.ts`.
 - **Einstellungen** (009): jede neue Einstellung zuerst ins Schema (`src/app/core/settings/settings-schema.json`,
@@ -339,7 +350,7 @@ prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbei
   schreibt die App nur, **sie führt nie eines aus**; jeder Name darin geht durch `duplicates::script::quote`.
   **Die eine Ausnahme** (021 E9): ein neues Exemplar im Import-Ordner (`CC_IMPORT_DIR`, mit `CC_PASSWORD`), wenn das
   bleibende Buch nichts davon vermissen lässt (`first_lacks_nothing`). Keine zweite Ausnahme dazu erfinden.
-- **Einsortieren** (021): erst ein Plan, der nichts ändert, dann der Auftrag mit Plan-Id, Buch-Ids und Zweigen – nie ein
+- **Einsortieren** (021, 022): erst ein Plan, der nichts ändert, dann der Auftrag mit Plan-Id, Buch-Ids und Zweigen – nie ein
   Pfad vom Client. Nur Umbenennen ohne Ersetzen; Ordner löscht nur `filing::empty` mit `remove_dir`, nie rekursiv.
 - **Barrierefreiheit**: sichtbarer Fokus, alles per Tastatur, Dialoge mit `role="dialog"`/`aria-modal` und
   Fokusfalle, Live-Region für Statusmeldungen, Kontraste in light und dark.

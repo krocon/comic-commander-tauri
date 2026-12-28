@@ -142,7 +142,9 @@ The proxy must pass the `Host` header on (the default in NPM). Answers are not b
 
 **Settings** (`Ctrl/⌘ + ,`): language, colour scheme, grid and reader belong to the **device** and stay in its
 browser; cache limits, using old thumbnails next to the books, threads and “thumbnails after the scan” belong to the
-**server** (`settings.json` under `/config`) and apply to everybody. Export downloads a file, import reads a file you
+**server** (`settings.json` under `/config`) and apply to everybody. “Threads” is the number of covers the thumbnail job
+makes at once: 0 picks one that fits the machine, at most 4; up to 16 are faster on a fast processor with an SSD, need
+more memory (about 600 MB with 16) and can be slower on a single hard disk. Export downloads a file, import reads a file you
 choose. The setting “write new covers next to the books” does not exist in the browser.
 
 **Keyboard**: the shortcuts of the app also work in the browser. Checked in the Chromium of the Claude app (macOS):
@@ -219,8 +221,26 @@ press “Carry out”.** For every book you can choose another place, or let it 
   extra pages at the beginning or end, usually from the scanner, aside) and no broken one.
 - Books that cannot be read, that name no series, or whose name is taken stay in the import folder.
 
-**File → Group loose comics…** is the same plan for books of the collection that lie beside its folders. Books in the
+**File → Group loose comics…** is the same plan for books of the collection that lie beside its folders, and for volumes
+that have a folder each (`g/go/godzilla 01 carlsen`, `g/go/godzilla 02 carlsen` … become `g/go/godzilla`). Books in the
 folder of a series are never touched. Reading positions and cover images beside a book move along.
+
+**File → Regroup comics…** brings the folders of the series into another order: `a/ab/Series`, `a/Series` or `Series`.
+
+1. Choose the whole category or one top folder (only `german`, for example). The dialog shows the order it recognised.
+2. Choose the new order. The plan lists every folder with its old and its new place and the number of its books; a filter
+   finds one, and each can be left out. Nothing moves before “Move the folders”.
+3. Whole folders move, with everything in them; their names and the files in them stay as they are. Only the letter
+   folders above change, and those that are empty afterwards go.
+
+What is not clearly the folder of a series stays where it is – loose books, heaps, folders whose name begins with `_`, the
+import and the duplicates folder –, and the dialog says how many there are. If something already lies at the new place, the
+folder stays: folders are never merged, copied or deleted. Reading positions, covers and what the duplicate search knows
+go along, so nothing is read anew. A run can be paused and cancelled between two folders; look again to go on with the
+rest.
+
+**Undo**: the last run is kept in `/config/regroup/`. Open the dialog again and choose “Undo…”: the plan shows the way
+back, by the same rules. Only the last run can be taken back, also after a restart of the server.
 
 **File → Remove empty folders…** lists folders without any file (`.DS_Store`, `Thumbs.db` and `desktop.ini` do not
 count) and removes them after a click. The import folder, the duplicates folder and the category itself stay. The folder

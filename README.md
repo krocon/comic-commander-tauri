@@ -34,7 +34,8 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   the old Comic Commander left behind (`Band.jpg`, `Band_xl.jpg`) are used; new covers live in the app cache (2 GiB
   at most, adjustable) and are there at once on the next start. Broken or encrypted books show their format.
 - **Cover grid**: borderless across the whole width, the toolbar floats above it. Filter as in the old Comic
-  Commander (`asterix obelix` = one of them, `+asterix` = must, `-album` = must not). **Words in quotes** must stand
+  Commander (`asterix obelix` = one of them, `+asterix` = must, `-album` = must not); `göttin` finds `goettin`, too, and
+  the other way round. **Words in quotes** must stand
   one right after the other: `'der planet ohne'` finds `Der_Planet_ohne_Wiederkehr` and `der-planet-ohne`, but not
   `Der rote Planet ohne …`; whole words, `"…"` works as well, also `+'…'` and `-'…'`. “Thumb size” from the category,
   order by folder and name, file name, date or size. The app remembers filter, size, order and position per
@@ -53,7 +54,7 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   binding with their title. Everything else (filter, views, sizes, keyboard, reading) works as in the grid; the
   choice is remembered per category.
 - **Actions per book** (click, space bar or right click): open with the default app, show in Finder, filter the
-  series, copy the path – with their shortcuts next to them.
+  series, open its folder in the folder view, copy the path – with their shortcuts next to them.
 - **Reader** (`Enter`/double click): single page or continuous; zoom **Fit width, Fit height, Fit page, Full size**
   or free (zoom slider, `+`/`-`, Ctrl/⌘ + mouse wheel, pinch); read large pages screen by screen in rows before
   turning, drag with the mouse; **rotate** left/right (remembered per book); click into the left/right third, swipe,
@@ -84,7 +85,8 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   when its operator allows it ([`docs/server.md`](docs/server.md#cleaning-up-duplicates)).
 - **Import** (server only, File → “Import new comics…”): new books in one folder are filed into the collection. The
   order is read from your own folders (`a/ab/Series`, `Series`, per language …), books you already have are found, and a
-  plan shows everything before anything moves. Also: group loose books, remove empty folders
+  plan shows everything before anything moves. Also: group loose books, bring the folders of the series into another
+  order (`a/ab/Series` ⇄ `a/Series` ⇄ `Series`, with undo), remove empty folders
   ([`docs/server.md`](docs/server.md#importing-and-filing-books)).
 - **“Open with Comic Commander” & default app**: the packages register the app for `.cbz`, `.cbr`, `.cb7`, `.cbt`,
   and in **Settings → General** (or File → “Set as default app for comics…”, also in the command palette) you can
@@ -94,8 +96,12 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   categories, reader (mode, zoom, reading direction, pages loaded ahead), thumbnails (automatically after the scan,
   threads, use old thumbnails next to the books or – only if you ask for it – put new ones there), cache limits and
   “clear cache”, export/import as a file. Every change works at once; the dialog has a search.
-- **English and German**, switched without a restart (default: the language of the system) – texts, menus, numbers
-  and dates.
+- **41 languages**, switched without a restart (default: the language of the system) – texts, menus, numbers and dates:
+  Albanian, Basque, Belarusian, Bosnian, Bulgarian, Catalan, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish,
+  French, Galician, German, Greek, Hungarian, Icelandic, Irish, Italian, Latvian, Lithuanian, Luxembourgish, Macedonian,
+  Maltese, Montenegrin, Norwegian, Polish, Portuguese, Romanian, Russian, Serbian (Cyrillic and Latin), Slovak, Slovenian,
+  Spanish, Swedish, Turkish, Ukrainian, Welsh. All but English and German are machine-made – corrections are welcome
+  ([`src/app/core/i18n/texts/`](src/app/core/i18n/texts/)).
 - **Five colour schemes**: Dark (default), Light, like the system, plus **Paper** and **Ink** for comics.
 - **Server mode** (Docker, Unraid): the same interface in the browser, the collection stays on the NAS – see
   “On a NAS” below.

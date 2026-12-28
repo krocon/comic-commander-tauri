@@ -106,8 +106,15 @@ Einmal einrichten, zusätzlich zu den Schritten 1 bis 3 oben (ein Ordner, der al
 
 Ab dann: Comics nach `_Imports` kopieren und im Browser **Datei → Neue Comics importieren …** wählen. Ein Plan zeigt, wohin
 jedes Buch kommt und welche du schon hast; vor „Ausführen“ ändert sich nichts. Was in `_Imports/<Ordner>/` liegt, kommt in
-den obersten Ordner dieses Namens. Im selben Menü stehen „Lose Comics gruppieren …“ und „Leere Ordner löschen …“. Die
-Regeln stehen in [`server-de.md`](server-de.md#importieren-und-einsortieren).
+den obersten Ordner dieses Namens. Im selben Menü stehen „Lose Comics gruppieren …“, „Comics neu gruppieren …“ (die
+Ordner der Serien in eine andere Ordnung, mit Rückgängig) und „Leere Ordner löschen …“. Die Regeln stehen in
+[`server-de.md`](server-de.md#importieren-und-einsortieren).
+
+**Einen Ordner neu gruppieren, der auf mehreren Platten liegt**: Ein User Share zeigt einen Ordner, von dem jede Platte
+einen Teil hat. Das Umbenennen erledigt dann das Dateisystem von Unraid (shfs). Der Server kopiert nie: Weigert sich shfs,
+bleibt der Ordner liegen und wird am Ende genannt; bleibt ein Teil zurück, sagt der Dialog das. In einem
+Container mit zwei über mergerfs verbundenen Platten ging es hin und zurück, wenn das Dateisystem den neuen Platz auf jeder
+Platte anlegt; das echte shfs ist nicht ausprobiert. Probiere es deshalb zuerst mit einem Ordner („Alle“ ausschalten, dann einen anhaken) und sieh dir beide Plätze an – „Rückgängig …“ holt ihn zurück.
 
 Auf einem echten Unraid-Server ist das noch nicht ausprobiert.
 
@@ -190,6 +197,13 @@ Seit Design 021, noch nicht ausprobiert:
 - [ ] `CC_IMPORT_DIR`: ein neuer Band landet im Ordner seiner Serie, ein zweites Exemplar verschwindet, ein besserer Scan
       ersetzt den alten; Dauer bei einer großen Sammlung notieren. Dateien, die ein anderer Benutzer über SMB kopiert hat,
       lassen sich verschieben (Rechte!).
+
+Seit Design 022, noch nicht ausprobiert:
+
+- [ ] „Comics neu gruppieren …“ mit einem Ordner, dessen Dateien auf mehreren Platten liegen
+      (`ls -d /mnt/disk*/Media/comics/…` zeigt es): Danach hat ihn jede Platte am neuen Platz und keine am alten;
+      „Rückgängig …“ holt ihn zurück.
+- [ ] Dasselbe für einen ganzen obersten Ordner: Dauer notieren; Lesestand und Cover eines der Bücher sind noch da.
 
 ## Community Apps
 
