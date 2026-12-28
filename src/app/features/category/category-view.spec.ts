@@ -107,6 +107,28 @@ describe('CategoryView', () => {
     expect(status).toContain('2 books · updated just now · 2 linked folders skipped');
   });
 
+  it('the tooltip of the status tells how long reading ComicInfo still takes', async () => {
+    const { el, scan, update } = await render(twoCategories);
+    const status = () => el.querySelector<HTMLElement>('header [role=status]')!;
+    const at = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(1_000_000 + ms);
+    cleanups.push(() => vi.restoreAllMocks());
+    at(0);
+    scan.last.emit({ kind: 'started', firstScan: false });
+    scan.last.emit({ kind: 'done', scannedAt: 1, stats: stats() });
+    await update();
+    expect(status().hasAttribute('title')).toBe(false);
+    scan.last.emit({ kind: 'metaProgress', done: 0, total: 6100 });
+    await update();
+    expect(status().title).toContain('not known yet');
+    at(20_000);
+    scan.last.emit({ kind: 'metaProgress', done: 100, total: 6100 });
+    await update();
+    expect(status().title).toContain('about 20 min left');
+    scan.last.emit({ kind: 'metaDone', cancelled: false });
+    await update();
+    expect(status().hasAttribute('title')).toBe(false);
+  });
+
   it('makes the missing covers after a scan when the setting says so (design 007 E2 → 009)', async () => {
     const { scan, update } = await render(twoCategories);
     const jobs = TestBed.inject(JobsApi) as FakeJobsApi;

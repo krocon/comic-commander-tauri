@@ -2,6 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { FsError, toFsError } from '../../core/errors/fs-error';
 import { ScanApi } from '../../core/scan/scan-api';
 import { BookEntry, ScanEvent, ScanStats } from '../../core/scan/scan.models';
+import { Pace } from '../jobs/pace';
 import { sortBooks } from './book-order';
 
 export type ScanPhase = 'idle' | 'scanning' | 'done' | 'cancelled' | 'failed';
@@ -40,6 +41,9 @@ export class CategoryStore {
   readonly progress = signal<{ books: number; dirs: number } | null>(null);
   /** The ComicInfo pass after the scan (design 011), `null` = none runs. */
   readonly metaProgress = signal<{ done: number; total: number } | null>(null);
+  /** Milliseconds the ComicInfo pass still needs; `null` = too early to say, or none runs. */
+  readonly metaLeft = signal<number | null>(null);
+  private metaPace = new Pace();
   readonly error = signal<FsError | null>(null);
   readonly cacheKept = signal(false);
 
@@ -61,7 +65,7 @@ export class CategoryStore {
     this.error.set(null);
     this.cacheKept.set(false);
     this.progress.set(null);
-    this.metaProgress.set(null);
+    this.setMetaProgress(null);
     if (!id) {
       this.phase.set('idle');
       return;
@@ -124,6 +128,14 @@ export class CategoryStore {
     } else if (!this.replacing) {
       this.books.set([...this.cacheParts]);
     }
+  }
+
+  private setMetaProgress(p: { done: number; total: number } | null): void {
+    // a new pass is measured on its own
+    if (!p || p.done === 0) this.metaPace = new Pace();
+    if (p) this.metaPace.add(p.done, Date.now());
+    this.metaProgress.set(p);
+    this.metaLeft.set(p && this.metaPace.remaining(p.total));
   }
 
   /** Metadata of books by id: new objects (keys and caches per object stay right). */
@@ -198,13 +210,13 @@ export class CategoryStore {
         this.phase.set('cancelled');
         break;
       case 'metaProgress':
-        this.metaProgress.set(e.done < e.total ? { done: e.done, total: e.total } : null);
+        this.setMetaProgress(e.done < e.total ? { done: e.done, total: e.total } : null);
         break;
       case 'meta':
         this.applyMeta(e.items);
         break;
       case 'metaDone':
-        this.metaProgress.set(null);
+        this.setMetaProgress(null);
         break;
       case 'failed':
         this.error.set(e.error);

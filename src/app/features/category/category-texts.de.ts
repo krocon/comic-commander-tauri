@@ -19,6 +19,9 @@ export const CATEGORY_TEXTS_DE: Translation<CategoryTextsEn> = {
   refreshing: 'wird aktualisiert …',
   stopInfo: 'ComicInfo-Lesen anhalten (geht beim nächsten Einlesen weiter)',
   readingInfo: (done: number, total: number) => `ComicInfo ${num(done)} / ${num(total)}`,
+  infoHint: (left: string | null) =>
+    'Serie, Nummer und Autoren werden aus den Büchern gelesen (ComicInfo.xml) – ' +
+    (left === null ? 'Restzeit noch nicht bekannt' : `noch ${left}`),
   scanning: (books: number, dirs: number) =>
     `Lese ein … ${count(books, 'Buch', 'Bücher')} in ${count(dirs, 'Ordner', 'Ordnern')}`,
   cancelled: (n: number) => `Einlesen abgebrochen – bisher ${count(n, 'Buch', 'Bücher')} gefunden`,
