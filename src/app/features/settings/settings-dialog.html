@@ -93,7 +93,11 @@
                   (change)="setEnum(row.key, $event)"
                 >
                   @for (v of values(row.spec); track v) {
-                    <option [value]="v" [selected]="value(row.key) === v">
+                    <option
+                      [value]="v"
+                      [selected]="value(row.key) === v"
+                      [attr.lang]="languageOf(row.key, v)?.code ?? null"
+                    >
                       {{ option(row.key, v) }}
                     </option>
                   }

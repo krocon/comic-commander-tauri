@@ -1,3 +1,4 @@
+import type { Language } from '../i18n/languages';
 import schemaJson from './settings-schema.json';
 
 /**
@@ -7,7 +8,7 @@ import schemaJson from './settings-schema.json';
  * `core/settings/settings.models.ts` (Design 015), gekürzt.
  */
 export interface SettingsValues {
-  'general.language': 'system' | 'en' | 'de';
+  'general.language': 'system' | Language;
   'appearance.theme': 'dark' | 'light' | 'system' | 'paper' | 'ink';
   /** The file name under every cover (design 004 E1). */
   'grid.titles': boolean;

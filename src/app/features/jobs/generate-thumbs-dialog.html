@@ -54,12 +54,12 @@
         [attr.aria-label]="t.progressLabel"
         [max]="p.total || 1"
         [value]="p.processed"
-        [attr.aria-valuetext]="job.percent() + ' %'"
+        [attr.aria-valuetext]="percent(job.percent())"
       ></progress>
       <dl class="stats">
         <div>
           <dt>{{ t.progressLabel }}</dt>
-          <dd>{{ t.counts(p.processed, p.total) }} ({{ job.percent() }} %)</dd>
+          <dd>{{ t.counts(p.processed, p.total) }} ({{ percent(job.percent()) }})</dd>
         </div>
         <div>
           <dt>{{ t.generated }}</dt>

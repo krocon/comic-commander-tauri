@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSettingsApi } from '../../../testing/fake-settings-api';
 import { Host, HOST } from '../backend/host';
 import { language, setLanguage } from '../i18n/i18n';
+import { LANGUAGE_CODES } from '../i18n/languages';
 import { DEVICE_SETTINGS_KEY, DEVICE_STORE, DeviceStore } from './device-store';
 import { SettingsApi } from './settings-api';
 import { acceptsValue, DEFAULTS, SCHEMA, SETTING_KEYS } from './settings.models';
@@ -43,7 +44,10 @@ describe('settings schema', () => {
     expect(acceptsValue(SCHEMA['reader.preload'], 7)).toBe(false);
     expect(acceptsValue(SCHEMA['reader.preload'], 1.5)).toBe(false);
     expect(acceptsValue(SCHEMA['reader.preload'], '3')).toBe(false);
-    expect(acceptsValue(SCHEMA['general.language'], 'fr')).toBe(false);
+    expect(acceptsValue(SCHEMA['general.language'], 'ja')).toBe(false);
+    // every language of the app, in the order of the list
+    const spec = SCHEMA['general.language'];
+    expect(spec.type === 'enum' && spec.values).toEqual(['system', ...LANGUAGE_CODES]);
     expect(acceptsValue(SCHEMA['grid.titles'], 1)).toBe(false);
   });
 });
@@ -109,7 +113,7 @@ describe('SettingsStore', () => {
     const store = make('desktop');
     await store.init();
     store.set('reader.preload', 99);
-    store.set('general.language', 'fr' as never);
+    store.set('general.language', 'ja' as never);
     await vi.runAllTimersAsync();
     expect(store.get('reader.preload')).toBe(3);
     expect(saves()).toEqual([]);

@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { HOST } from '../backend/host';
 import { FsError, toFsError } from '../errors/fs-error';
-import { Language, setLanguage, systemLanguage } from '../i18n/i18n';
+import { Language, LANGUAGE_HINT_KEY, setLanguage, systemLanguage } from '../i18n/i18n';
 import { DEVICE_SETTINGS_KEY, DEVICE_STORE } from './device-store';
 import { SettingsApi } from './settings-api';
 import {
@@ -250,7 +250,13 @@ export class SettingsStore {
 
   /** Pushes the values to the plain-function consumers (language of the catalogs). */
   private apply(): void {
-    setLanguage(this.language());
+    const language = this.language();
+    void setLanguage(language);
+    try {
+      this.device?.setItem(LANGUAGE_HINT_KEY, language);
+    } catch {
+      // blocked site data: the next start shows the language of the system first
+    }
   }
 
   private readDevice(): Record<string, unknown> {

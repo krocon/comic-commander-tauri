@@ -65,7 +65,8 @@ const EN = {
   } satisfies Partial<Record<SettingKey, string>>,
   /** Texts of the values of the enum settings. */
   options: {
-    'general.language': { system: 'Like the system', en: 'English', de: 'Deutsch' },
+    // the languages go by their own names, see `core/i18n/languages.ts`
+    'general.language': { system: 'Like the system' },
     'appearance.theme': {
       dark: 'Dark',
       light: 'Light',

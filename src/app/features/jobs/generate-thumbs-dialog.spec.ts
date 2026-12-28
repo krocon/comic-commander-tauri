@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { CategoriesApi } from '../../core/categories/categories-api';
+import { setLanguage } from '../../core/i18n/i18n';
 import { JobsApi } from '../../core/jobs/jobs-api';
 import { FakeCategoriesApi } from '../../../testing/fake-categories-api';
 import { FakeJobsApi, progress } from '../../../testing/fake-jobs-api';
@@ -87,6 +88,17 @@ describe('GenerateThumbsDialog', () => {
     expect(details.textContent).toContain('kaputt <b>.cbz');
     expect(details.textContent).toContain('damaged');
     expect(details.querySelector('b')).toBeNull();
+  });
+
+  it('writes percents as the language does', async () => {
+    await setLanguage('nl');
+    const { el, api, update } = await render();
+    (el.querySelector('button.primary') as HTMLButtonElement).click();
+    await update();
+    api.emit({ kind: 'progress', progress: progress({ total: 4, processed: 1 }) });
+    await update();
+    expect(el.querySelector('progress')!.getAttribute('aria-valuetext')).toBe('25%');
+    expect(el.querySelector('.stats')!.textContent).toContain('(25%)');
   });
 
   it('all categories, cancel, and a refused start', async () => {

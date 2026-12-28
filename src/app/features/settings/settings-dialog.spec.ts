@@ -132,11 +132,12 @@ describe('SettingsDialog', () => {
   it('changes apply at once: the language turns the dialog German', async () => {
     const { el, field, store, update, tab } = await render();
     const select = field<HTMLSelectElement>('general.language')!;
-    expect([...select.options].map((o) => o.textContent?.trim())).toEqual([
-      'Like the system',
-      'English',
-      'Deutsch',
-    ]);
+    const names = [...select.options].map((o) => o.textContent?.trim());
+    expect(names).toHaveLength(42);
+    // each by its own name, so that everybody finds theirs
+    expect(names.slice(0, 3)).toEqual(['Like the system', 'Bosanski', 'Català']);
+    expect(names).toEqual(expect.arrayContaining(['Deutsch', 'English', 'Ελληνικά', 'Українська']));
+    expect(select.options[1].lang).toBe('bs');
     select.value = 'de';
     select.dispatchEvent(new Event('change'));
     await update();

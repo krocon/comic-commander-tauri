@@ -11,6 +11,7 @@ import { describeFsError } from '../../core/errors/fs-error';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { Modal } from '../../shared/dialog/modal';
 import { CategoriesStore } from '../categories/categories.store';
+import { READER_TEXTS } from '../reader/reader-texts';
 import { formatDuration } from './job-time';
 import { JOBS_TEXTS } from './jobs-texts';
 import { ThumbsJobStore } from './thumbs-job.store';
@@ -36,6 +37,8 @@ export class GenerateThumbsDialog {
   private readonly dialogs = inject(DialogService);
   protected readonly t = JOBS_TEXTS;
   protected readonly duration = formatDuration;
+  /** „25 %“, „25%“, „%25“: as the language writes it. */
+  protected readonly percent = (p: number) => READER_TEXTS.percent(p);
   protected readonly describe = describeFsError;
 
   /** Default: the active category. */

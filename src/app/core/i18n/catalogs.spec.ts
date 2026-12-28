@@ -17,6 +17,8 @@ import '../../features/menus/menus-texts';
 import '../../features/reader/reader-texts';
 import { bytes, dateTime, num } from './format';
 import { CATALOGS, setLanguage } from './i18n';
+import { problemsOf } from '../../../testing/catalog-check';
+import { LANGUAGE_CODES, LANGUAGES } from './languages';
 // @ts-expect-error – node module in a spec (vitest runs in node)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 
@@ -34,8 +36,6 @@ const SAME = new Set([
   'Thumbnails',
   'Cache',
   'OK',
-  'English',
-  'Deutsch',
   'Normal',
 ]);
 
@@ -130,6 +130,15 @@ describe('translation catalogs (design 009 E4)', () => {
     expect(same).toEqual([]);
   });
 
+  describe.each(LANGUAGE_CODES.filter((c) => LANGUAGES[c].load))('%s', (code) => {
+    it('has every text, with its names, numbers and plural forms', async () => {
+      const all = (await LANGUAGES[code].load!()).default as unknown as Record<string, object>;
+      // numbers as this language writes them
+      await setLanguage(code);
+      expect(problemsOf(code, all)).toEqual([]);
+    });
+  });
+
   it('every action has a German label', () => {
     expect(ACTION_IDS.length).toBeGreaterThan(90);
     for (const id of ACTION_IDS) {
@@ -150,7 +159,9 @@ describe('translation catalogs (design 009 E4)', () => {
       const spec = SCHEMA[key];
       if (spec.type === 'enum') {
         const options = (t.options as Record<string, Record<string, string>>)[key];
-        expect(Object.keys(options ?? {}).sort(), key).toEqual([...spec.values].sort());
+        // a language goes by its own name
+        const values = key === 'general.language' ? ['system'] : [...spec.values];
+        expect(Object.keys(options ?? {}).sort(), key).toEqual(values.sort());
       }
     }
   });

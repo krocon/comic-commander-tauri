@@ -62,7 +62,7 @@ export const SETTINGS_TEXTS_DE: Translation<SettingsTextsEn> = {
       'Seiten aus 7z- und soliden RAR-Büchern werden zum Lesen einmal entpackt.',
   },
   options: {
-    'general.language': { system: 'Wie das System', en: 'English', de: 'Deutsch' },
+    'general.language': { system: 'Wie das System' },
     'appearance.theme': {
       dark: 'Dunkel',
       light: 'Hell',

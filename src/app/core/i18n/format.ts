@@ -1,5 +1,5 @@
 import { computed } from '@angular/core';
-import { locale } from './i18n';
+import { borrowed, locale } from './i18n';
 
 /**
  * Numbers, dates and sizes in the language of the UI (design 009 E4): `Intl` with the locale of
@@ -7,10 +7,20 @@ import { locale } from './i18n';
  */
 const numbers = computed(() => new Intl.NumberFormat(locale()));
 const oneDigit = computed(() => new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }));
+/** In digits only where the names of the months would be those of another language. */
+const DIGITS = { day: '2-digit', month: '2-digit', year: 'numeric' } as const;
 const dateTimes = computed(
-  () => new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }),
+  () =>
+    new Intl.DateTimeFormat(
+      locale(),
+      borrowed()
+        ? { ...DIGITS, hour: '2-digit', minute: '2-digit' }
+        : { dateStyle: 'medium', timeStyle: 'short' },
+    ),
 );
-const dates = computed(() => new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }));
+const dates = computed(
+  () => new Intl.DateTimeFormat(locale(), borrowed() ? DIGITS : { dateStyle: 'medium' }),
+);
 
 /** `12,345` / `12.345`. */
 export function num(n: number): string {

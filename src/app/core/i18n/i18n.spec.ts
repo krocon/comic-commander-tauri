@@ -1,17 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import {
-  language,
-  localeFor,
-  phrasebook,
-  plural,
-  setLanguage,
-  systemLanguage,
-  translatable,
-} from './i18n';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { language, localeFor, phrasebook, setLanguage, systemLanguage, translatable } from './i18n';
+import { LANGUAGE_CODES, LANGUAGES, matchLanguage } from './languages';
+import { forLanguage } from './plural';
 import { computed } from '@angular/core';
 
 describe('i18n', () => {
-  afterEach(() => setLanguage('en'));
+  afterEach(() => {
+    vi.restoreAllMocks();
+    void setLanguage('en');
+  });
 
   it('follows the language signal, functions included', () => {
     const t = translatable(
@@ -42,19 +39,96 @@ describe('i18n', () => {
     expect(tr('Blue')).toBe('Blue');
   });
 
-  it('system language and locale', () => {
+  it('takes the first language of the system that the app speaks', () => {
     expect(systemLanguage(['de-AT', 'en'])).toBe('de');
     expect(systemLanguage(['en-GB'])).toBe('en');
-    expect(systemLanguage(['fr-FR'])).toBe('en');
+    expect(systemLanguage(['fr-FR'])).toBe('fr');
+    expect(systemLanguage(['ja-JP', 'zh', 'uk-UA', 'en'])).toBe('uk');
+    expect(systemLanguage(['ja-JP'])).toBe('en');
     expect(systemLanguage([])).toBe('en');
+  });
+
+  it('finds the language of a tag, by its alias, too', () => {
+    const all = {
+      'de-CH': 'de',
+      pt_BR: 'pt',
+      no: 'nb',
+      'nn-NO': 'nb',
+      mo: 'ro',
+      sh: 'sr-Latn',
+      'sr-Latn-RS': 'sr-Latn',
+      'sr-Cyrl-RS': 'sr',
+      'sr-ME': 'cnr',
+      'sr-Latn-ME': 'cnr',
+      'sr-Cyrl-ME': 'cnr',
+      'SR-LATN': 'sr-Latn',
+      ja: undefined,
+      '': undefined,
+    };
+    for (const [tag, code] of Object.entries(all)) expect(matchLanguage(tag), tag).toBe(code);
+  });
+
+  it('locales for Intl', () => {
     expect(localeFor('de', ['de-AT'])).toBe('de-AT');
     expect(localeFor('en', ['de-DE'])).toBe('en-DE');
     expect(localeFor('de', ['en-US'])).toBe('de-US');
     expect(localeFor('de', [])).toBe('de');
+    // Serbian in one script is no locale for the other one
+    expect(localeFor('sr', ['sr-Latn-RS'])).toBe('sr-Cyrl-RS');
+    expect(localeFor('sr-Latn', ['sr-RS'])).toBe('sr-Latn-RS');
+    expect(localeFor('cnr', [])).toBe('sr-Latn-ME');
+    for (const code of LANGUAGE_CODES) {
+      expect(() => new Intl.NumberFormat(localeFor(code, ['de-DE'])), code).not.toThrow();
+    }
   });
 
-  it('plural rules', () => {
-    expect(plural(1)).toBe('one');
-    expect(plural(2)).toBe('other');
+  it('a language Intl has no words for borrows the numbers of a neighbour', () => {
+    const none = (tag: string) => !/^(ga|bs)/.test(tag);
+    expect(localeFor('ga', ['ga-IE'], none)).toBe('en-IE');
+    expect(localeFor('bs', ['de-DE'], none)).toBe('hr-HR');
+    expect(localeFor('fr', ['fr-CH'], none)).toBe('fr-CH');
+  });
+
+  it('loads a language before it shows it', async () => {
+    const t = translatable('test.d', { hi: 'Hello' }, { de: { hi: 'Hallo' } });
+    let give: (texts: object) => void = () => undefined;
+    const load = vi
+      .spyOn(LANGUAGES.nl, 'load')
+      .mockImplementation(() => new Promise((r) => (give = (x) => r({ default: x as never }))));
+    const done = setLanguage('nl');
+    expect([language(), t.hi]).toEqual(['en', 'Hello']);
+    give({ 'test.d': { hi: 'Hallo daar' } });
+    await done;
+    expect([language(), t.hi, document.documentElement.lang]).toEqual(['nl', 'Hallo daar', 'nl']);
+    // once is enough
+    setLanguage('en');
+    setLanguage('nl');
+    expect([language(), load.mock.calls.length]).toEqual(['nl', 1]);
+  });
+
+  it('the last choice wins; a language that cannot be loaded changes nothing', async () => {
+    let give: (texts: object) => void = () => undefined;
+    vi.spyOn(LANGUAGES.it, 'load').mockImplementation(
+      () => new Promise((r) => (give = (x) => r({ default: x as never }))),
+    );
+    const late = setLanguage('it');
+    setLanguage('de');
+    give({});
+    await late;
+    expect(language()).toBe('de');
+    vi.spyOn(LANGUAGES.es, 'load').mockRejectedValue(new Error('offline'));
+    await setLanguage('es');
+    expect(language()).toBe('de');
+  });
+
+  it('plural forms by the rules of the language of the text', () => {
+    const forms = { one: '# kniha', few: '# knihy', many: '# knihy', other: '# knih' };
+    const books = forLanguage('cs').pick;
+    expect([1, 3, 5].map((n) => books(n, forms))).toEqual(['1 kniha', '3 knihy', '5 knih']);
+    // a form that is not given: the general one
+    expect(forLanguage('ru').pick(3, { one: '# x', other: '# y' })).toBe('3 y');
+    // a number as the language of the UI writes it
+    setLanguage('de');
+    expect(forLanguage('de').pick(1234, { one: '# Buch', other: '# Bücher' })).toBe('1.234 Bücher');
   });
 });

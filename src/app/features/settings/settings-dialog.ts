@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { HOST } from '../../core/backend/host';
 import { describeFsError, toFsError } from '../../core/errors/fs-error';
+import { Language, LANGUAGES } from '../../core/i18n/languages';
 import { downloadText } from '../../core/settings/download-text';
 import { SettingsApi } from '../../core/settings/settings-api';
 import {
@@ -177,7 +178,14 @@ export class SettingsDialog {
   }
 
   protected option(key: SettingKey, value: string): string {
-    return (this.t.options as Record<string, Record<string, string>>)[key]?.[value] ?? value;
+    const own = (this.t.options as Record<string, Record<string, string>>)[key]?.[value];
+    return own ?? this.languageOf(key, value)?.name ?? value;
+  }
+
+  /** The language an option names, `null` for all other settings. */
+  protected languageOf(key: SettingKey, value: string): { code: string; name: string } | null {
+    if (key !== 'general.language' || !(value in LANGUAGES)) return null;
+    return { code: value, name: LANGUAGES[value as Language].name };
   }
 
   protected values(spec: SettingSpec): readonly string[] {

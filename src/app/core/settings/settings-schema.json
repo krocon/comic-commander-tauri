@@ -3,21 +3,54 @@
     "type": "enum",
     "values": [
       "system",
+      "bs",
+      "ca",
+      "cs",
+      "cnr",
+      "cy",
+      "da",
+      "de",
+      "et",
       "en",
-      "de"
+      "es",
+      "eu",
+      "fr",
+      "ga",
+      "gl",
+      "hr",
+      "is",
+      "it",
+      "lv",
+      "lb",
+      "lt",
+      "hu",
+      "mt",
+      "nl",
+      "nb",
+      "pl",
+      "pt",
+      "ro",
+      "sq",
+      "sk",
+      "sl",
+      "sr-Latn",
+      "fi",
+      "sv",
+      "tr",
+      "el",
+      "be",
+      "bg",
+      "mk",
+      "ru",
+      "sr",
+      "uk"
     ],
     "default": "system",
     "scope": "device"
   },
   "appearance.theme": {
     "type": "enum",
-    "values": [
-      "dark",
-      "light",
-      "system",
-      "paper",
-      "ink"
-    ],
+    "values": ["dark", "light", "system", "paper", "ink"],
     "default": "dark",
     "scope": "device"
   },
@@ -28,41 +61,25 @@
   },
   "grid.look": {
     "type": "enum",
-    "values": [
-      "grid",
-      "shelf"
-    ],
+    "values": ["grid", "shelf"],
     "default": "grid",
     "scope": "device"
   },
   "grid.size": {
     "type": "enum",
-    "values": [
-      "category",
-      "smallest",
-      "largest"
-    ],
+    "values": ["category", "smallest", "largest"],
     "default": "category",
     "scope": "device"
   },
   "reader.mode": {
     "type": "enum",
-    "values": [
-      "single",
-      "continuous"
-    ],
+    "values": ["single", "continuous"],
     "default": "single",
     "scope": "device"
   },
   "reader.zoom": {
     "type": "enum",
-    "values": [
-      "width",
-      "height",
-      "page",
-      "full",
-      "custom"
-    ],
+    "values": ["width", "height", "page", "full", "custom"],
     "default": "width",
     "scope": "device"
   },
@@ -221,23 +238,14 @@
   },
   "duplicates.formatOrder": {
     "type": "json",
-    "default": [
-      "cbz",
-      "cbr",
-      "cb7",
-      "cbt",
-      "pdf"
-    ],
+    "default": ["cbz", "cbr", "cb7", "cbt", "pdf"],
     "maxItems": 8,
     "maxBytes": 128,
     "scope": "app"
   },
   "duplicates.nameStyle": {
     "type": "enum",
-    "values": [
-      "underscores",
-      "spaces"
-    ],
+    "values": ["underscores", "spaces"],
     "default": "underscores",
     "scope": "app"
   },
@@ -249,22 +257,13 @@
   },
   "filing.layout": {
     "type": "enum",
-    "values": [
-      "auto",
-      "letters2",
-      "letters1",
-      "series",
-      "flat"
-    ],
+    "values": ["auto", "letters2", "letters1", "series", "flat"],
     "default": "auto",
     "scope": "app"
   },
   "filing.discard": {
     "type": "enum",
-    "values": [
-      "delete",
-      "move"
-    ],
+    "values": ["delete", "move"],
     "default": "delete",
     "scope": "app"
   }
