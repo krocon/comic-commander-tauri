@@ -38,6 +38,10 @@ describe('menu model', () => {
       expect(ids).toContain('book.download');
       expect(ids).toContain('app.about');
       expect(ids).toContain('app.settings');
+      // only a server has an import folder (design 021 E1)
+      expect(ids).toEqual(
+        expect.arrayContaining(['app.importBooks', 'app.groupBooks', 'app.removeEmptyFolders']),
+      );
       for (const desktop of [
         'app.quit',
         'app.defaultApp',
@@ -51,6 +55,7 @@ describe('menu model', () => {
     // the desktop app never offers the download, and offers default-app registration
     for (const os of ['mac', 'other'] as const) {
       expect(JSON.stringify(buildMenuModel(os, []))).not.toContain('book.download');
+      expect(JSON.stringify(buildMenuModel(os, []))).not.toContain('app.importBooks');
       expect(JSON.stringify(buildMenuModel(os, [], 'desktop'))).toContain('book.openExternal');
       expect(JSON.stringify(buildMenuModel(os, [], 'desktop'))).toContain('app.defaultApp');
     }

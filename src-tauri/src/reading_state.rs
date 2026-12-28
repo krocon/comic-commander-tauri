@@ -111,6 +111,19 @@ impl ReadingState {
         true
     }
 
+    /// The book `from` is called `to` now (design 021): its position goes along, unless the new
+    /// one has its own. `true`: something changed.
+    pub fn follow(&mut self, from: &str, to: &str) -> bool {
+        if from == to || !valid_book_id(to) {
+            return false;
+        }
+        let Some(position) = self.books.remove(from) else {
+            return false;
+        };
+        self.books.entry(to.to_owned()).or_insert(position);
+        true
+    }
+
     /// At most [`MAX_BOOKS`]: the oldest go.
     fn prune(&mut self) {
         if self.books.len() <= MAX_BOOKS {
@@ -135,6 +148,22 @@ mod tests {
 
     const A: &str = "0123456789abcdef";
     const B: &str = "fedcba9876543210";
+
+    /// Design 021: a book that was filed keeps its page.
+    #[test]
+    fn a_position_follows_its_book() {
+        const C: &str = "00000000000000ff";
+        let mut s = ReadingState::default();
+        s.set(A, 11, 48, 90, 1000);
+        s.set(C, 3, 48, 0, 1000);
+        assert!(!s.follow(A, A) && !s.follow(B, A) && !s.follow(A, "../x"));
+        assert!(s.follow(A, B));
+        assert_eq!((s.books[B].page, s.books[B].rotation), (11, 90));
+        assert!(!s.books.contains_key(A));
+        // what is known of the new one counts more
+        assert!(s.follow(C, B));
+        assert_eq!((s.books.len(), s.books[B].page), (1, 11));
+    }
 
     #[test]
     fn set_save_load_round_trip() {

@@ -8,6 +8,8 @@ import { DedupeScriptDialog } from './features/duplicates/dedupe-script-dialog';
 import { DuplicatesView } from './features/duplicates/duplicates-view';
 import { DuplicatesStore } from './features/duplicates/duplicates.store';
 import { FindDuplicatesDialog } from './features/duplicates/find-duplicates-dialog';
+import { FilingDialog } from './features/filing/filing-dialog';
+import { FilingStore } from './features/filing/filing.store';
 import { GenerateThumbsDialog } from './features/jobs/generate-thumbs-dialog';
 import { AboutDialog } from './features/menus/about-dialog';
 import { SettingsDialog } from './features/settings/settings-dialog';
@@ -51,6 +53,7 @@ const WHILE_READING = new Set([
     FindDuplicatesDialog,
     DedupeDialog,
     DedupeScriptDialog,
+    FilingDialog,
     DuplicatesView,
     MenuBar,
     Reader,
@@ -95,6 +98,9 @@ const WHILE_READING = new Set([
       }
       @case ('dedupeScript') {
         <app-dedupe-script-dialog />
+      }
+      @case ('filing') {
+        <app-filing-dialog />
       }
     }
   `,
@@ -154,6 +160,7 @@ export class App {
     void this.duplicates.attachDedupe().then((runs) => {
       if (runs && this.dialogs.open() === null) this.dialogs.show('dedupe');
     });
+    void inject(FilingStore).attach();
     // comics the system handed over („Open with“, design 012 E1) go straight to the reader
     inject(OpenedFiles).start(inject(DestroyRef));
     inject(BackendStatus).start(inject(DestroyRef));

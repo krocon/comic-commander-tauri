@@ -49,7 +49,7 @@ docker/smoke-test.sh comic-commander:dev      # Start, Scan, Cover, Zugangsschut
 
 | Im Container | Inhalt | Zugriff |
 |---|---|---|
-| `/comics` | die Sammlung; weitere Shares **darunter** mappen (`/comics/manga`) | nur lesend genügt – es wird nie hineingeschrieben |
+| `/comics` | die Sammlung; weitere Shares **darunter** mappen (`/comics/manga`) | nur lesend genügt – hineingeschrieben wird nur, wenn du das [Verschieben von Duplikaten](#duplikate-aufräumen) oder den [Import](#importieren-und-einsortieren) einschaltest |
 | `/config` | `categories.json`, `reading-state.json`, `settings.json`, optional `keymap.json` | schreibend; **mappen**, sonst ist alles mit dem Container weg |
 | `/config/cache` | Cover (≤ 2 GiB), entpackte Seiten (≤ 1 GiB), Scan-Ergebnisse | darf jederzeit gelöscht werden; auslagern mit eigenem Pfad + `CC_CACHE_DIR` |
 
@@ -62,7 +62,7 @@ läuft der Server direkt als dieser Benutzer – dann muss `/config` ihm schon g
 - `PUID=0` ist möglich, dann läuft der Server aber als root und gibt nichts ab (das Log warnt). Besser den
   Besitzer der Comics eintragen.
 - Config- und Cache-Ordner dürfen nicht in der Bibliothek liegen (und umgekehrt) – der Server räumt in seinen
-  eigenen Ordnern auf und fasst die Bibliothek nie an; bei einer Überschneidung startet er nicht.
+  eigenen Ordnern auf; bei einer Überschneidung mit der Bibliothek startet er nicht.
 
 ## Einstellungen (Umgebungsvariablen)
 
@@ -78,6 +78,7 @@ läuft der Server direkt als dieser Benutzer – dann muss `/config` ihm schon g
 | `CC_PORT` / `CC_BIND` | `8080` / `0.0.0.0` | Port und Adresse im Container (den Host-Port legt das Port-Mapping fest) |
 | `CC_MAX_OPEN_BOOKS` | `8` | Bücher, die der Leser gleichzeitig offen hält (1–64); ein offenes PDF liegt ganz im Speicher |
 | `CC_DUPLICATES_MOVE_DIR` | – | gesetzt → Browser dürfen Duplikate in diesen Ordner verschieben ([unten](#duplikate-aufräumen)); braucht `CC_PASSWORD` und eine beschreibbare Sammlung |
+| `CC_IMPORT_DIR` | – | gesetzt → Browser dürfen neue Bücher aus diesem Ordner in die Sammlung einsortieren, lose gruppieren und leere Ordner löschen ([unten](#importieren-und-einsortieren)); braucht `CC_PASSWORD` und eine beschreibbare Sammlung |
 | `CC_WEB_DIR` | `/app/web` | das gebaute Frontend |
 
 Falsche Werte beenden den Start mit einer Meldung im Log (`docker logs comic-commander`).
@@ -100,7 +101,9 @@ auch Backups oder private PDFs liegen. Immer aktiv sind:
   folgt der Scan nie, und ein Link auf eine Datei außerhalb wird weder gelistet noch ausgeliefert.
 - Strikte Content-Security-Policy, kein CORS, Grenzen für Anfragen (2 MiB), Ereignisströme (32) und Downloads (16).
 - Bücher sind feindliche Eingaben – dieselben Grenzen wie in der Desktop-App (Einträge, Größen, Pixel, Zeit).
-- Der Server **löscht oder ändert nie ein Buch** und schreibt nie in die Bibliothek.
+- Der Server **ändert nie ein Buch**, und ab Werk schreibt er nie in die Bibliothek. Zwei Variablen erlauben ihm, Bücher
+  zu verschieben: `CC_DUPLICATES_MOVE_DIR` und `CC_IMPORT_DIR`. Löschen darf er ein Buch nur in einem Fall: ein neues
+  Exemplar im Import-Ordner, das die Bibliothek schon hat, unmittelbar davor noch einmal verglichen.
 
 **Passwort**: `CC_PASSWORD` schützt alles außer `GET /api/health`. HTTP Basic überträgt das Passwort bei jeder
 Anfrage – außerhalb des eigenen Netzes nur hinter HTTPS. Ein falsches Passwort wird eine Sekunde verzögert
@@ -162,7 +165,7 @@ Leser `n`, `1`, `2`, `3`, `+`; die Kombinationen mit `⌘` sind dort nicht probi
 
 ## Duplikate aufräumen
 
-Der Server löscht nie ein Buch. Kopien wirst du auf zwei Wegen los:
+Der Server löscht nie ein Buch der Sammlung. Kopien wirst du auf zwei Wegen los:
 
 **Ein Skript, das du selbst ausführst** – geht auch mit einer nur lesbar eingehängten Sammlung. In der
 Duplikat-Ansicht „Skript exportieren …“ wählen (unter „Mehr …“, wenn der Server verschieben darf), den Ordner für die Exemplare eintragen und „Anfang der Pfade ersetzen“
@@ -184,7 +187,47 @@ auf einem anderen Laufwerk“). Der Server kennzeichnet den Ordner mit einer Dat
 so gekennzeichneten Ordner aus. Verschoben werden nur Exemplare mit denselben Bytes oder durchgehend denselben Seiten;
 ihr Pfad unterhalb der Kategorie bleibt erhalten, keine Datei wird ersetzt, und geleert wird der Ordner nur von dir.
 Der Browser kann keinen anderen Ordner wählen. Im Log steht je Lauf eine Zeile mit Zahl und Größe der Bücher, ohne
-Namen. Jeder, der das Passwort kennt, kann auf diesem Weg Kopien verschieben.
+Namen. Jeder, der das Passwort kennt, kann auf diesem Weg Kopien verschieben. Ordner, die dabei leer werden, verschwinden.
+
+## Importieren und Einsortieren
+
+Neue Comics in einen Ordner kopieren, einen Knopf drücken, und der Server schlägt für jedes einen Platz vor. Ab Werk
+aus; der Container braucht
+
+- `CC_IMPORT_DIR`, z. B. `/comics/_Imports` – ein Ordner, den es gibt. Beim ersten Start muss er leer sein oder „import“
+  im Namen tragen: Der Server kennzeichnet ihn mit einer Datei `.cc-imports`, und Scans lassen einen so gekennzeichneten
+  Ordner aus.
+- `CC_PASSWORD` – ohne startet der Server nicht,
+- die Sammlung **beschreibbar** eingehängt (ohne `:ro`), den Import-Ordner **in derselben Einhängung** – Dateien werden nur
+  umbenannt, nie kopiert,
+- damit ein besseres neues Buch ein altes ersetzen kann, auch `CC_DUPLICATES_MOVE_DIR`.
+
+**Datei → Neue Comics importieren …** (oder der Knopf in der Werkzeugleiste) sieht nach und zeigt einen Plan. **Es ändert
+sich nichts, bevor du „Ausführen“ drückst.** Für jedes Buch kannst du einen anderen Platz wählen oder es liegen lassen.
+
+- **Wohin ein Buch kommt**: in den Ordner, den seine Serie schon hat; sonst in einen neuen, der so gebaut ist wie die
+  Sammlung. Diese Ordnung liest der Server aus deinen Ordnern, je oberstem Ordner: `a/ab/Serie`, `a/Serie`, `Serie` oder
+  gar keine Ordner, welche Wörter nicht mitzählen (`Die Schlümpfe` → `s/sc/`), Ordner je Jahr. Hat die Sammlung noch
+  keine Ordnung, schlägt er `a/ab/Serie` vor. Unter „Neue Ordner“ wählst du eine andere Form; die Wahl bleibt gemerkt.
+- **Mehrere oberste Ordner** (zum Beispiel einer je Sprache): Der Server richtet sich nach der Serie und nach den Wörtern
+  im Dateinamen. Ist er nicht sicher, fragt er, und das Buch bleibt liegen, bis du wählst. Oder du sortierst vor: Was in
+  `_Imports/deutsch/` liegt, kommt nach `deutsch/`.
+- **Bücher, die du schon hast**: Es gelten die Regeln von „Duplikate finden“. Ist das alte genauso gut, wird das neue
+  Exemplar **endgültig gelöscht** – oder in den Dubletten-Ordner verschoben, das wählst du im Dialog. Ist das neue besser,
+  nimmt es den Platz des alten ein, und das alte wandert in den Dubletten-Ordner; gelöscht wird es nie. Selbst entscheidet
+  der Server nur bei denselben Bytes oder durchgehend denselben Seiten; alles Unsichere zeigt er nur. Beim Löschen ist er
+  noch strenger: Das Buch, das bleibt, muss jede Seite des neuen Exemplars haben (bis auf höchstens zwei
+  zusätzliche am Anfang oder Ende, meist vom Scanner) und keine kaputte.
+- Bücher, die sich nicht lesen lassen, keine Serie nennen oder deren Name vergeben ist, bleiben im Import-Ordner.
+
+**Datei → Lose Comics gruppieren …** ist derselbe Plan für Bücher der Sammlung, die neben ihren Ordnern liegen. Bücher im
+Ordner einer Serie werden nie angefasst. Lesestand und Vorschaubilder neben einem Buch gehen mit.
+
+**Datei → Leere Ordner löschen …** listet Ordner ohne jede Datei auf (`.DS_Store`, `Thumbs.db` und `desktop.ini` zählen
+nicht) und löscht sie nach einem Klick. Der Import-Ordner, der Dubletten-Ordner und die Kategorie selbst bleiben. Auch der
+Ordner eines Laufwerks, das gerade nicht eingehängt ist, sieht leer aus – sieh die Liste durch.
+
+Im Log steht je Lauf eine Zeile mit Zahlen, ohne Namen. Jeder, der das Passwort kennt, kann das alles tun.
 
 ## Ohne Docker
 
@@ -205,7 +248,8 @@ jedes Archiv und PDF des Rechners für das ganze Netz nur eine Kategorie entfern
 
 `POST /api/<command>` mit den Argumenten als JSON und dem Header `X-CC-Request: 1` – dieselben Namen wie die
 Tauri-Commands (`docs/architecture.md`). Commands mit Ereignissen (`open_category`, `open_book`,
-`start_generate_thumbs`, `start_find_duplicates`, `start_move_duplicates`, `attach_job`) antworten als `text/event-stream`: `result`, dann `message` je Ereignis,
+`start_generate_thumbs`, `start_find_duplicates`, `start_move_duplicates`, `start_filing_plan`, `start_filing`,
+`attach_job`) antworten als `text/event-stream`: `result`, dann `message` je Ereignis,
 am Ende `end`. Bilder: `GET /cover/<Kategorie>.<Buch>.<Größe>`, `GET /page/<Token>.<Seite>.<Breite>`,
 `GET /download/<Kategorie>.<Buch>`. `GET /api/health` → `{ status, version, instance }`. Die Schnittstelle gehört
 zur Oberfläche und kann sich mit jeder Version ändern.

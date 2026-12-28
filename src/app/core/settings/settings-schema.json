@@ -246,5 +246,26 @@
     "default": "",
     "maxLength": 4096,
     "scope": "app"
+  },
+  "filing.layout": {
+    "type": "enum",
+    "values": [
+      "auto",
+      "letters2",
+      "letters1",
+      "series",
+      "flat"
+    ],
+    "default": "auto",
+    "scope": "app"
+  },
+  "filing.discard": {
+    "type": "enum",
+    "values": [
+      "delete",
+      "move"
+    ],
+    "default": "delete",
+    "scope": "app"
   }
 }

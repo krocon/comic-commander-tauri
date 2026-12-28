@@ -16,6 +16,7 @@ use crate::duplicates::model::{DupEvent, DupOptions, KeptSearch, Relation};
 use crate::duplicates::{covers, move_dir, script};
 use crate::error::{FsError, FsErrorCode};
 use crate::exports;
+use crate::filing::empty;
 use crate::folders::{self, FolderListing};
 use crate::jobs::dedupe::{self, DedupeEvent, DedupeGroup};
 use crate::jobs::thumbs::{self, JobEvent};
@@ -32,6 +33,8 @@ use crate::{opener, paths, scan, scan_cache};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+mod filing;
 
 /// The pseudo category of files the system handed to the app (design 012 E1). Shaped like a
 /// category id so every command takes it; `save_categories` never stores this id
@@ -64,6 +67,9 @@ pub struct Options {
     /// The duplicates folder of a server (design 018 C.3), checked at its start. The desktop app
     /// takes it from the settings instead; a server without it moves nothing.
     pub duplicates_move_dir: Option<PathBuf>,
+    /// The import folder of a server (design 021 E1). `None` – always in the desktop app: no
+    /// import, no filing, no removing of empty folders.
+    pub import_dir: Option<PathBuf>,
 }
 
 impl Default for Options {
@@ -74,6 +80,7 @@ impl Default for Options {
             // fail closed: a host says so when it may write next to the books (review 010)
             library_writes: false,
             duplicates_move_dir: None,
+            import_dir: None,
         }
     }
 }
@@ -122,6 +129,8 @@ pub struct AppCore {
     dedupe_bus: Mutex<Option<DedupeBus>>,
     /// One script at a time goes to the exports folder: its limits hold (design 018 E15).
     exports_lock: Mutex<()>,
+    /// The job that files books and its last plan (design 021).
+    filing: filing::Filing,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -173,6 +182,7 @@ impl AppCore {
             dup_threshold: Mutex::new(None),
             dedupe_bus: Mutex::new(None),
             exports_lock: Mutex::new(()),
+            filing: filing::Filing::default(),
         })
     }
 
@@ -854,7 +864,10 @@ impl AppCore {
         sink: dedupe::Sink,
     ) -> Result<String, FsError> {
         let category = self.find_category(category_id)?;
-        self.start_away(category, groups, threshold, sink, move |_| trash.clone())
+        // „Put back“ of the trash needs the folders: they stay, empty or not (design 021 E12)
+        self.start_away(category, groups, threshold, sink, None, move |_| {
+            trash.clone()
+        })
     }
 
     /// Moves copies into the duplicates folder (design 018 C.2/C.3), with the same checks as
@@ -875,14 +888,23 @@ impl AppCore {
         dedupe::validate(&groups)?;
         self.check_library(&category.base_dir)?;
         let target = self.duplicates_folder()?;
-        self.start_away(category, groups, threshold, sink, move |base_dir| {
-            Arc::new(move |path: &Path| {
-                let rel = path.strip_prefix(&base_dir).map_err(|_| {
-                    FsError::new(FsErrorCode::MoveFailed, "not in the category", None)
-                })?;
-                move_dir::move_into(&target, rel, path)
-            })
-        })
+        let mut keep = self.folders_that_stay();
+        keep.insert(target.clone());
+        self.start_away(
+            category,
+            groups,
+            threshold,
+            sink,
+            Some(keep),
+            move |base_dir| {
+                Arc::new(move |path: &Path| {
+                    let rel = path.strip_prefix(&base_dir).map_err(|_| {
+                        FsError::new(FsErrorCode::MoveFailed, "not in the category", None)
+                    })?;
+                    move_dir::move_into(&target, rel, path)
+                })
+            },
+        )
     }
 
     /// The duplicates folder, checked against the categories of now and marked.
@@ -917,13 +939,15 @@ impl AppCore {
     }
 
     /// The job behind both ways: `way` makes the function that takes one file away, given the
-    /// folder of the category. Cover images next to a book go the same way.
+    /// folder of the category. Cover images next to a book go the same way. `tidy`: folders that
+    /// are empty then go, too – but none of these (design 021 E12).
     fn start_away(
         self: &Arc<Self>,
         category: Category,
         groups: Vec<DedupeGroup>,
         threshold: u8,
         sink: dedupe::Sink,
+        tidy: Option<HashSet<PathBuf>>,
         way: impl FnOnce(PathBuf) -> dedupe::Trash,
     ) -> Result<String, FsError> {
         self.check_library(&category.base_dir)?;
@@ -941,12 +965,18 @@ impl AppCore {
             let control = running.control.clone();
             let suffixes = cover_suffixes(&category);
             let resolve = |book_id: &str| me.listed(&category, book_id);
+            let base = PathBuf::from(&category.base_dir);
             let covers = |book: &Path| {
-                covers::take_along(book, &suffixes, &|image: &Path| take(image).is_ok())
+                let left = covers::take_along(book, &suffixes, &|image: &Path| take(image).is_ok());
+                if let (Some(keep), Some(dir)) = (&tidy, book.parent()) {
+                    empty::remove_up(&base, dir, keep);
+                }
+                left
             };
             let away = dedupe::Away {
                 book: &|path| take(path),
                 covers: &covers,
+                for_good: false,
             };
             let send = |e| bus.send(e);
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1110,32 +1140,40 @@ mod tests {
     use crate::reader::model::ReaderEvent;
     use std::time::{Duration, Instant};
 
-    struct Fixture {
+    pub(super) struct Fixture {
         _tmp: tempfile::TempDir,
-        base: PathBuf,
-        lib: PathBuf,
-        core: Arc<AppCore>,
+        pub(super) base: PathBuf,
+        pub(super) lib: PathBuf,
+        pub(super) core: Arc<AppCore>,
     }
 
     /// A core with its folders in a temp folder; `roots` = the library is `<tmp>/lib`.
-    fn fixture(roots: bool) -> Fixture {
+    pub(super) fn fixture(roots: bool) -> Fixture {
+        fixture_with(roots, |_, _| {})
+    }
+
+    /// [`fixture`] with other options; `more` gets the library, too.
+    pub(super) fn fixture_with(roots: bool, more: impl FnOnce(&mut Options, &Path)) -> Fixture {
         let tmp = tempfile::tempdir().unwrap();
         // macOS: /var is a link – the real place, as a server gets it from its mounts
         let base = std::fs::canonicalize(tmp.path()).unwrap();
         let lib = base.join("lib");
         std::fs::create_dir(&lib).unwrap();
+        let mut options = Options {
+            library_roots: roots.then(|| vec![lib.clone()]),
+            max_open_books: 4,
+            // like the hosts: the desktop app may, a server never
+            library_writes: !roots,
+            duplicates_move_dir: None,
+            import_dir: None,
+        };
+        more(&mut options, &lib);
         let core = AppCore::new(
             Dirs {
                 config: base.join("config"),
                 cache: base.join("cache"),
             },
-            Options {
-                library_roots: roots.then(|| vec![lib.clone()]),
-                max_open_books: 4,
-                // like the hosts: the desktop app may, a server never
-                library_writes: !roots,
-                duplicates_move_dir: None,
-            },
+            options,
         );
         Fixture {
             _tmp: tmp,
@@ -1145,7 +1183,7 @@ mod tests {
         }
     }
 
-    fn category(base_dir: &Path) -> Category {
+    pub(super) fn category(base_dir: &Path) -> Category {
         Category {
             id: String::new(),
             title: "Comics".into(),
@@ -1158,7 +1196,7 @@ mod tests {
         }
     }
 
-    fn config(categories: Vec<Category>) -> CategoriesConfig {
+    pub(super) fn config(categories: Vec<Category>) -> CategoriesConfig {
         CategoriesConfig {
             version: 1,
             active_id: None,
@@ -1166,7 +1204,7 @@ mod tests {
         }
     }
 
-    fn wait(what: &str, mut done: impl FnMut() -> bool) {
+    pub(super) fn wait(what: &str, mut done: impl FnMut() -> bool) {
         let until = Instant::now() + Duration::from_secs(30);
         while !done() {
             assert!(Instant::now() < until, "timed out: {what}");
@@ -1175,7 +1213,7 @@ mod tests {
     }
 
     /// Scans the category and returns its books (waits until the scan thread is gone).
-    fn scan(f: &Fixture, id: &str) -> Vec<BookEntry> {
+    pub(super) fn scan(f: &Fixture, id: &str) -> Vec<BookEntry> {
         let log = Arc::new(Mutex::new(Vec::new()));
         let l = log.clone();
         f.core
@@ -1202,7 +1240,7 @@ mod tests {
         books
     }
 
-    fn cover(core: &AppCore, path: &str) -> Reply {
+    pub(super) fn cover(core: &AppCore, path: &str) -> Reply {
         let (tx, rx) = std::sync::mpsc::channel();
         core.serve_cover(
             path,
@@ -1981,9 +2019,8 @@ mod tests {
             .cloned()
     }
 
-    /// Runs a search to its end and returns its groups.
     /// All parts of the cache of the search (design 020).
-    fn cached_duplicates(f: &Fixture) -> String {
+    pub(super) fn cached_duplicates(f: &Fixture) -> String {
         let root = f.core.dirs().cache.join("duplicates");
         std::fs::read_dir(root)
             .unwrap()
@@ -1992,6 +2029,7 @@ mod tests {
             .collect()
     }
 
+    /// Runs a search to its end and returns its groups.
     fn find_duplicates(f: &Fixture, cat: &str) -> Vec<crate::duplicates::model::DupGroup> {
         let (sink, log) = dup_recorder();
         f.core
@@ -2543,6 +2581,16 @@ mod tests {
             "the PDF that stays uses it too"
         );
         assert!(keep.is_file());
+        // a folder that only held copies is gone with them; one with a file in it stays
+        let alone = f.lib.join("x").join("Leer danach");
+        std::fs::create_dir_all(&alone).unwrap();
+        std::fs::create_dir(f.lib.join("war schon leer")).unwrap();
+        let third = alone.join("Band (3).cbz");
+        std::fs::write(&third, "same content").unwrap();
+        scan(&f, &cat);
+        let last = vec![group_of(&keep, &[&third], Relation::Identical)];
+        assert_eq!(move_now(&f, &cat, last).unwrap().0.len(), 1);
+        assert!(!f.lib.join("x").exists() && f.lib.join("war schon leer").is_dir());
         // not found again
         scan(&f, &cat);
         let listed = |p: &Path| f.core.registry.path(&cat, &shown(p).book_id).is_some();

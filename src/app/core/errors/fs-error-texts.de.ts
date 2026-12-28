@@ -36,6 +36,11 @@ export const ERROR_TEXTS_DE: Translation<ErrorTextsEn> = {
   move_failed: 'Die Datei konnte nicht verschoben werden.',
   invalid_move_dir:
     'Dieser Ordner kann keine Dubletten aufnehmen. Wähle einen leeren Ordner (oder den bisherigen), der keine Kategorie ist und keine enthält.',
+  invalid_import_dir:
+    'Der Import-Ordner des Servers lässt sich nicht nutzen: Er muss da und beschreibbar sein und darf keine Kategorie enthalten.',
+  plan_expired: 'Dieser Plan gilt nicht mehr – sieh noch einmal nach.',
+  old_set_aside:
+    'Das alte Buch liegt im Dubletten-Ordner: Das neue konnte seinen Platz nicht einnehmen, und es ließ sich nicht zurückholen.',
   exports_full: 'Der Ordner für Skripte auf dem Server ist voll – räume dort alte weg.',
   export_too_large: 'Das Skript würde zu groß. Räume zuerst einen Teil der Exemplare auf.',
   invalid_export: 'Bitte absolute Pfade eingeben, etwa /mnt/user/Comics.',

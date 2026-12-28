@@ -15,6 +15,8 @@ import { DialogService } from '../../shared/dialog/dialog.service';
 import { CategoriesStore } from '../categories/categories.store';
 import { DUPLICATES_TEXTS } from '../duplicates/duplicates-texts';
 import { DuplicatesStore } from '../duplicates/duplicates.store';
+import { FILING_TEXTS } from '../filing/filing-texts';
+import { FilingStore } from '../filing/filing.store';
 import { CoverGrid, GRID_TOP, MENUBAR_HEIGHT } from '../grid/cover-grid';
 import { MenuService } from '../menus/menu.service';
 import { GRID_TEXTS } from '../grid/grid-texts';
@@ -27,6 +29,7 @@ import { CategoryStore } from './category.store';
 import { ActionService } from '../../core/actions/action.service';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { BackendStatus } from '../../core/backend/backend-status';
+import { ReaderService } from '../reader/reader.service';
 import { ThumbsJobStore } from '../jobs/thumbs-job.store';
 import { roughMinutes } from '../jobs/job-time';
 import { JOBS_TEXTS } from '../jobs/jobs-texts';
@@ -61,6 +64,9 @@ export class CategoryView {
   protected readonly settings = inject(SettingsStore);
   protected readonly dup = inject(DuplicatesStore);
   protected readonly dt = DUPLICATES_TEXTS;
+  protected readonly filing = inject(FilingStore);
+  protected readonly ft = FILING_TEXTS;
+  private readonly reader = inject(ReaderService);
   /** The scan (category + time) the automatic thumbnails ran for – once per scan. */
   private autoThumbsFor: string | null = null;
   protected readonly jt = JOBS_TEXTS;
@@ -165,6 +171,18 @@ export class CategoryView {
         this.dup.removed.set(null);
         this.store.removeBooks(removed.ids);
         if (!this.store.scanning()) void this.store.rescan();
+      });
+    });
+    // books were filed (design 021): they have other paths now, and their positions went along –
+    // a scan that runs already may have passed them, so it is awaited
+    effect(() => {
+      const changed = this.filing.changed();
+      const scanning = this.store.scanning();
+      untracked(() => {
+        if (!changed || scanning) return;
+        this.filing.changed.set(null);
+        void this.reader.loadPositions();
+        if (changed.categoryId === this.categories.active()?.id) void this.store.rescan();
       });
     });
     // a search that ended while no page was open: its result waits on the server
@@ -297,6 +315,16 @@ export class CategoryView {
 
   protected openThumbs(): void {
     this.dialogs.show('thumbs');
+  }
+
+  /** Looks at the import folder at once: that changes nothing (design 021 E7). */
+  protected openImport(): void {
+    this.openFiling();
+    void this.filing.open('imports');
+  }
+
+  protected openFiling(): void {
+    this.dialogs.show('filing');
   }
 
   protected rescan(): void {

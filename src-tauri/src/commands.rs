@@ -105,6 +105,7 @@ pub fn core(app: &AppHandle) -> Result<Arc<AppCore>, FsError> {
                     // for it (design 009 E6) – no other host does
                     library_writes: true,
                     duplicates_move_dir: None,
+                    import_dir: None,
                     ..Options::default()
                 },
             )

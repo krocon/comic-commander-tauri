@@ -66,6 +66,13 @@ pub enum FsErrorCode {
     MoveFailed,
     /// The duplicates folder is not set or cannot be used: a category, not empty, a link …
     InvalidMoveDir,
+    /// The import folder is not set or cannot be used (design 021 E2).
+    InvalidImportDir,
+    /// The filing plan is not the last one any more, or was carried out already (design 021 E7).
+    PlanExpired,
+    /// The old book went to the duplicates folder for a new one that could not take its place,
+    /// and could not be brought back either (design 021 E10).
+    OldSetAside,
     /// The folder for scripts on the server is full (design 018 E15).
     ExportsFull,
     /// The clean-up script would be larger than allowed (design 018 E15).

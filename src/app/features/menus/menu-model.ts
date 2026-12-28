@@ -42,6 +42,10 @@ export function buildMenuModel(
     a('app.generateThumbs'),
     a('app.findDuplicates'),
     a('app.showDuplicates'),
+    // only a server has an import folder (design 021 E1)
+    ...(web
+      ? [sep, a('app.importBooks'), a('app.groupBooks'), a('app.removeEmptyFolders'), sep]
+      : []),
     a('app.importConfig'),
     ...(web ? [] : [a('app.defaultApp')]),
     ...(appMenu ? [] : [sep, a('app.settings')]),

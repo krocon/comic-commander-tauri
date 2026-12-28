@@ -46,12 +46,13 @@ repository `ghcr.io/krocon/comic-commander:latest`, and the entries of the table
 | Appdata (path) | `/config` | `/mnt/user/appdata/comic-commander` | categories, reading positions, settings and the cache (`cache/`, up to about 3 GB) |
 | Password | `CC_PASSWORD` | empty | optional; then the browser asks for it (any user name) |
 | Duplicates folder (advanced) | `CC_DUPLICATES_MOVE_DIR` | empty | optional; the server may then move spare copies there, see [below](#cleaning-up-duplicates) |
+| – | `CC_IMPORT_DIR` | – | optional; a folder for new comics that the server files into the collection, see [below](#importing-new-comics). The template has no field for it yet: add a **Variable** |
 | Allowed host names (advanced) | `CC_ALLOWED_HOSTS` | empty | only for a reverse proxy or names with a dot, e.g. `comics.example.com,tower.fritz.box` |
 | PUID / PGID (advanced) | | `99` / `100` | user `nobody`, group `users` – as usual on Unraid |
 | UMASK (advanced) | | `022` | permissions of new files in appdata |
 
 Unraid's Docker FAQ applies here too: whatever an app writes into a folder that is not mapped ends up in
-`docker.img`. Comic Commander writes only to `/config` (and into the duplicates folder, if you set one) – that is why the cache lives there as well.
+`docker.img`. Comic Commander writes only to `/config` (and into the collection, if you set a duplicates or an import folder) – that is why the cache lives there as well.
 
 ## Several shares, several categories
 
@@ -78,7 +79,8 @@ Unraid's Docker FAQ applies here too: whatever an app writes into a folder that 
 
 From then on: **File → Find duplicates… → Search → Show … groups → Clean up … copies**. Do not map the folder for the
 copies as a path of its own: that counts as another drive, and the server only renames, it never copies. It moves only
-copies that are certain (the same file, or the same pages throughout) and never deletes a book – you empty the folder.
+copies that are certain (the same file, or the same pages throughout) and never deletes a book of the collection – you
+empty the folder.
 
 **With a read-only collection** the way is a script: “Export script…”, “Replace the beginning of the paths” from
 `/comics` to the host path, e.g. `/mnt/user/Media/comics`; folder for the copies e.g.
@@ -90,6 +92,22 @@ Both ways are explained in [`server.md`](server.md#cleaning-up-duplicates).
 Neither way has been tried on a real Unraid server yet. Where the file system of the user shares (shfs) does not know
 renaming without replacing, the server links the file under the new name first, or looks whether the name is free and
 then renames.
+
+## Importing new comics
+
+Set it up once, on top of the steps 1 to 3 above (one folder that holds everything, “Read/Write”, a **Password**):
+
+1. Create a folder for new comics beside the others, e.g. `/mnt/user/Media/comics/_Imports`. PUID/PGID (`99`/`100`) needs
+   the right to write in it – and in the whole collection, since books move into it.
+2. Add a **Variable** to the container: key `CC_IMPORT_DIR`, value `/comics/_Imports`.
+3. The category should be the folder above both, e.g. `/comics`.
+
+From then on: copy comics into `_Imports`, then **File → Import new comics…** in the browser. A plan shows where each
+book goes and which ones you already have; nothing changes before “Carry out”. Whatever lies in `_Imports/<folder>/`
+goes to the top folder of that name. The same menu has “Group loose comics…” and “Remove empty folders…”. The rules are
+in [`server.md`](server.md#importing-and-filing-books).
+
+This has not been tried on a real Unraid server yet.
 
 ## Reaching it
 
@@ -164,6 +182,11 @@ Since design 018, not tried yet:
 - [ ] “Export script…”, stored on the server, run in the Unraid terminal: copies and cover images lie in the folder.
 - [ ] `CC_DUPLICATES_MOVE_DIR` with a writable share: copies move, the next search does not find them; with a read-only
       share the container stops with a reason in the log.
+
+Since design 021, not tried yet:
+
+- [ ] `CC_IMPORT_DIR`: a new volume lands in the folder of its series, a copy goes, a better scan replaces the old one;
+      time for a large collection noted. Files copied over SMB by another user can be moved (rights!).
 
 ## Community Apps
 

@@ -7,11 +7,13 @@
 //! `start_find_duplicates`, `attach_job`) answer with an event stream ([`crate::events`]). What
 //! needs a window or a desktop (`pick_folder`, `open_book_external`, `reveal_book`,
 //! `toggle_fullscreen`, `set_app_menu`, `quit_app`) does not exist here – and neither does
-//! `start_dedupe` (design 010 §8): the server is a network face, it never deletes a book.
-//! `start_move_duplicates` exists only when the operator named a folder for duplicates
+//! `start_dedupe` (design 010 §8): the server is a network face, it never deletes a book of the
+//! library. `start_move_duplicates` exists only when the operator named a folder for duplicates
 //! (`CC_DUPLICATES_MOVE_DIR`, design 018 C.3); without it the answer is that of any unknown
-//! command. `store_dedupe_script` writes into the server's own exports folder and exists only with
-//! a password (`CC_PASSWORD`).
+//! command. The same goes for `start_filing_plan`, `kept_filing_plan` and `start_filing` with the
+//! folder for new books (`CC_IMPORT_DIR`, design 021): a **new** book the library has already is
+//! deleted out of that folder – the one exception from the rule above. `store_dedupe_script`
+//! writes into the server's own exports folder and exists only with a password (`CC_PASSWORD`).
 
 use crate::events::{self, Outbox};
 use crate::server::{MAX_BODY, MAX_BODY_BOOKS, NAME, Server, VERSION};
@@ -25,7 +27,9 @@ use cc_lib::categories::CategoriesConfig;
 use cc_lib::duplicates::model::DupOptions;
 use cc_lib::duplicates::script;
 use cc_lib::error::{FsError, FsErrorCode};
+use cc_lib::filing::layout::Shape;
 use cc_lib::jobs::dedupe::{DedupeEvent, DedupeGroup};
+use cc_lib::jobs::filing::{self, FilingEvent};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -45,9 +49,12 @@ pub fn status_of(code: FsErrorCode) -> StatusCode {
         | C::InvalidExport
         | C::OutsideLibrary => StatusCode::BAD_REQUEST,
         C::PermissionDenied => StatusCode::FORBIDDEN,
-        C::JobRunning | C::DuplicateChanged | C::AlreadyExists | C::InvalidMoveDir => {
-            StatusCode::CONFLICT
-        }
+        C::JobRunning
+        | C::DuplicateChanged
+        | C::AlreadyExists
+        | C::InvalidMoveDir
+        | C::InvalidImportDir
+        | C::PlanExpired => StatusCode::CONFLICT,
         C::ExportTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         C::ExportsFull => StatusCode::INSUFFICIENT_STORAGE,
         C::ArchiveError
@@ -64,6 +71,7 @@ pub fn status_of(code: FsErrorCode) -> StatusCode {
         | C::TrashFailed
         | C::OtherDrive
         | C::ReadOnly
+        | C::OldSetAside
         | C::MoveFailed => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
@@ -113,7 +121,8 @@ fn max_body(command: &str) -> usize {
         "start_find_duplicates"
         | "start_move_duplicates"
         | "dedupe_script"
-        | "store_dedupe_script" => MAX_BODY_BOOKS,
+        | "store_dedupe_script"
+        | "start_filing" => MAX_BODY_BOOKS,
         _ => MAX_BODY,
     }
 }
@@ -254,6 +263,49 @@ struct DedupeScript {
     preview: bool,
 }
 
+/// Where new books are looked for is no argument either.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FilingPlan {
+    category_id: String,
+    source: filing::Source,
+    /// For new folders; missing: as the library has it.
+    #[serde(default)]
+    layout: Option<Shape>,
+}
+
+/// Books by id and branches by number: no path, no folder name.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Filing {
+    plan_id: String,
+    file: Vec<filing::FileBook>,
+    groups: Vec<filing::Decision>,
+    discard: filing::Discard,
+}
+
+/// One line in the log per run that changed something – no path, no title.
+fn log_filing(event: &FilingEvent) -> Option<String> {
+    match event {
+        FilingEvent::Done {
+            filed,
+            replaced,
+            discarded,
+            skipped,
+            folders_removed,
+            ..
+        } => Some(format!(
+            "filed {} books, replaced {}, discarded {} new copies, removed {folders_removed} empty folders, {} left",
+            filed.len(),
+            replaced.len(),
+            discarded.len(),
+            skipped.len()
+        )),
+        FilingEvent::Failed { .. } => Some("filing books failed".to_owned()),
+        _ => None,
+    }
+}
+
 /// One line in the log per run that moved books: how many and how much, no path, no title.
 fn log_move(event: &DedupeEvent, bytes: &std::sync::atomic::AtomicU64) -> Option<String> {
     use std::sync::atomic::Ordering::Relaxed;
@@ -361,6 +413,11 @@ pub async fn command(
             info.duplicates_move_dir = server
                 .config
                 .duplicates_move_dir
+                .as_ref()
+                .map(|d| d.to_string_lossy().into_owned());
+            info.import_dir = server
+                .config
+                .import_dir
                 .as_ref()
                 .map(|d| d.to_string_lossy().into_owned());
             info.stores_scripts = server.config.password.is_some();
@@ -492,6 +549,43 @@ pub async fn command(
             })
             .await
         }
+        "start_filing_plan" if server.config.import_dir.is_some() => {
+            let a = args!(FilingPlan);
+            stream(&server, move |out| {
+                core.start_filing_plan(
+                    &a.category_id,
+                    a.source,
+                    a.layout,
+                    Arc::new(move |e| out.send(&e)),
+                )
+            })
+            .await
+        }
+        "kept_filing_plan" if server.config.import_dir.is_some() => {
+            let a = args!(KeptDuplicates);
+            run(move || Ok(core.kept_filing_plan(&a.category_id))).await
+        }
+        "start_filing" if server.config.import_dir.is_some() => {
+            let a = args!(Filing);
+            let orders = filing::Orders {
+                file: a.file,
+                groups: a.groups,
+                discard: a.discard,
+            };
+            stream(&server, move |out| {
+                core.start_filing(
+                    &a.plan_id,
+                    &orders,
+                    Arc::new(move |e| {
+                        if let Some(line) = log_filing(&e) {
+                            println!("{line}");
+                        }
+                        out.send(&e);
+                    }),
+                )
+            })
+            .await
+        }
         "dedupe_script" => {
             let a = args!(DedupeScript);
             run(move || core.dedupe_script(&a.category_id, &a.groups, &a.options, a.preview)).await
@@ -520,6 +614,8 @@ pub async fn command(
                     core.attach_duplicates_while(Arc::new(move |e| out.send(&e)), Some(alive))
                 } else if a.kind == cc_lib::jobs::dedupe::KIND {
                     core.attach_dedupe_while(Arc::new(move |e| out.send(&e)), Some(alive))
+                } else if a.kind == filing::KIND {
+                    core.attach_filing_while(Arc::new(move |e| out.send(&e)), Some(alive))
                 } else {
                     core.attach_job_while(&a.kind, Arc::new(move |e| out.send(&e)), Some(alive))
                 })
@@ -1433,8 +1529,157 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
+    /// A server with an import folder, `_deu/a/as/Asterix/Asterix 01.cbz` and two new books.
+    async fn importing_server() -> (TestServer, String) {
+        let t = server_with(|c| {
+            let lib = c.library_roots.as_ref().unwrap()[0].clone();
+            c.import_dir = Some(lib.join("_Imports"));
+            c.password = Some("s3cret".into());
+        });
+        t.server.check_import_dir().unwrap();
+        assert!(t.lib.join("_Imports").is_dir(), "made for the operator");
+        for (n, page) in [("_Imports/Asterix 02.cbz", 1), ("_Imports/Bessy 5.cbz", 2)] {
+            build::cbz(
+                &t.lib.join(n),
+                &[("1.jpg", build::jpeg(40 * page, 60, page))],
+            );
+        }
+        for n in ["a/as/Asterix/Asterix 01.cbz", "b/be/Bessy/Bessy 001.cbz"] {
+            let path = t.lib.join("_deu").join(n);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, n).unwrap();
+        }
+        let (status, saved) = t
+            .call_as(
+                "s3cret",
+                "save_categories",
+                json!({ "config": { "version": 1, "activeId": null, "categories": [{
+                    "id": "", "title": "Comics", "baseDir": t.lib.to_string_lossy(),
+                    "bookExtensions": [".cbz"], "icon": "", "thumbsDims": [], "dimIndex": 0,
+                    "initialFilter": "" }] } }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        let cat = saved["categories"][0]["id"].as_str().unwrap().to_owned();
+        (t, cat)
+    }
+
+    /// Design 021: a plan, then the decision on it – by ids, with the password, and none of it
+    /// without the folder in the configuration.
+    #[tokio::test]
+    async fn new_books_are_filed_as_the_operator_allowed() {
+        let (t, cat) = importing_server().await;
+        let (_, info) = t.call_as("s3cret", "get_app_info", json!({})).await;
+        assert_eq!(
+            info["importDir"],
+            t.lib.join("_Imports").to_string_lossy().as_ref()
+        );
+        let ask = json!({ "categoryId": cat, "source": "imports", "layout": null });
+        let (status, _) = t.fetch(post("start_filing_plan", ask.clone())).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        for key in ["dir", "importDir", "target"] {
+            let mut bad = ask.clone();
+            bad[key] = json!("/etc");
+            let (status, _) = t.call_as("s3cret", "start_filing_plan", bad).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{key}");
+        }
+        let r = t
+            .send(with_password(post("start_filing_plan", ask), "s3cret"))
+            .await;
+        let all = frames(r).await;
+        let plan = all.iter().find(|(_, d)| d["kind"] == "planned").unwrap().1["plan"].clone();
+        let items = plan["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2, "{plan}");
+        assert_eq!(
+            plan["branches"][0],
+            json!({ "name": "_deu", "shape": "letters2" })
+        );
+        assert_eq!(items[0]["targets"][0]["folder"], "_deu/a/as/Asterix");
+        let kept = t
+            .call_as("s3cret", "kept_filing_plan", json!({ "categoryId": cat }))
+            .await;
+        assert_eq!(kept.1, plan);
+        let order = |book: &Value, more: Value| {
+            let mut o = json!({ "planId": plan["id"], "discard": "delete", "groups": [],
+                "file": [{ "bookId": book["book"]["id"], "branch": 0 }] });
+            for (k, v) in more.as_object().unwrap() {
+                o[k] = v.clone();
+            }
+            o
+        };
+        // a folder in the request, another plan, no such branch, a path for an id
+        let bad = [
+            (json!({ "folder": "/etc" }), StatusCode::BAD_REQUEST),
+            (json!({ "planId": "x" }), StatusCode::CONFLICT),
+            (json!({ "discard": "burn" }), StatusCode::BAD_REQUEST),
+            (
+                json!({ "file": [{ "bookId": items[0]["book"]["id"], "branch": 9 }] }),
+                StatusCode::CONFLICT,
+            ),
+            (
+                json!({ "file": [{ "bookId": "../../etc/passwd", "branch": 0 }] }),
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                json!({ "file": [{ "bookId": items[0]["book"]["id"], "branch": 0, "to": "/" }] }),
+                StatusCode::BAD_REQUEST,
+            ),
+        ];
+        for (more, expected) in bad {
+            let (status, e) = t
+                .call_as("s3cret", "start_filing", order(&items[0], more))
+                .await;
+            assert_eq!(status, expected, "{e}");
+        }
+        let r = post("start_filing", order(&items[0], json!({})));
+        let done = done_of(&frames(t.send(with_password(r, "s3cret")).await).await);
+        assert_eq!(done["filed"], json!([items[0]["book"]["id"]]), "{done}");
+        assert!(t.lib.join("_deu/a/as/Asterix/Asterix 02.cbz").is_file());
+        // nobody decided on the other one; the plan is used up
+        assert!(t.lib.join("_Imports/Bessy 5.cbz").is_file());
+        let again = order(&items[1], json!({}));
+        let (status, e) = t.call_as("s3cret", "start_filing", again).await;
+        assert_eq!(
+            (status, e["code"].as_str()),
+            (StatusCode::CONFLICT, Some("plan_expired"))
+        );
+        // without the folder in the configuration there is no such command
+        let (off, cat) = moving_server().await;
+        for (command, body) in [
+            (
+                "start_filing_plan",
+                json!({ "categoryId": cat, "source": "empty" }),
+            ),
+            ("kept_filing_plan", json!({ "categoryId": cat })),
+            (
+                "start_filing",
+                json!({ "planId": "x", "file": [], "groups": [], "discard": "delete" }),
+            ),
+        ] {
+            let (status, e) = off.call_as("s3cret", command, body).await;
+            assert_eq!(
+                (status, e["code"].as_str()),
+                (StatusCode::NOT_FOUND, Some("unknown_command"))
+            );
+        }
+    }
+
     #[test]
     fn the_log_line_names_no_book() {
+        let end = FilingEvent::Done {
+            filed: vec!["0123456789abcdef".into()],
+            replaced: Vec::new(),
+            discarded: Vec::new(),
+            skipped: Vec::new(),
+            folders_removed: 2,
+            folders_left: 0,
+            covers_left: 0,
+            cancelled: false,
+        };
+        assert_eq!(
+            log_filing(&end).unwrap(),
+            "filed 1 books, replaced 0, discarded 0 new copies, removed 2 empty folders, 0 left"
+        );
         let bytes = std::sync::atomic::AtomicU64::new(0);
         let progress = DedupeEvent::Progress {
             done: 1,

@@ -87,8 +87,12 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   die anderen sind Vorschläge, die du je Gruppe bestätigst. Überzählige Exemplare gehen nach einer Rückfrage in den **Papierkorb** oder in
   einen **Dubletten-Ordner**, Vorschaubilder daneben gehen mit; jede Datei wird unmittelbar davor noch einmal geprüft,
   das behaltene Exemplar wird nie angefasst. Oder du exportierst ein **Shell-Skript**, das du liest und selbst
-  ausführst. Der Server löscht nie ein Buch; in einen Ordner verschieben kann er nur, wenn der Betreiber es erlaubt
+  ausführst. Der Server löscht nie ein Buch der Sammlung; in einen Ordner verschieben kann er nur, wenn der Betreiber es erlaubt
   ([`docs/server-de.md`](docs/server-de.md#duplikate-aufräumen)).
+- **Import** (nur im Server, Datei → „Neue Comics importieren …“): Neue Bücher aus einem Ordner werden in die Sammlung
+  einsortiert. Die Ordnung liest die App aus deinen Ordnern (`a/ab/Serie`, `Serie`, je Sprache …), Bücher, die du schon
+  hast, erkennt sie, und ein Plan zeigt alles, bevor sich etwas bewegt. Dazu: lose Bücher gruppieren, leere Ordner löschen
+  ([`docs/server-de.md`](docs/server-de.md#importieren-und-einsortieren)).
 - **„Öffnen mit Comic Commander“ & Standard-App**: die Pakete melden die App für `.cbz`, `.cbr`, `.cb7`, `.cbt` an,
   und unter **Einstellungen → Allgemein** (oder über Datei → „Als Standard-App für Comics festlegen …“ sowie die
   Befehlspalette) lässt sich der aktuelle Stand prüfen und Comic Commander für alle vier Comic-Formate oder einzelne
@@ -173,7 +177,7 @@ erscheint mit jedem Release.
   Auf einem echten Unraid-Server ist das noch nicht vollständig abgenommen.
 - **Betrieb** (Einstellungen, Passwort, Reverse Proxy, mehrere Geräte): [`docs/server-de.md`](docs/server-de.md).
 - Die Sammlung wird nicht beschrieben (`:ro` genügt) – außer du lässt den Server Duplikate
-  verschieben; Kategorien, Lesestand und Cache liegen unter `/config`.
+  verschieben oder neue Bücher einsortieren; Kategorien, Lesestand und Cache liegen unter `/config`.
 - Gedacht für das **eigene Netz**: ohne `CC_PASSWORD` darf jeder lesen, der den Server erreicht. Von außen nur
   hinter einem Reverse Proxy mit HTTPS.
 - Im Browser anders: Ordner wählt man aus einer Liste des Servers; statt „Mit Standard-App öffnen“, „Im Finder

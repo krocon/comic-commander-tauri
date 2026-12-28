@@ -54,6 +54,7 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
     oldest: 'Das älteste',
     hasComicInfo: 'Mit ComicInfo',
     sameBytes: 'Das erste von identischen',
+    preferred: 'Das aus der Sammlung',
   },
   nameStyle: 'Schreibweise der Namen',
   nameStyles: {

@@ -33,6 +33,7 @@ pub mod move_dir;
 pub mod name_key;
 pub mod pace;
 pub mod pages;
+pub mod partners;
 pub mod phash;
 pub mod script;
 mod titles;
@@ -298,11 +299,11 @@ fn regroup<K: std::hash::Hash + Eq>(
 }
 
 /// Told on the calling thread: how many are done, and the item just finished with its result.
-type OnStep<'a, R> = dyn FnMut(usize, Option<(usize, &R)>) + 'a;
+pub(crate) type OnStep<'a, R> = dyn FnMut(usize, Option<(usize, &R)>) + 'a;
 
 /// Runs `f` for every item on a few worker threads (low decode priority, pausable). Items not
 /// started before a cancel give `None`.
-fn parallel_map<T: Sync, R: Send>(
+pub(crate) fn parallel_map<T: Sync, R: Send>(
     items: &[T],
     control: &Control,
     f: impl Fn(&T) -> R + Sync,
@@ -465,7 +466,7 @@ fn fingerprint_known(
 
 /// The fingerprint of a unit: from the cache (`true`) or read now. A panic in a decoder or the
 /// archive code of a hostile book is an error for that book only (review 042 #5).
-fn fingerprint_cached(
+pub(crate) fn fingerprint_cached(
     path: &str,
     key: Option<&cache::Key>,
     depth: Depth,

@@ -16,9 +16,13 @@ services:
       # CC_PASSWORD: 'change-me'
       # the name a reverse proxy calls the server by:
       # CC_ALLOWED_HOSTS: 'comics.example.com'
+      # let browsers move duplicates away and file new comics (docs/server.md). Both need CC_PASSWORD,
+      # existing folders inside the library, and the library mounted without ':ro':
+      # CC_DUPLICATES_MOVE_DIR: '/comics/_Duplicates'
+      # CC_IMPORT_DIR: '/comics/_Imports'
     volumes:
       # categories, reading positions and the cache (covers, pages)
       - ./config:/config
-      # the library – read-only is enough, nothing is ever written there.
+      # the library – read-only is enough, unless you use one of the two folders above.
       # More folders: map them below /comics, e.g. /path/to/manga:/comics/manga:ro
       - /path/to/comics:/comics:ro

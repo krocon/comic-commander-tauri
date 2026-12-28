@@ -15,6 +15,9 @@ import { MenuBar } from './menu-bar';
 import { MenuService } from './menu.service';
 import { AppActions } from './app-actions';
 import { MenuApi, MenuSpec } from '../../core/menu/menu-api';
+import { FilingApi } from '../../core/filing/filing-api';
+import { FilingStore } from '../filing/filing.store';
+import { FakeFilingApi } from '../../../testing/fake-filing-api';
 import { ReaderApi } from '../../core/reader/reader-api';
 import { FakeReaderApi } from '../../../testing/fake-reader-api';
 
@@ -259,12 +262,39 @@ describe('menus in a browser (design 016 E7)', () => {
     expect(actions.chords('app.focusMenu')).toEqual(['F10']);
   });
 
+  it('files books only on a server that has an import folder (design 021 E1)', async () => {
+    TestBed.overrideProvider(HOST, { useValue: 'web' });
+    TestBed.overrideProvider(FilingApi, { useValue: new FakeFilingApi() });
+    const { actions } = await setup();
+    const api = TestBed.inject(FilingApi) as FakeFilingApi;
+    TestBed.inject(AppActions).register();
+    expect(actions.enabled('app.importBooks')).toBe(false);
+    await TestBed.inject(FilingStore).attach();
+    for (const [id, source] of [
+      ['app.importBooks', 'imports'],
+      ['app.groupBooks', 'loose'],
+      ['app.removeEmptyFolders', 'empty'],
+    ] as const) {
+      expect(actions.enabled(id), id).toBe(true);
+      actions.run(id);
+      await flush();
+      expect(TestBed.inject(DialogService).open()).toBe('filing');
+      expect(api.calls.at(-1)).toBe(`plan c1 ${source}`);
+      // looking is all an action does
+      expect(api.starts).toEqual([]);
+      api.emit({ kind: 'failed', error: { code: 'io', message: '' } });
+      TestBed.inject(FilingStore).leave();
+      TestBed.inject(DialogService).close();
+    }
+  });
+
   it('the desktop app keeps its menus: native on macOS, HTML elsewhere, with Quit and default-app', async () => {
     const { actions } = await setup();
     expect(TestBed.inject(MenuService).htmlBar).toBe(true);
     TestBed.inject(AppActions).register();
     expect(actions.available('app.quit')).toBe(true);
     expect(actions.available('app.defaultApp')).toBe(true);
+    expect(actions.available('app.importBooks')).toBe(false);
     actions.run('app.defaultApp');
     expect(TestBed.inject(DialogService).open()).toBe('settings');
     expect(TestBed.inject(DialogService).settingsAnchor()).toBe('default-app');

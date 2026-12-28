@@ -47,12 +47,13 @@ Den Ablageort der Vorlagen (`templates-user`) nennen die Community-Anleitungen; 
 | Appdata (Pfad) | `/config` | `/mnt/user/appdata/comic-commander` | Kategorien, Lesestand, Einstellungen und der Cache (`cache/`, bis etwa 3 GB) |
 | Password | `CC_PASSWORD` | leer | optional; dann fragt der Browser danach (Benutzername beliebig) |
 | Duplicates folder (advanced) | `CC_DUPLICATES_MOVE_DIR` | leer | optional; dann darf der Server überzählige Exemplare dorthin verschieben, siehe [unten](#duplikate-aufräumen) |
+| – | `CC_IMPORT_DIR` | – | optional; ein Ordner für neue Comics, die der Server in die Sammlung einsortiert, siehe [unten](#neue-comics-importieren). Die Vorlage hat dafür noch kein Feld: eine **Variable** ergänzen |
 | Allowed host names (advanced) | `CC_ALLOWED_HOSTS` | leer | nur für Reverse Proxy oder Namen mit Punkt, z. B. `comics.example.com,tower.fritz.box` |
 | PUID / PGID (advanced) | | `99` / `100` | Benutzer `nobody`, Gruppe `users` – wie bei Unraid üblich |
 | UMASK (advanced) | | `022` | Rechte neuer Dateien in appdata |
 
 Unraids Docker-FAQ gilt auch hier: Was eine App in einen nicht gemappten Ordner schreibt, landet in `docker.img`.
-Comic Commander schreibt nur nach `/config` (und in den Dubletten-Ordner, wenn du einen setzt) – deshalb liegt auch der Cache dort.
+Comic Commander schreibt nur nach `/config` (und in die Sammlung, wenn du einen Dubletten- oder Import-Ordner setzt) – deshalb liegt auch der Cache dort.
 
 ## Mehrere Shares, mehrere Kategorien
 
@@ -79,8 +80,8 @@ Comic Commander schreibt nur nach `/config` (und in den Dubletten-Ordner, wenn d
 
 Ab dann: **Datei → Duplikate finden … → Suchen → … Gruppen zeigen → … Exemplare aufräumen**. Hänge den Ordner für die
 Exemplare nicht als eigenen Pfad ein: Das gilt als anderes Laufwerk, und der Server benennt nur um, er kopiert nie.
-Verschoben werden nur sichere Treffer (dieselbe Datei oder durchgehend dieselben Seiten), gelöscht wird nie ein Buch –
-den Ordner leerst du.
+Verschoben werden nur sichere Treffer (dieselbe Datei oder durchgehend dieselben Seiten), gelöscht wird nie ein Buch
+der Sammlung – den Ordner leerst du.
 
 **Mit einer nur lesbaren Sammlung** geht es über ein Skript: „Skript exportieren …“, „Anfang der Pfade ersetzen“ von
 `/comics` auf den Host-Pfad, z. B. `/mnt/user/Media/comics`; Ordner für die Exemplare z. B.
@@ -92,6 +93,23 @@ Beide Wege erklärt [`server-de.md`](server-de.md#duplikate-aufräumen).
 Beide Wege sind auf einem echten Unraid-Server noch nicht ausprobiert. Kennt das Dateisystem der User Shares (shfs)
 kein Umbenennen ohne Ersetzen, verlinkt der Server die Datei zuerst unter dem neuen Namen oder prüft, ob der Name frei
 ist, und benennt dann um.
+
+## Neue Comics importieren
+
+Einmal einrichten, zusätzlich zu den Schritten 1 bis 3 oben (ein Ordner, der alles enthält, „Read/Write“, ein
+**Password**):
+
+1. Einen Ordner für neue Comics neben den anderen anlegen, z. B. `/mnt/user/Media/comics/_Imports`. PUID/PGID (`99`/`100`)
+   braucht dort Schreibrechte – und in der ganzen Sammlung, denn die Bücher wandern hinein.
+2. Dem Container eine **Variable** geben: Key `CC_IMPORT_DIR`, Wert `/comics/_Imports`.
+3. Die Kategorie sollte der Ordner über beiden sein, z. B. `/comics`.
+
+Ab dann: Comics nach `_Imports` kopieren und im Browser **Datei → Neue Comics importieren …** wählen. Ein Plan zeigt, wohin
+jedes Buch kommt und welche du schon hast; vor „Ausführen“ ändert sich nichts. Was in `_Imports/<Ordner>/` liegt, kommt in
+den obersten Ordner dieses Namens. Im selben Menü stehen „Lose Comics gruppieren …“ und „Leere Ordner löschen …“. Die
+Regeln stehen in [`server-de.md`](server-de.md#importieren-und-einsortieren).
+
+Auf einem echten Unraid-Server ist das noch nicht ausprobiert.
 
 ## Erreichbarkeit
 
@@ -166,6 +184,12 @@ Seit Design 018, noch nicht ausprobiert:
       liegen im Ordner.
 - [ ] `CC_DUPLICATES_MOVE_DIR` mit beschreibbarem Share: Exemplare werden verschoben, die nächste Suche findet sie
       nicht; mit nur lesbarem Share stoppt der Container mit dem Grund im Log.
+
+Seit Design 021, noch nicht ausprobiert:
+
+- [ ] `CC_IMPORT_DIR`: ein neuer Band landet im Ordner seiner Serie, ein zweites Exemplar verschwindet, ein besserer Scan
+      ersetzt den alten; Dauer bei einer großen Sammlung notieren. Dateien, die ein anderer Benutzer über SMB kopiert hat,
+      lassen sich verschieben (Rechte!).
 
 ## Community Apps
 

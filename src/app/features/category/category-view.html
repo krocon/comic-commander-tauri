@@ -108,6 +108,18 @@
       <i class="fa fa-refresh" [class.fa-spin]="store.scanning()" aria-hidden="true"></i>
     </button>
   }
+  @if (categories.active() && filing.available() && !filing.running()) {
+    <button
+      type="button"
+      class="btn icon"
+      data-action="import"
+      [attr.aria-label]="ft.title.imports"
+      [title]="ft.title.imports"
+      (click)="openImport()"
+    >
+      <i class="fa fa-inbox" aria-hidden="true"></i>
+    </button>
+  }
   @if (store.scanning() && store.firstScan()) {
     <button type="button" class="btn" (click)="store.cancel()">{{ t.cancel }}</button>
   } @else if (store.metaProgress()) {
@@ -131,6 +143,20 @@
         <span class="bar" aria-hidden="true"><span [style.width.%]="job.percent()"></span></span>
       } @else {
         <span>{{ jt.toolbarCounting }}</span>
+      }
+    </button>
+  }
+  @if (filing.running()) {
+    <button
+      type="button"
+      class="btn job"
+      [title]="ft.title[filing.source()]"
+      (click)="openFiling()"
+    >
+      <i class="fa fa-inbox" aria-hidden="true"></i>
+      <span>{{ ft.toolbar(filing.percent()) }}</span>
+      @if (filing.percent() !== null) {
+        <span class="bar" aria-hidden="true"><span [style.width.%]="filing.percent()"></span></span>
       }
     </button>
   }

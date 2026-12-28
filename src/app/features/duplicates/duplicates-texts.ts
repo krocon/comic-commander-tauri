@@ -64,6 +64,7 @@ const EN = {
     oldest: 'The oldest',
     hasComicInfo: 'With ComicInfo',
     sameBytes: 'The first of identical files',
+    preferred: 'The one in the library',
   } satisfies Record<Exclude<GroupDecision['reason'], 'manual' | null>, string>,
   nameStyle: 'Name style',
   nameStyles: { underscores: 'With underscores (Asterix_01)', spaces: 'With spaces (Asterix 01)' },
