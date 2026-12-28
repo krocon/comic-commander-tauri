@@ -1,4 +1,4 @@
-<app-modal [heading]="t.title" width="46rem" height="34rem" (closed)="dialogs.close()">
+<app-modal [heading]="t.title" width="52rem" height="40rem" (closed)="dialogs.close()">
   @if (warningTexts().length || saveError()) {
     <div class="warnings" role="alert">
       <ul>
@@ -27,7 +27,7 @@
       <div
         class="tabs"
         role="tablist"
-        aria-orientation="vertical"
+        [attr.aria-orientation]="narrow() ? 'horizontal' : 'vertical'"
         [attr.aria-label]="t.sectionsLabel"
       >
         @for (s of sections; track s) {
@@ -57,12 +57,26 @@
     >
       @if (searching() && searchResultCount() === 0) {
         <p class="muted">{{ t.noResults }}</p>
+      } @else {
+        <h3 class="heading">
+          {{ searching() ? t.results(searchResultCount()) : t.sections[section()] }}
+        </h3>
       }
       @for (row of rows(); track row.key) {
-        <div class="row" [class.is-changed]="store.isChanged(row.key)">
-          @switch (row.spec.type) {
-            @case ('bool') {
-              <label class="check">
+        <div
+          class="row"
+          [class.is-check]="row.spec.type === 'bool'"
+          [class.is-changed]="store.isChanged(row.key)"
+        >
+          <div class="about">
+            <label class="name" [for]="'cc-set-' + row.key">{{ label(row.key) }}</label>
+            @if (hint(row)) {
+              <p class="hint" [id]="'cc-set-hint-' + row.key">{{ hint(row) }}</p>
+            }
+          </div>
+          <div class="control">
+            @switch (row.spec.type) {
+              @case ('bool') {
                 <input
                   type="checkbox"
                   [id]="'cc-set-' + row.key"
@@ -70,53 +84,50 @@
                   [attr.aria-describedby]="hint(row) ? 'cc-set-hint-' + row.key : null"
                   (change)="setBool(row.key, $event)"
                 />
-                <span>{{ label(row.key) }}</span>
-              </label>
+              }
+              @case ('enum') {
+                <select
+                  class="input"
+                  [id]="'cc-set-' + row.key"
+                  [attr.aria-describedby]="hint(row) ? 'cc-set-hint-' + row.key : null"
+                  (change)="setEnum(row.key, $event)"
+                >
+                  @for (v of values(row.spec); track v) {
+                    <option [value]="v" [selected]="value(row.key) === v">
+                      {{ option(row.key, v) }}
+                    </option>
+                  }
+                </select>
+              }
+              @case ('int') {
+                <input
+                  class="input number"
+                  type="number"
+                  inputmode="numeric"
+                  step="1"
+                  [id]="'cc-set-' + row.key"
+                  [min]="$any(row.spec).min"
+                  [max]="$any(row.spec).max"
+                  [value]="value(row.key)"
+                  [attr.aria-describedby]="'cc-set-hint-' + row.key"
+                  (input)="setInt(row, $event)"
+                  (blur)="restoreInt(row.key, $event)"
+                />
+              }
             }
-            @case ('enum') {
-              <label class="name" [for]="'cc-set-' + row.key">{{ label(row.key) }}</label>
-              <select
-                class="input"
-                [id]="'cc-set-' + row.key"
-                [attr.aria-describedby]="hint(row) ? 'cc-set-hint-' + row.key : null"
-                (change)="setEnum(row.key, $event)"
-              >
-                @for (v of values(row.spec); track v) {
-                  <option [value]="v" [selected]="value(row.key) === v">
-                    {{ option(row.key, v) }}
-                  </option>
-                }
-              </select>
-            }
-            @case ('int') {
-              <label class="name" [for]="'cc-set-' + row.key">{{ label(row.key) }}</label>
-              <input
-                class="input number"
-                type="number"
-                inputmode="numeric"
-                step="1"
-                [id]="'cc-set-' + row.key"
-                [min]="$any(row.spec).min"
-                [max]="$any(row.spec).max"
-                [value]="value(row.key)"
-                [attr.aria-describedby]="'cc-set-hint-' + row.key"
-                (input)="setInt(row, $event)"
-                (blur)="restoreInt(row.key, $event)"
-              />
-            }
-          }
-          @if (store.isChanged(row.key)) {
-            <span class="changed">{{ t.changed }}</span>
-          }
-          @if (hint(row)) {
-            <p class="hint" [id]="'cc-set-hint-' + row.key">{{ hint(row) }}</p>
-          }
+            <!-- always there: a changed setting moves nothing -->
+            <span class="state">
+              @if (store.isChanged(row.key)) {
+                <span class="changed">{{ t.changed }}</span>
+              }
+            </span>
+          </div>
         </div>
       }
       @if (!searching()) {
         @if (section() === 'storage') {
           <section class="extra" [attr.aria-label]="t.usageTitle">
-            <h3>{{ t.usageTitle }}</h3>
+            <h4 class="heading">{{ t.usageTitle }}</h4>
             @if (usage(); as u) {
               <p>{{ t.coverUsage(u.coverFiles, u.coverBytes) }}</p>
               <p>{{ t.pageUsage(u.pageBooks, u.pageBytes) }}</p>
@@ -149,7 +160,7 @@
                 (change)="onFile($event)"
               />
             </div>
-            <div class="buttons">
+            <div class="buttons reset">
               @if (confirmReset()) {
                 <span role="alert">{{ t.resetAllQuestion }}</span>
                 <button type="button" class="btn primary" (click)="resetAll()">
@@ -165,29 +176,19 @@
               }
             </div>
           </section>
-        } @else if (rows().length) {
-          <div class="buttons">
-            <button
-              type="button"
-              class="btn"
-              [disabled]="!sectionChanged()"
-              (click)="resetSection()"
-            >
-              {{ t.resetSection }}
-            </button>
-          </div>
         }
       }
       @if (showDefaultApp()) {
         <section class="extra default-app" #defaultAppSection>
-          <h3
+          <h4
+            class="heading"
             id="cc-set-default-app-title"
             tabindex="-1"
             [attr.data-autofocus]="focusDefaultApp ? '' : null"
           >
             {{ t.defaultAppTitle }}
-          </h3>
-          <p class="hint-text">{{ defaultAppIntro() }}</p>
+          </h4>
+          <p class="hint">{{ defaultAppIntro() }}</p>
           @if (defaultApp(); as da) {
             <fieldset
               class="format-list"
@@ -226,7 +227,7 @@
             @if (da.mode === 'unavailable') {
               <p class="muted">{{ t.defaultAppUnavailable }}</p>
             } @else if (allFormatsDefault()) {
-              <p class="hint-text">{{ t.defaultAppAllSet }}</p>
+              <p class="hint">{{ t.defaultAppAllSet }}</p>
             }
             <div class="buttons">
               @if (da.mode !== 'unavailable') {
@@ -266,6 +267,13 @@
             <p class="muted">{{ t.defaultAppLoading }}</p>
           }
         </section>
+      }
+      @if (!searching() && rows().length) {
+        <div class="buttons reset">
+          <button type="button" class="btn" [disabled]="!sectionChanged()" (click)="resetSection()">
+            {{ t.resetSection }}
+          </button>
+        </div>
       }
     </div>
   </div>

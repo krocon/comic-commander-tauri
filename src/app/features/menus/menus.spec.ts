@@ -314,7 +314,7 @@ describe('AboutDialog', () => {
     fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent!;
     expect(text).toContain('0.1.0');
-    expect(text).toContain('linux · x86_64');
+    expect(text).toContain('Linux · x86_64');
     expect(text).toContain('MIT');
     const logo = (fixture.nativeElement as HTMLElement).querySelector('img.logo');
     expect(logo?.getAttribute('src')).toBe('logo.svg');

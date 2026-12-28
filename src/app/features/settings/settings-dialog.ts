@@ -65,6 +65,8 @@ export class SettingsDialog {
 
   protected readonly section = signal<Section>('general');
   protected readonly query = signal('');
+  /** The tabs lie above the section (settings-dialog.css), so the arrow keys go sideways, too. */
+  protected readonly narrow = signal(false);
   /** Text for the live region. */
   protected readonly message = signal('');
   protected readonly usage = signal<CacheUsage | null>(null);
@@ -133,6 +135,7 @@ export class SettingsDialog {
 
   constructor() {
     void this.measure();
+    this.followWidth();
     if (this.host === 'desktop') {
       void this.refreshDefaultApp();
       const view = this.doc.defaultView;
@@ -149,6 +152,15 @@ export class SettingsDialog {
         });
       }
     }
+  }
+
+  private followWidth(): void {
+    const query = this.doc.defaultView?.matchMedia?.('(width <= 600px)');
+    if (!query) return;
+    const follow = () => this.narrow.set(query.matches);
+    follow();
+    query.addEventListener('change', follow);
+    this.destroyRef.onDestroy(() => query.removeEventListener('change', follow));
   }
 
   // --- rows ---------------------------------------------------------------------------------
@@ -215,12 +227,13 @@ export class SettingsDialog {
     return `${this.t.defaultAppTitle} ${this.defaultAppIntro()} cbz cbr cb7 cbt ${this.t.sections.general}`;
   }
 
-  // --- tabs (APG: vertical, the selection follows the focus) -----------------------------------
+  // --- tabs (APG: the selection follows the focus) ---------------------------------------------
 
   protected onTabKey(event: KeyboardEvent): void {
     const i = SECTIONS.indexOf(this.section());
+    const sideways: Record<string, string> = { ArrowRight: 'ArrowDown', ArrowLeft: 'ArrowUp' };
     let next: number;
-    switch (event.key) {
+    switch ((this.narrow() && sideways[event.key]) || event.key) {
       case 'ArrowDown':
         next = (i + 1) % SECTIONS.length;
         break;

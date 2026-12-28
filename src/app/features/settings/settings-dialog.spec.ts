@@ -64,6 +64,40 @@ describe('settings rows', () => {
 });
 
 describe('SettingsDialog', () => {
+  it('names the section above its settings, the search the number of matches', async () => {
+    const { el, tab, update } = await render();
+    const headings = () => [...el.querySelectorAll('h3')].map((h) => h.textContent?.trim());
+    for (const name of [
+      'General',
+      'Covers',
+      'Reader',
+      'Thumbnails',
+      'Cache',
+      'Export and import',
+    ]) {
+      tab(name)!.click();
+      await update();
+      expect(headings(), name).toEqual([name]);
+      const panel = el.querySelector('.panel')!;
+      expect(panel.querySelector('h3, .row, .extra')?.tagName, `${name}: first`).toBe('H3');
+    }
+    const search = el.querySelector<HTMLInputElement>('input[type=search]')!;
+    search.value = 'cover cache';
+    search.dispatchEvent(new Event('input'));
+    await update();
+    expect(headings()).toEqual([`${el.querySelectorAll('.row').length} setting found`]);
+  });
+
+  it('keeps the place of „changed“ and puts the reset at the end', async () => {
+    const { el, store, update } = await render();
+    const states = () => el.querySelectorAll('.row .state').length;
+    expect([states(), el.querySelectorAll('.changed').length]).toEqual([2, 0]);
+    store.set('appearance.theme', 'light');
+    await update();
+    expect([states(), el.querySelectorAll('.changed').length]).toEqual([2, 1]);
+    expect(el.querySelector('.panel')!.lastElementChild?.className).toContain('reset');
+  });
+
   it('is a dialog with vertical tabs; the arrow keys choose a section', async () => {
     const { el, tab } = await render();
     expect(el.querySelector('[role=dialog]')?.getAttribute('aria-modal')).toBe('true');

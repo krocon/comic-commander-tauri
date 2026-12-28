@@ -14,7 +14,8 @@ import { GridItem } from './grouping';
 import { GRID_TEXTS } from './grid-texts';
 import { ActionService } from '../../core/actions/action.service';
 
-export type BookAction = 'read' | 'open' | 'reveal' | 'download' | 'series' | 'folder' | 'copy' | 'readGroup';
+export type BookAction =
+  'read' | 'open' | 'reveal' | 'download' | 'series' | 'folder' | 'copy' | 'readGroup';
 
 interface Item {
   action: BookAction;

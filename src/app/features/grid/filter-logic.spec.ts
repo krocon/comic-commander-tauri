@@ -48,9 +48,7 @@ describe('filter-logic: umlauts and their spelling are the same', () => {
   ];
   const hits = (filter: string) => {
     const f = parseFilter(filter);
-    return files.filter((p) =>
-      matchesFilter(key(p), f, undefined, () => wordKey(key(p))),
-    ).length;
+    return files.filter((p) => matchesFilter(key(p), f, undefined, () => wordKey(key(p)))).length;
   };
 
   it.each([
@@ -69,7 +67,10 @@ describe('filter-logic: umlauts and their spelling are the same', () => {
   it('fields, too', () => {
     const b = book('x/1.cbz', { meta: { series: 'Die Göttin', writer: 'Jürgen Groß' } });
     for (const f of ['series:goettin', 'series:göttin', 'writer:juergen', 'writer:gross']) {
-      expect(matchesFilter(filterKey(b), parseFilter(f), () => bookInfo(b)), f).toBe(true);
+      expect(
+        matchesFilter(filterKey(b), parseFilter(f), () => bookInfo(b)),
+        f,
+      ).toBe(true);
     }
   });
 });

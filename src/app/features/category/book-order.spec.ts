@@ -17,9 +17,9 @@ describe('book-order', () => {
     expect(rels(sorted)).toEqual(['Ha.cbz', 'Hügel 1.cbz', nfd, 'Hz.cbz']);
   });
 
-  it('filter key is NFC and lower case', () => {
-    expect(filterKey(book('HüGEL.cbz'))).toBe('hügel.cbz');
-    expect(filterKey(book('HÜgel.cbz'))).toBe('hügel.cbz');
+  it('filter key is lower case, umlauts as they are written without a German keyboard', () => {
+    expect(filterKey(book('HüGEL.cbz'))).toBe('huegel.cbz');
+    expect(filterKey(book('HÜgel.cbz'))).toBe('huegel.cbz');
   });
 
   it('does not change the input', () => {
