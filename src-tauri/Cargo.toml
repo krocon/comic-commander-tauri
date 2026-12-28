@@ -1,6 +1,6 @@
 [package]
 name = "comic-commander-tauri"
-version = "1.4.3"
+version = "1.4.4"
 description = "Comic browser with cover thumbnails (Tauri 2 + Angular)"
 authors = ["krocon"]
 license = "MIT"
