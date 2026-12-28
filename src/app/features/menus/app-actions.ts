@@ -5,6 +5,8 @@ import { MenuApi } from '../../core/menu/menu-api';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { CategoriesStore } from '../categories/categories.store';
 import { DuplicatesStore } from '../duplicates/duplicates.store';
+import { FilingSource } from '../../core/filing/filing.models';
+import { FilingStore } from '../filing/filing.store';
 import { ReaderService } from '../reader/reader.service';
 
 /**
@@ -19,6 +21,7 @@ export class AppActions {
   private readonly reader = inject(ReaderService);
   private readonly menu = inject(MenuApi);
   private readonly duplicates = inject(DuplicatesStore);
+  private readonly filing = inject(FilingStore);
   private done = false;
 
   register(): void {
@@ -47,6 +50,18 @@ export class AppActions {
       },
       'app.about': { run: () => dialogs.show('about') },
     });
+    // a server with an import folder (design 020)
+    if (this.actions.host === 'web') {
+      const file = (source: FilingSource) => ({
+        run: () => this.openFiling(source),
+        enabled: () => idle() && c.active() !== null && this.filing.available(),
+      });
+      this.actions.registerAll({
+        'app.importBooks': file('imports'),
+        'app.groupBooks': file('loose'),
+        'app.removeEmptyFolders': file('empty'),
+      });
+    }
     // desktop-only actions: OS file associations and closing the window (design 016 E7)
     if (this.actions.host === 'desktop') {
       this.actions.register('app.defaultApp', {
@@ -66,5 +81,11 @@ export class AppActions {
         checked: () => c.categories()[n - 1]?.id === c.config().activeId,
       });
     }
+  }
+
+  /** Looks at once: that changes nothing, and the dialog shows what it found. */
+  private openFiling(source: FilingSource): void {
+    this.dialogs.show('filing');
+    void this.filing.open(source);
   }
 }

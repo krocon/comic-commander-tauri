@@ -292,7 +292,7 @@ export interface GroupDecision {
    * The rule that decided, `sameBytes` = nothing tells byte-identical copies apart and the first
    * one stays, `manual` after the user chose; `null` when undecided.
    */
-  reason: RuleKind | 'sameBytes' | 'manual' | null;
+  reason: RuleKind | 'sameBytes' | 'preferred' | 'manual' | null;
   /** Copies marked for the trash – never the kept book, never another name of a file. */
   remove: string[];
   /** Copies the rules would also remove but that are not sure enough: shown, not marked. */
@@ -307,6 +307,13 @@ export interface DecideOptions {
   markScan?: boolean;
   /** What the rule `nameStyle` prefers. */
   nameStyle?: NameStyle;
+  /** When no rule tells them apart one of these stays (design 020: the books of the library). */
+  prefer?: ReadonlySet<string>;
+  /**
+   * Both lie in the same part of the library, so another scan of a volume is no other language.
+   * Default: the same first folder.
+   */
+  sameShelf?: (copy: BookEntry, keep: BookEntry) => boolean;
 }
 
 /**
@@ -337,6 +344,11 @@ export function decide(
       reason = rule.kind;
     }
   }
+  const preferred = candidates.filter((c) => options.prefer?.has(c.book.id));
+  if (candidates.length > 1 && preferred.length > 0) {
+    candidates = [firstByPath(preferred)];
+    reason = 'preferred';
+  }
   // the same bytes are equally good: the first one stays, always the last question (018 B)
   const exact = candidates[0].member.exact;
   if (candidates.length > 1 && exact !== undefined) {
@@ -347,6 +359,20 @@ export function decide(
   }
   if (candidates.length !== 1) return undecided;
   return { ...split(group, all, candidates[0], options), reason };
+}
+
+/** What is a copy of `bookId` when that one stays, by the same measure as {@link decide}. */
+export function copiesOf(
+  group: DupGroup,
+  books: ReadonlyMap<string, BookEntry>,
+  bookId: string,
+  options: DecideOptions = {},
+): Pick<GroupDecision, 'remove' | 'suggested'> {
+  const all = candidatesOf(group, books);
+  const keep = all.find((c) => c.member.bookId === bookId);
+  if (!keep) return { remove: [], suggested: [] };
+  const { remove, suggested } = split(group, all, keep, options);
+  return { remove, suggested };
 }
 
 /** The user keeps `bookId`: every other book of the group is a copy to remove (design 010 E8). */
@@ -378,7 +404,7 @@ export function removable(relation: ReturnType<typeof relationBetween>): boolean
 }
 
 /** Another scan that is sure enough to be marked unseen (018 E6). */
-function sureScan(copy: Comparison): boolean {
+export function sureScan(copy: Comparison): boolean {
   return copy.cover >= 0.9 && copy.coverOther >= 0.9 && lacksNothing(copy);
 }
 
@@ -388,10 +414,14 @@ function topFolder(book: BookEntry): string {
   return parts.length > 1 ? parts[0] : '';
 }
 
+function sameTopFolder(copy: BookEntry, keep: BookEntry): boolean {
+  const [a, b] = [topFolder(copy), topFolder(keep)];
+  return a === '' || b === '' || a === b;
+}
+
 /** Another scan to mark unseen: not one of another top folder, not the better one of the two. */
-function lesserScan(copy: Candidate, keep: Candidate): boolean {
-  const [a, b] = [topFolder(copy.book), topFolder(keep.book)];
-  if (a !== '' && b !== '' && a !== b) return false;
+function lesserScan(copy: Candidate, keep: Candidate, options: DecideOptions): boolean {
+  if (!(options.sameShelf ?? sameTopFolder)(copy.book, keep.book)) return false;
   const [mine, kept] = [medianPixels(copy.member), medianPixels(keep.member)];
   return mine === null || kept === null || kept >= mine * SAME_PIXELS;
 }
@@ -429,7 +459,7 @@ function split(
     }
     if (relation === 'scan' && compared && !losesPages(c, keep)) {
       sure =
-        (options.markScan === true && sureScan(compared) && lesserScan(c, keep)) ||
+        (options.markScan === true && sureScan(compared) && lesserScan(c, keep, options)) ||
         (options.markSimilar === true &&
           lookAlike(c.member, keep.member) &&
           lacksNothing(compared));

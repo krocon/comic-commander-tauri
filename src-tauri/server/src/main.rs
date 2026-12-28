@@ -48,6 +48,9 @@ Settings come from the environment:
   CC_DUPLICATES_MOVE_DIR
                      lets browsers move duplicates into this folder (default: off; needs
                      CC_PASSWORD, an empty folder and a library that can be written to)
+  CC_IMPORT_DIR      lets browsers file new books from this folder into the library, sort loose
+                     ones and remove empty folders (default: off; needs CC_PASSWORD, a folder in
+                     the library – made if missing – and a library that can be written to)
 ";
 
 fn main() -> ExitCode {
@@ -130,7 +133,7 @@ fn run() -> ExitCode {
             }
         };
         let server = server::Server::new(config);
-        if let Err(e) = server.check_move_dir() {
+        if let Err(e) = server.check_move_dir().and(server.check_import_dir()) {
             eprintln!("Comic Commander cannot start: {e}");
             return ExitCode::from(2);
         }
@@ -175,6 +178,9 @@ fn announce(config: &Config, addr: SocketAddr) {
     );
     if let Some(dir) = &config.duplicates_move_dir {
         println!("  moving:   duplicates may be moved to {}", dir.display());
+    }
+    if let Some(dir) = &config.import_dir {
+        println!("  import:   new books are filed from {}", dir.display());
     }
     match &config.allowed_hosts {
         AllowedHosts::Any => println!("  hosts:    any (CC_ALLOWED_HOSTS=*)"),

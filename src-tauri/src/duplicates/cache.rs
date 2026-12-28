@@ -354,6 +354,16 @@ impl DupCache {
             .map(|(_, known)| known)
     }
 
+    /// The pHash of the title page of the file at `path`, going by its size alone: a hint which
+    /// books to look at (design 020 E8), never a reason to remove one.
+    pub fn title(&self, path: &str, size: u64) -> Option<u64> {
+        let (_, known) = self.mine.get(path).filter(|(k, _)| k.size == size)?;
+        match &known.fp {
+            Some(CachedFp::Read(Outcome::Fp(fp))) => fp.hashes.first().copied(),
+            _ => None,
+        }
+    }
+
     /// Changes (or creates) the entry of `path`; what was known for another state is dropped.
     pub fn update(&mut self, path: &str, key: &Key, f: impl FnOnce(&mut Known)) {
         let slot = self

@@ -147,6 +147,7 @@ impl Harness {
         let away = Away {
             book: trash,
             covers: &|_| 0,
+            for_good: false,
         };
         run(groups, threshold, resolve, &away, control, &|e| {
             events.lock().unwrap().push(e)
@@ -415,6 +416,7 @@ fn requests_that_name_a_book_twice_are_refused_as_a_whole() {
             &Away {
                 book: &|p| h.trash(p),
                 covers: &|_| 0,
+                for_good: false,
             },
             &Control::default(),
             &|e| events.lock().unwrap().push(e),
@@ -1018,6 +1020,7 @@ fn the_job_stops_when_the_book_to_keep_vanishes_with_a_copy() {
                 Ok(())
             },
             covers: &|_| panic!("no image after the job stopped"),
+            for_good: false,
         },
         &Control::default(),
         &|e| events.lock().unwrap().push(e),
@@ -1130,6 +1133,7 @@ fn contained_and_partial_are_never_accepted() {
             &Away {
                 book: &|p| h.trash(p),
                 covers: &|_| 0,
+                for_good: false,
             },
             &Control::default(),
             &|e| sent.lock().unwrap().push(e),
@@ -1173,6 +1177,7 @@ fn the_way_says_why_and_images_follow_only_a_book_that_went() {
                 }
                 2
             },
+            for_good: false,
         },
         &Control::default(),
         &|e| events.lock().unwrap().push(e),

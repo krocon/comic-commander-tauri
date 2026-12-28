@@ -1,7 +1,8 @@
 import { forwardRef, inject, Injectable } from '@angular/core';
 import { call, callStream } from '../backend/call';
 import { HOST } from '../backend/host';
-import { backendUnavailable, FsError } from '../errors/fs-error';
+import { untilOver } from '../backend/until-over';
+import { backendUnavailable } from '../errors/fs-error';
 import { AppInfo } from '../about/about.models';
 import {
   DedupeEvent,
@@ -95,22 +96,6 @@ export abstract class DuplicatesApi {
   ): Promise<string>;
   abstract pause(jobId: string, paused: boolean): Promise<void>;
   abstract cancel(jobId: string): Promise<void>;
-}
-
-/** Passes the events on; when they stop before the run was over, the run has failed for us. */
-function untilOver<E extends { kind: string }>(
-  onEvent: (event: E | { kind: 'failed'; error: FsError }) => void,
-): { see: (event: E) => void; lost: () => void } {
-  let over = false;
-  return {
-    see(e) {
-      if (e.kind === 'done' || e.kind === 'failed') over = true;
-      onEvent(e);
-    },
-    lost() {
-      if (!over) onEvent({ kind: 'failed', error: backendUnavailable('connection lost') });
-    },
-  };
 }
 
 @Injectable({ providedIn: 'root' })

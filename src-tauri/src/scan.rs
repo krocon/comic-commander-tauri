@@ -15,7 +15,7 @@
 //! - unreadable folders are counted, the scan goes on; only an unusable *root* is an error;
 //! - at most [`MAX_BOOKS`] books, then `truncated`.
 
-use crate::duplicates::move_dir::MARKER;
+use crate::duplicates::move_dir::is_marker;
 use crate::error::{FsError, FsErrorCode};
 use crate::model::{BookEntry, BookFormat, ScanStats};
 use crate::paths::rel_display;
@@ -81,6 +81,14 @@ pub fn entry_for_file(path: &Path) -> Option<BookEntry> {
 /// The id of a book: `fnv64(path)` as 16 hex digits (design 003 E1).
 pub fn book_id(path: &str) -> String {
     format!("{:016x}", crate::categories::fnv64(path.as_bytes()))
+}
+
+/// A folder scans leave out: the duplicates folder, the import folder (design 018 E7, 020 E2).
+pub fn is_marked(dir: &Path) -> bool {
+    use crate::duplicates::move_dir::{IMPORT_MARKER, MARKER};
+    [MARKER, IMPORT_MARKER]
+        .iter()
+        .any(|m| std::fs::symlink_metadata(dir.join(m)).is_ok())
 }
 
 /// Hidden (`.x`) – includes AppleDouble (`._x`).
@@ -214,7 +222,7 @@ pub fn walk(
                 cancelled = true;
                 break 'walk;
             }
-            if entry.as_ref().is_ok_and(|e| e.file_name() == MARKER) {
+            if entry.as_ref().is_ok_and(|e| is_marker(&e.file_name())) {
                 set_aside = !is_root;
             }
             listed.push(entry);
@@ -341,6 +349,7 @@ pub fn scan(root: &Path, extensions: &[String]) -> Result<(Vec<BookEntry>, ScanS
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::duplicates::move_dir::{IMPORT_MARKER, MARKER};
     use std::fs::{File, create_dir_all};
 
     fn touch(root: &Path, rel: &str) {
@@ -580,8 +589,13 @@ mod tests {
             n
         };
         assert_eq!(books(d.path()), 3);
-        fs::write(dup.join(MARKER), "").unwrap();
-        assert_eq!(books(d.path()), 1);
-        assert_eq!(books(&dup), 2);
+        for marker in [MARKER, IMPORT_MARKER] {
+            fs::write(dup.join(marker), "").unwrap();
+            assert!(is_marked(&dup));
+            assert_eq!(books(d.path()), 1, "{marker}");
+            // as the root it is read: that is how an import looks into it
+            assert_eq!(books(&dup), 2);
+            fs::remove_file(dup.join(marker)).unwrap();
+        }
     }
 }

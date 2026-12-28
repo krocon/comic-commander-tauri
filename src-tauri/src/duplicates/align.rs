@@ -120,6 +120,22 @@ impl Alignment {
     }
 }
 
+/// Pages more at one end than the other book has there: a page of the scanner, no loss.
+const END_EXTRAS: u32 = 2;
+
+impl Alignment {
+    /// The first book has every page of the second one, but for a page of the scanner at an
+    /// end – sure enough to delete the second one for good (design 020 E9; the frontend has the
+    /// same rule in `dup-rules.ts`: `sureScan`).
+    pub fn first_lacks_nothing(&self) -> bool {
+        self.sure()
+            && self.gaps.iter().all(|g| match g.at {
+                At::Middle => g.a > 0 || g.b == 0,
+                At::Start | At::End => g.b <= g.a + END_EXTRAS,
+            })
+    }
+}
+
 /// The hashes that count, each with its page number (from 1).
 fn telling(pages: &[Page]) -> Vec<(u32, u64)> {
     pages
@@ -267,6 +283,27 @@ mod tests {
             assert_eq!(back.verdict(), got.verdict(), "{} (turned)", c.what);
             assert_eq!(back.matched, got.matched, "{} (turned)", c.what);
         }
+    }
+
+    /// What may be deleted for good against the first book (design 020 E9).
+    #[test]
+    fn the_first_book_lacks_nothing() {
+        let lacks_nothing = |a: &str, b: &str| align(&book(a), &book(b)).first_lacks_nothing();
+        let whole = "abcdefghijklmnopqrstuvwx";
+        assert!(lacks_nothing(whole, whole));
+        assert!(
+            lacks_nothing(whole, "abcdefghijkmnopqrstuvwx"),
+            "the second one lacks a page"
+        );
+        assert!(
+            !lacks_nothing("abcdefghijkmnopqrstuvwx", whole),
+            "the first one does"
+        );
+        // a page of the scanner at an end is no loss, a chapter is
+        assert!(lacks_nothing(whole, &format!("{whole}yz")));
+        assert!(!lacks_nothing(whole, &format!("{whole}yzABC")));
+        // the same volume, but not sure enough
+        assert!(!lacks_nothing("abcdefghij", "abcdefgh"));
     }
 
     #[test]

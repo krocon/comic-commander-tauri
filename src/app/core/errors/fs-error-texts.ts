@@ -36,6 +36,11 @@ const EN = {
   move_failed: 'The file could not be moved.',
   invalid_move_dir:
     'This folder cannot take duplicates. Choose an empty folder (or the one used before) that is not a category and holds none.',
+  invalid_import_dir:
+    'The import folder of the server cannot be used: it must exist, be writable and hold no category.',
+  plan_expired: 'This plan is not valid any more – look again.',
+  old_set_aside:
+    'The old book is in the duplicates folder: the new one could not take its place, and it could not be moved back.',
   exports_full: 'The folder for scripts on the server is full – remove old ones there.',
   export_too_large: 'The script would be too large. Clean up a part of the copies first.',
   invalid_export: 'Please enter absolute paths, like /mnt/user/Comics.',

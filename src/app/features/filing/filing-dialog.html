@@ -1,0 +1,240 @@
+@let source = store.source();
+<app-modal [heading]="t.title[source]" width="58rem" (closed)="close()">
+  @switch (store.phase()) {
+    @case ('idle') {
+      <p class="intro">{{ t.intro[source] }} {{ t.nothingChanges }}</p>
+      @if (store.cancelled()) {
+        <p role="status">{{ t.lookCancelled }}</p>
+      }
+      <div class="footer">
+        <button type="button" class="btn" (click)="close()">{{ t.close }}</button>
+        <button type="button" class="btn primary" data-autofocus (click)="store.look()">
+          {{ t.look }}
+        </button>
+      </div>
+    }
+    @case ('failed') {
+      <p class="error" role="alert">{{ describe(store.error() ?? { code: 'io', message: '' }) }}</p>
+      <div class="footer">
+        <button type="button" class="btn" (click)="close()">{{ t.close }}</button>
+        <button type="button" class="btn primary" data-autofocus (click)="store.look()">
+          {{ t.lookAgain }}
+        </button>
+      </div>
+    }
+    @case ('planned') {
+      @let plan = store.plan()!;
+      @let s = store.settled();
+      @if (source === 'imports' && store.importDir(); as dir) {
+        <p class="intro">{{ t.importFolder(dir) }}</p>
+      }
+      @if (store.kept()) {
+        <p role="status">{{ t.keptPlan }}</p>
+      }
+      @if (source !== 'empty') {
+        <div class="settings">
+          <label>
+            <span>{{ t.layoutLabel }}</span>
+            <select class="input" data-setting="layout" (change)="onLayout($event)">
+              @for (l of layouts; track l) {
+                <option [value]="l" [selected]="l === store.layout()">{{ t.layout[l] }}</option>
+              }
+            </select>
+          </label>
+          @if (source === 'imports') {
+            <label>
+              <span>{{ t.discardLabel }}</span>
+              <select class="input" data-setting="discard" (change)="onDiscard($event)">
+                @for (d of discards; track d) {
+                  <option
+                    [value]="d"
+                    [selected]="d === store.discard()"
+                    [disabled]="d === 'move' && !plan.canReplace"
+                  >
+                    {{ t.discard[d] }}
+                  </option>
+                }
+              </select>
+            </label>
+          }
+        </div>
+        @if (plan.proposed; as shape) {
+          <p class="proposal" role="note">{{ t.proposed(t.layout[shape]) }}</p>
+        } @else if (order()) {
+          <p class="intro">{{ t.order(order()) }}</p>
+        }
+      }
+      @if (nothing()) {
+        <p role="status">{{ t.nothing[source] }}</p>
+      } @else {
+        <div class="plan">
+          @if (plan.folders.length) {
+            <h3>{{ t.folderCount(plan.folders.length) }}</h3>
+            <p class="intro">{{ t.mountPoints }}</p>
+            <ul class="folders">
+              @for (f of plan.folders; track f) {
+                <li>{{ f }}</li>
+              }
+            </ul>
+          }
+          @for (section of sections(); track section.why) {
+            <details [attr.data-why]="section.why" [open]="section.why !== 'copy'">
+              <summary>{{ t.why[section.why] }} ({{ section.rows.length }})</summary>
+              @if (hint(section.why); as hint) {
+                <p class="intro">{{ hint }}</p>
+              }
+              @if (section.why === 'askBranch' && plan.branches.length > 1) {
+                <label class="all">
+                  <span>{{ t.allTo }}</span>
+                  <select class="input" (change)="onBranch($event)">
+                    <option value="-1">{{ t.stay }}</option>
+                    @for (b of plan.branches; track $index) {
+                      <option [value]="$index">→ {{ b.name }}</option>
+                    }
+                  </select>
+                </label>
+              }
+              <ul class="rows">
+                @for (row of section.shown; track row.item.book.id) {
+                  @let options = optionsOf(row);
+                  <li>
+                    <span class="book">
+                      <span class="name">{{ row.item.book.relPath }}</span>
+                      @if (row.other; as other) {
+                        <span class="note">
+                          {{ facts(row.item.book) }} –
+                          {{
+                            row.why === 'askCopy'
+                              ? t.maybeSameAs(other.relPath)
+                              : t.sameAs(other.relPath)
+                          }}
+                          ({{ facts(other) }})
+                        </span>
+                      }
+                      @if (row.item.problem; as code) {
+                        <span class="note">{{ describe({ code, message: '' }) }}</span>
+                      }
+                    </span>
+                    @if (options.length > 1) {
+                      <select
+                        class="input"
+                        [attr.aria-label]="t.whatWith(row.item.book.name)"
+                        (change)="onChoice(row, $event)"
+                      >
+                        @for (o of options; track o.value) {
+                          <option [value]="o.value" [selected]="o.selected">{{ o.label }}</option>
+                        }
+                      </select>
+                    }
+                  </li>
+                }
+              </ul>
+              @if (section.rows.length > section.shown.length) {
+                <button type="button" class="btn" (click)="showMore(section.why)">
+                  {{ t.showMore(section.rows.length - section.shown.length) }}
+                </button>
+              }
+            </details>
+          }
+        </div>
+        @if (plan.more) {
+          <p>{{ t.more(plan.more) }}</p>
+        }
+        @if (plan.unseen && source === 'imports') {
+          <p class="intro">{{ t.unseen(plan.unseen) }}</p>
+        }
+        @if (source !== 'empty') {
+          <p class="summary" role="status">
+            {{ t.summary(s.file, s.newFolders, s.replace, s.stay) }}
+            @if (s.discard) {
+              <strong [class.warn]="store.discard() === 'delete'">{{
+                store.discard() === 'delete' ? t.deletes(s.discard) : t.moves(s.discard)
+              }}</strong>
+            }
+          </p>
+        }
+      }
+      <div class="footer">
+        <button type="button" class="btn" (click)="store.look()">{{ t.lookAgain }}</button>
+        <button type="button" class="btn" data-autofocus (click)="close()">{{ t.close }}</button>
+        @if (!nothing()) {
+          <button
+            type="button"
+            class="btn primary"
+            data-apply
+            [disabled]="!store.ready()"
+            (click)="store.apply()"
+          >
+            {{ source === 'empty' ? t.apply.folders(plan.folders.length) : t.apply.books }}
+          </button>
+        }
+      </div>
+    }
+    @case ('done') {
+      @let r = store.result()!;
+      <div role="status">
+        @if (r.cancelled) {
+          <p>{{ t.stopped }}</p>
+        }
+        @if (source !== 'empty') {
+          <p>{{ t.done(r.filed.length, r.replaced.length, r.discarded.length) }}</p>
+        }
+        @if (r.foldersRemoved || source === 'empty') {
+          <p>{{ t.foldersRemoved(r.foldersRemoved) }}</p>
+        }
+        @if (r.foldersLeft) {
+          <p>{{ t.foldersLeft(r.foldersLeft) }}</p>
+        }
+        @if (r.coversLeft) {
+          <p>{{ t.coversLeft(r.coversLeft) }}</p>
+        }
+      </div>
+      @if (r.skipped.length) {
+        <p>{{ t.skipped(r.skipped.length) }}</p>
+        <ul class="folders">
+          @for (x of r.skipped; track $index) {
+            <li>{{ store.nameOf(x) ?? t.unknownBook }} – {{ because(x) }}</li>
+          }
+        </ul>
+      }
+      <div class="footer">
+        <button type="button" class="btn" (click)="store.look()">{{ t.lookAgain }}</button>
+        <button type="button" class="btn primary" data-autofocus (click)="close()">
+          {{ t.close }}
+        </button>
+      </div>
+    }
+    @default {
+      @let p = store.progress();
+      <p role="status">
+        {{ p?.paused ? t.paused : t.step[p?.step ?? 'listing'] }}
+        {{ counts() }}
+      </p>
+      <progress
+        [attr.aria-label]="t.progressLabel"
+        [max]="100"
+        [attr.value]="store.percent()"
+      ></progress>
+      <p class="current">{{ p?.currentFile ?? '' }}</p>
+      @if (store.phase() === 'planning') {
+        <p class="intro">{{ t.nothingChanges }}</p>
+      }
+      <div class="footer">
+        <button
+          type="button"
+          class="btn"
+          [disabled]="!store.jobId()"
+          (click)="store.setPaused(!p?.paused)"
+        >
+          {{ p?.paused ? t.resume : t.pause }}
+        </button>
+        <button type="button" class="btn" [disabled]="!store.jobId()" (click)="store.cancel()">
+          {{ t.cancel }}
+        </button>
+        <button type="button" class="btn primary" data-autofocus (click)="close()">
+          {{ t.close }}
+        </button>
+      </div>
+    }
+  }
+</app-modal>

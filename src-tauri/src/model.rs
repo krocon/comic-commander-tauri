@@ -75,6 +75,8 @@ pub struct AppInfo {
     /// The duplicates folder of a server that may move copies there (design 018 C.3); `None`:
     /// this host has no such way – or it is the desktop app, which takes it from its settings.
     pub duplicates_move_dir: Option<String>,
+    /// The folder of a server for new books (design 020 E1); `None`: no import, no filing.
+    pub import_dir: Option<String>,
     /// A server that stores clean-up scripts in its exports folder: only one with a password
     /// (review 018 N1).
     pub stores_scripts: bool,

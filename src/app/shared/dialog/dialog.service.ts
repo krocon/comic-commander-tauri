@@ -10,7 +10,8 @@ export type DialogKind =
   | 'settings'
   | 'duplicates'
   | 'dedupe'
-  | 'dedupeScript';
+  | 'dedupeScript'
+  | 'filing';
 
 export type SettingsAnchor = 'default-app';
 

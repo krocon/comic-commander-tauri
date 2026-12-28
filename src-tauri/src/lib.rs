@@ -23,6 +23,7 @@
 //! - [`platform`]      OS functions with one signature each: file identity (design 010 E5); with `desktop`:
 //!   `desktop::reveal` (design 004 E5), `trash::move_to_trash` (design 010 E9), `default_app`
 //! - [`duplicates`]    duplicates of a category: identical, similar, same name (design 010)
+//! - [`filing`]        where a book belongs: the order a library has, new folders, empty ones (design 020)
 //! - [`pdf`]           PDF books: pages, sizes, fast way for scans, rendering with hayro (design 006)
 //! - [`reader`]        open books, pages in reading order, page cache, scheme `ccpage` (design 005)
 //! - [`reading_state`] last page per book in `reading-state.json` (design 005 E5)
@@ -47,6 +48,7 @@ pub mod cover;
 pub mod duplicates;
 pub mod error;
 pub mod exports;
+pub mod filing;
 pub mod folders;
 pub mod fs_atomic;
 pub mod jobs;

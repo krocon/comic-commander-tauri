@@ -20,6 +20,42 @@ use std::path::{Component, Path, PathBuf};
 pub const MARKER: &str = ".cc-duplicates";
 pub const MARKER_TEXT: &str =
     "Comic Commander moves duplicates here. Its scans leave this folder out.\n";
+/// The file that marks the import folder (design 020 E2).
+pub const IMPORT_MARKER: &str = ".cc-imports";
+
+/// A folder the scans leave out: what marks it and which folder may get the mark.
+pub struct Kind {
+    pub marker: &'static str,
+    text: &'static str,
+    /// The code of a folder that is refused.
+    code: FsErrorCode,
+    /// May hold books already when it is marked for the first time.
+    may_hold: fn(&Path) -> bool,
+}
+
+pub const DUPLICATES: Kind = Kind {
+    marker: MARKER,
+    text: MARKER_TEXT,
+    code: FsErrorCode::InvalidMoveDir,
+    may_hold: |_| false,
+};
+
+/// Whoever made `_Imports` has perhaps put books into it before the server knew of it. A slip
+/// (`/comics/_deu`) must not make a whole branch vanish from the library.
+pub const IMPORTS: Kind = Kind {
+    marker: IMPORT_MARKER,
+    text: "Comic Commander files the books in here into the library. Its scans leave this folder out.\n",
+    code: FsErrorCode::InvalidImportDir,
+    may_hold: |dir| {
+        dir.file_name()
+            .is_some_and(|n| n.to_string_lossy().to_lowercase().contains("import"))
+    },
+};
+
+/// The name of a file that marks a folder scans leave out.
+pub fn is_marker(name: &std::ffi::OsStr) -> bool {
+    name == MARKER || name == IMPORT_MARKER
+}
 
 fn refused(message: &str, path: &Path) -> FsError {
     FsError::new(FsErrorCode::InvalidMoveDir, message, Some(path))
@@ -42,8 +78,12 @@ fn failed(e: &io::Error, path: &Path) -> FsError {
 }
 
 /// Holds the marker: a regular file, not a link.
+fn has_marker(dir: &Path, marker: &str) -> bool {
+    fs::symlink_metadata(dir.join(marker)).is_ok_and(|m| m.is_file())
+}
+
 fn is_marked(dir: &Path) -> bool {
-    fs::symlink_metadata(dir.join(MARKER)).is_ok_and(|m| m.is_file())
+    has_marker(dir, MARKER)
 }
 
 /// Nothing in it but hidden entries (`.DS_Store`).
@@ -66,6 +106,18 @@ pub fn prepare(
     categories: &[PathBuf],
     own: &[&Path],
 ) -> Result<PathBuf, FsError> {
+    prepare_as(&DUPLICATES, target, create, categories, own)
+}
+
+/// [`prepare`] for a folder of the given kind.
+pub fn prepare_as(
+    kind: &Kind,
+    target: &Path,
+    create: bool,
+    categories: &[PathBuf],
+    own: &[&Path],
+) -> Result<PathBuf, FsError> {
+    let refused = |message: &str, path: &Path| FsError::new(kind.code, message, Some(path));
     let plain = |c: Component| !matches!(c, Component::ParentDir | Component::CurDir);
     if !target.is_absolute() || !target.components().all(plain) {
         return Err(refused("not an absolute path", target));
@@ -91,15 +143,15 @@ pub fn prepare(
             return Err(refused("this folder belongs to the app", target));
         }
     }
-    if !is_marked(&real) {
-        if !is_empty(&real).map_err(|e| failed(&e, target))? {
+    if !has_marker(&real, kind.marker) {
+        if !(kind.may_hold)(target) && !is_empty(&real).map_err(|e| failed(&e, target))? {
             return Err(refused("the folder is not empty", target));
         }
         fs::OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(real.join(MARKER))
-            .and_then(|mut f| f.write_all(MARKER_TEXT.as_bytes()))
+            .open(real.join(kind.marker))
+            .and_then(|mut f| f.write_all(kind.text.as_bytes()))
             .map_err(|e| failed(&e, target))?;
     }
     Ok(real)
@@ -130,6 +182,12 @@ pub fn move_into(target: &Path, rel: &Path, from: &Path) -> Result<(), FsError> 
     if !is_marked(target) {
         return Err(refused("the folder lost its marker", target));
     }
+    carry(target, rel, from)
+}
+
+/// [`move_into`] for a folder without a marker: the library itself (design 020). Renames only,
+/// never over a file that is there, through no link.
+pub fn carry(target: &Path, rel: &Path, from: &Path) -> Result<(), FsError> {
     let meta = fs::symlink_metadata(from).map_err(|e| failed(&e, from))?;
     if !meta.is_file() {
         // a link moved elsewhere may lead nowhere
@@ -242,6 +300,31 @@ mod tests {
         fs::create_dir(&nearly).unwrap();
         fs::write(nearly.join(".DS_Store"), "x").unwrap();
         assert!(prepare(&nearly, false, &cats, &[]).is_ok());
+    }
+
+    #[test]
+    fn the_import_folder_may_hold_books_when_it_is_called_like_one() {
+        let p = place();
+        let cats = [p.lib.clone()];
+        let imports = p.lib.join("_Imports");
+        fs::create_dir(&imports).unwrap();
+        fs::write(imports.join("new.cbz"), "x").unwrap();
+        let take = |dir: &Path| prepare_as(&IMPORTS, dir, true, &cats, &[]);
+        assert_eq!(take(&imports).unwrap(), imports);
+        assert!(imports.join(IMPORT_MARKER).is_file());
+        // a slip: the books of a branch would vanish from the library
+        let branch = p.lib.join("_deu");
+        fs::create_dir(&branch).unwrap();
+        fs::write(branch.join("1.cbz"), "x").unwrap();
+        assert_eq!(code(take(&branch)), FsErrorCode::InvalidImportDir);
+        assert_eq!(code(take(&p.lib)), FsErrorCode::InvalidImportDir);
+        assert!(!branch.join(IMPORT_MARKER).exists() && !p.lib.join(IMPORT_MARKER).exists());
+        // it is made when it is missing, and the marker of the one is not that of the other
+        assert!(take(&p.lib.join("Neu")).is_ok());
+        assert_eq!(
+            code(prepare(&imports, false, &cats, &[])),
+            FsErrorCode::InvalidMoveDir
+        );
     }
 
     #[cfg(unix)]

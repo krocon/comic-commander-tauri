@@ -9,6 +9,7 @@ import { SCHEMA, SettingKey } from '../settings/settings.models';
 import '../../features/categories/categories-texts';
 import { CATEGORY_TEXTS } from '../../features/category/category-texts';
 import '../../features/duplicates/duplicates-texts';
+import '../../features/filing/filing-texts';
 import '../../features/folders/folders-texts';
 import { GRID_TEXTS } from '../../features/grid/grid-texts';
 import '../../features/jobs/jobs-texts';

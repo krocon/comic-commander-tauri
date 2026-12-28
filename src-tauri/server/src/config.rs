@@ -37,6 +37,9 @@ pub struct Config {
     /// `CC_DUPLICATES_MOVE_DIR` (design 018 C.3): copies of books may be moved here. Not set –
     /// the default – means the server has no way to change the library.
     pub duplicates_move_dir: Option<PathBuf>,
+    /// `CC_IMPORT_DIR` (design 020 E1): new books are filed from here into the library, loose
+    /// books get their folders, empty folders go. Not set – the default – means none of it.
+    pub import_dir: Option<PathBuf>,
 }
 
 fn absolute(name: &str, value: &str) -> Result<PathBuf, String> {
@@ -49,6 +52,11 @@ fn absolute(name: &str, value: &str) -> Result<PathBuf, String> {
     }
     // no trailing separator, no `.` segments
     Ok(path.components().collect())
+}
+
+/// One lies in the other, or they are the same.
+fn overlap(a: &Path, b: &Path) -> bool {
+    a.starts_with(b) || b.starts_with(a)
 }
 
 impl Config {
@@ -165,28 +173,49 @@ impl Config {
         };
         // not trimmed: a password may begin or end with a blank
         let password = get("CC_PASSWORD").filter(|p| !p.is_empty());
-        let duplicates_move_dir = match var("CC_DUPLICATES_MOVE_DIR") {
-            Some(v) => {
-                let dir = absolute("CC_DUPLICATES_MOVE_DIR", &v)?;
-                // whoever reaches the port could move the library about otherwise
-                if password.is_none() {
-                    return Err(
-                        "CC_DUPLICATES_MOVE_DIR lets browsers move books: it needs CC_PASSWORD"
-                            .into(),
-                    );
-                }
-                for (what, own) in [("CC_CONFIG_DIR", &config_dir), ("CC_CACHE_DIR", &cache_dir)] {
-                    if dir.starts_with(own) || own.starts_with(&dir) {
-                        return Err(format!(
-                            "CC_DUPLICATES_MOVE_DIR ({}) and {what} overlap: the duplicates need a folder of their own",
-                            dir.display()
-                        ));
-                    }
-                }
-                Some(dir)
+        // both let browsers change the library: a folder of their own, and only with a password –
+        // whoever reaches the port could move the library about otherwise
+        let writing = |name: &str, what: &str| -> Result<Option<PathBuf>, String> {
+            let Some(v) = var(name) else {
+                return Ok(None);
+            };
+            let dir = absolute(name, &v)?;
+            if password.is_none() {
+                return Err(format!(
+                    "{name} lets browsers move books: it needs CC_PASSWORD"
+                ));
             }
-            None => None,
+            for (other, own) in [("CC_CONFIG_DIR", &config_dir), ("CC_CACHE_DIR", &cache_dir)] {
+                if overlap(&dir, own) {
+                    return Err(format!(
+                        "{name} ({}) and {other} overlap: {what} need a folder of their own",
+                        dir.display()
+                    ));
+                }
+            }
+            Ok(Some(dir))
         };
+        let duplicates_move_dir = writing("CC_DUPLICATES_MOVE_DIR", "the duplicates")?;
+        let import_dir = writing("CC_IMPORT_DIR", "new books")?;
+        if let Some(dir) = &import_dir {
+            if duplicates_move_dir
+                .as_ref()
+                .is_some_and(|d| overlap(dir, d))
+            {
+                return Err(format!(
+                    "CC_IMPORT_DIR ({}) and CC_DUPLICATES_MOVE_DIR overlap: new books and duplicates need a folder each",
+                    dir.display()
+                ));
+            }
+            // new books are renamed into the library, and only books of the library are read
+            let inside = |root: &PathBuf| dir.starts_with(root) && dir != root;
+            if !library_roots.as_ref().is_none_or(|r| r.iter().any(inside)) {
+                return Err(format!(
+                    "CC_IMPORT_DIR ({}) must be a folder below one of CC_LIBRARY_ROOTS",
+                    dir.display()
+                ));
+            }
+        }
         Ok(Config {
             bind,
             port,
@@ -198,6 +227,7 @@ impl Config {
             allowed_hosts,
             max_open_books,
             duplicates_move_dir,
+            import_dir,
         })
     }
 }
@@ -397,6 +427,45 @@ mod tests {
                 with(&[("CC_DUPLICATES_MOVE_DIR", bad), ("CC_PASSWORD", "x")]).is_err(),
                 "{bad}"
             );
+        }
+    }
+
+    /// Design 020 E1.
+    #[test]
+    fn the_import_folder_is_off_needs_a_password_and_lies_in_the_library() {
+        assert_eq!(config(IMAGE).unwrap().import_dir, None);
+        let password = ("CC_PASSWORD", "x");
+        let err = with(&[("CC_IMPORT_DIR", "/comics/_Imports")]).unwrap_err();
+        assert!(err.contains("CC_PASSWORD"), "{err}");
+        let c = with(&[("CC_IMPORT_DIR", "/comics/_Imports/"), password]).unwrap();
+        assert_eq!(c.import_dir.as_deref(), Some(Path::new("/comics/_Imports")));
+        for bad in [
+            "_Imports",
+            "/comics/../x",
+            "/config/new",
+            "/config/cache",
+            "/",
+            // nothing could be renamed from there, or it is the library itself
+            "/downloads",
+            "/comics",
+        ] {
+            assert!(with(&[("CC_IMPORT_DIR", bad), password]).is_err(), "{bad}");
+        }
+        let both = |import, duplicates| {
+            with(&[
+                ("CC_IMPORT_DIR", import),
+                ("CC_DUPLICATES_MOVE_DIR", duplicates),
+                password,
+            ])
+        };
+        assert!(both("/comics/_Imports", "/comics/_Dublicates").is_ok());
+        for (import, duplicates) in [
+            ("/comics/x", "/comics/x"),
+            ("/comics/x/new", "/comics/x"),
+            ("/comics/x", "/comics/x/old"),
+        ] {
+            let e = both(import, duplicates).unwrap_err();
+            assert!(e.contains("overlap"), "{e}");
         }
     }
 }

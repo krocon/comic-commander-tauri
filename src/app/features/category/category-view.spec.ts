@@ -1,4 +1,7 @@
 import { CoverGrid } from '../grid/cover-grid';
+import { FilingApi } from '../../core/filing/filing-api';
+import { FakeFilingApi, filingDone, filingPlan } from '../../../testing/fake-filing-api';
+import { FilingStore } from '../filing/filing.store';
 import { DuplicatesStore } from '../duplicates/duplicates.store';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { TestBed } from '@angular/core/testing';
@@ -178,6 +181,40 @@ describe('CategoryView', () => {
     )!;
     button.click();
     expect(TestBed.inject(DialogService).open()).toBe('duplicates');
+  });
+
+  it('imports on a server with an import folder; filed books are scanned again (design 020)', async () => {
+    const fake = new FakeFilingApi();
+    const { scan, update, el } = await render(twoCategories, [
+      { provide: FilingApi, useValue: fake },
+    ]);
+    const button = () => el.querySelector<HTMLButtonElement>('[data-action=import]');
+    expect(button()).toBeNull();
+    const filing = TestBed.inject(FilingStore);
+    await filing.attach();
+    await update();
+    scan.last.emit({ kind: 'done', scannedAt: 2, stats: stats() });
+    await update();
+    button()!.click();
+    await update();
+    expect(TestBed.inject(DialogService).open()).toBe('filing');
+    expect(fake.plans).toEqual([{ categoryId: 'c1', source: 'imports', layout: null }]);
+    // while it runs the toolbar shows that, and no second button
+    expect(button()).toBeNull();
+    expect(el.textContent).toContain('Filing…');
+    fake.emit({ kind: 'planned', plan: filingPlan({ folders: ['x'] }) });
+    await filing.apply();
+    fake.emit(filingDone({ foldersRemoved: 1 }));
+    await update();
+    expect(scan.opened.map((o) => o.id)).toEqual(['c1', 'c1']);
+    expect(filing.changed()).toBeNull();
+    // a scan that runs may have passed the books already: it is awaited
+    filing.changed.set({ categoryId: 'c1' });
+    await update();
+    expect(scan.opened.length).toBe(2);
+    scan.last.emit({ kind: 'done', scannedAt: 3, stats: stats() });
+    await update();
+    expect(scan.opened.length).toBe(3);
   });
 
   it('a changed category starts a new scan', async () => {

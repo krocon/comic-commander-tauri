@@ -8,6 +8,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::http::HeaderValue;
 use axum::routing::{get, post};
 use cc_lib::app::{AppCore, Dirs, Options};
+use cc_lib::duplicates::move_dir;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use std::collections::HashSet;
 use std::future::Future;
@@ -47,6 +48,13 @@ pub struct Server {
     refused_hosts: Mutex<HashSet<String>>,
 }
 
+fn can_be_written(dir: &std::path::Path) -> Result<(), String> {
+    let probe = dir.join(format!(".write-test-{}", std::process::id()));
+    std::fs::write(&probe, b"")
+        .and_then(|()| std::fs::remove_file(&probe))
+        .map_err(|e| format!("cannot be written ({e})"))
+}
+
 impl Server {
     pub fn new(config: Config) -> Arc<Self> {
         let core = AppCore::new(
@@ -61,6 +69,8 @@ impl Server {
                 library_writes: false,
                 // … unless its operator named a folder for duplicates (design 018 C.3)
                 duplicates_move_dir: config.duplicates_move_dir.clone(),
+                // … or one for new books (design 020 E1)
+                import_dir: config.import_dir.clone(),
             },
         );
         let nanos = std::time::SystemTime::now()
@@ -96,15 +106,29 @@ impl Server {
             self.core.dirs().config.as_path(),
             self.core.dirs().cache.as_path(),
         ];
-        cc_lib::duplicates::move_dir::prepare(dir, false, &[], &own)
-            .map_err(|e| wrong(e.message))?;
+        move_dir::prepare(dir, false, &[], &own).map_err(|e| wrong(e.message))?;
         if let Err(e) = self.core.check_duplicates_folder(dir, false) {
             println!("{} – moving duplicates is refused", wrong(e.message));
         }
-        let probe = dir.join(format!(".write-test-{}", std::process::id()));
-        std::fs::write(&probe, b"")
-            .and_then(|()| std::fs::remove_file(&probe))
-            .map_err(|e| wrong(format!("cannot be written ({e})")))
+        can_be_written(dir).map_err(wrong)
+    }
+
+    /// The same for the import folder (design 020 E1) – which is made when it is missing, so
+    /// that there is one to copy books into.
+    pub fn check_import_dir(&self) -> Result<(), String> {
+        let Some(dir) = &self.config.import_dir else {
+            return Ok(());
+        };
+        let wrong = |why: String| format!("CC_IMPORT_DIR ({}): {why}", dir.display());
+        let dirs = self.core.dirs();
+        let mut own = vec![dirs.config.as_path(), dirs.cache.as_path()];
+        own.extend(self.config.duplicates_move_dir.as_deref());
+        move_dir::prepare_as(&move_dir::IMPORTS, dir, true, &[], &own)
+            .map_err(|e| wrong(e.message))?;
+        if let Err(e) = self.core.check_import_folder() {
+            println!("{} – importing is refused", wrong(e.message));
+        }
+        can_be_written(dir).map_err(wrong)
     }
 
     /// A place for an event stream, `None` when [`events::MAX_STREAMS`] are open.
@@ -268,6 +292,7 @@ pub mod testing {
             allowed_hosts: AllowedHosts::Private(Vec::new()),
             max_open_books: 4,
             duplicates_move_dir: None,
+            import_dir: None,
         }
     }
 

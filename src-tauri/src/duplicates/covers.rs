@@ -73,11 +73,13 @@ pub fn images(book: &Path, suffixes: &[String]) -> Vec<PathBuf> {
 
 /// Every folder between the one of the book and the image (`.Panels/thumbnails`) is a real one.
 fn no_link_between(book: &Path, image: &Path) -> bool {
-    let Some(dir) = book.parent() else {
-        return false;
-    };
-    image
-        .ancestors()
+    book.parent()
+        .is_some_and(|dir| is_reached_without_links(dir, image))
+}
+
+/// Every folder between `dir` and `path`, which lies below it, is a real one.
+pub fn is_reached_without_links(dir: &Path, path: &Path) -> bool {
+    path.ancestors()
         .skip(1)
         .take_while(|a| *a != dir)
         .all(is_real_dir)

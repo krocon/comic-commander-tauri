@@ -208,13 +208,21 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
             Err(_) => {} // no hard links here (FAT, exFAT, some network shares)
         }
     }
-    if fs::symlink_metadata(to).is_ok() {
-        return Err(io::Error::new(
+    is_free(to)?;
+    fs::rename(from, to)
+}
+
+/// Nothing is there – for certain: a look that failed (a share that does not answer) is no
+/// "free", the rename after it would replace the file.
+fn is_free(to: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(to) {
+        Ok(_) => Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
             "The target exists",
-        ));
+        )),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
     }
-    fs::rename(from, to)
 }
 
 /// The flag is not supported by this file system or kernel.
@@ -332,6 +340,21 @@ fn native_noreplace(_from: &Path, _to: &Path) -> Option<io::Result<()>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_look_that_failed_is_not_a_free_name() {
+        let d = tempfile::tempdir().unwrap();
+        let there = d.path().join("there.cbz");
+        fs::write(&there, b"x").unwrap();
+        assert!(is_free(&d.path().join("free.cbz")).is_ok());
+        assert_eq!(
+            is_free(&there).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        // no "not found": the system cannot say (here: a name it does not take)
+        assert!(is_free(&d.path().join("x\0y")).is_err());
+        assert!(is_free(&d.path().join("ä".repeat(400))).is_err());
+    }
 
     #[test]
     fn hard_links_and_links_to_a_file_are_the_same_file() {

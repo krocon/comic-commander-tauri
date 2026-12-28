@@ -133,6 +133,9 @@ pub struct Away<'a> {
     pub book: &'a (dyn Fn(&Path) -> Result<(), FsError> + Sync),
     /// Then its cover images; how many could not go.
     pub covers: &'a (dyn Fn(&Path) -> usize + Sync),
+    /// What goes away is gone (design 020 E9): only the same bytes, or a scan the kept book
+    /// lacks no page of.
+    pub for_good: bool,
 }
 
 /// What a server moves (design 018 C.3): only copies with the same bytes and other scans that
@@ -181,7 +184,7 @@ pub fn validate(groups: &[DedupeGroup]) -> Result<(), FsError> {
 }
 
 /// Why a path is not (any more) the book the result showed – `Ok` if it still is.
-fn as_shown(path: &Path, shown: &Shown) -> Result<(), FsErrorCode> {
+pub(crate) fn as_shown(path: &Path, shown: &Shown) -> Result<(), FsErrorCode> {
     // links are followed, as the scan did when it listed the book
     let meta = std::fs::metadata(path).map_err(|e| FsError::from_io(&e, path).code)?;
     let unchanged = meta.is_file()
@@ -333,9 +336,13 @@ fn check_copy(
     keep_stamp: Option<&FileStamp>,
     keep_read: &mut KeepRead,
     threshold: u32,
+    for_good: bool,
     resolve: &(dyn Fn(&str) -> Option<PathBuf> + Sync),
     control: &Control,
 ) -> Result<(PathBuf, FileStamp), Stop> {
+    if for_good && !matches!(copy.relation, Relation::Identical | Relation::Scan) {
+        return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
+    }
     // 1. a listed book, and not the one to keep
     let path = resolve(&copy.copy.book_id).ok_or(Stop::Skip(FsErrorCode::UnknownBook))?;
     if path == keep {
@@ -386,6 +393,9 @@ fn check_copy(
             let found = align::align(kept, &copy);
             let verdict = verdict_of(&found, || false, || other_volume(keep, &path));
             if verdict != Some(Verdict::Same) {
+                return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
+            }
+            if for_good && (pages::broken(kept) > 0 || !found.first_lacks_nothing()) {
                 return Err(Stop::Skip(FsErrorCode::DuplicateChanged));
             }
             vetoed(keep, &path, control)?;
@@ -496,6 +506,7 @@ pub fn run(
                     keep_stamp.as_ref(),
                     &mut keep_read,
                     threshold,
+                    away.for_good,
                     resolve,
                     control,
                 ) {
