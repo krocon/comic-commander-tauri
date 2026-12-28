@@ -2,9 +2,11 @@
 
 use super::*;
 use crate::book::tests::build;
+use crate::duplicates::cache::{Key, Known};
 use crate::duplicates::model::{CacheKept, DupGroup, DupStats, Relation};
 use crate::duplicates::tests::{EXTENSIONS, Lib, lib, refs, testimg};
 use crate::error::FsErrorCode;
+use crate::platform::file_stamp;
 use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
@@ -379,11 +381,37 @@ fn the_save_clock_counts_working_time_and_a_pause() {
     assert!(c.due(s(380), false));
 }
 
+/// What the cache in `dir` knows about every book of the fixture.
+fn saved(f: &Fixture, dir: &Path) -> Vec<Option<Known>> {
+    let live = HashSet::from([CATEGORY]);
+    let (cache, _) = store::load(dir, CATEGORY, &live, Limits::default());
+    all_files(&f.lib.root)
+        .into_iter()
+        .map(|path| {
+            let key = Key::of(&file_stamp(&path)?)?;
+            cache.get(path.to_str()?, &key).cloned()
+        })
+        .collect()
+}
+
 /// Design 018 D.5: a run that never gets to its end leaves what it had read.
 #[test]
 fn a_run_that_dies_leaves_the_last_interval() {
     let f = fixture();
     collection(&f.lib);
+    // what an undisturbed run leaves
+    let elsewhere = tempfile::tempdir().unwrap();
+    run(
+        &f.target,
+        elsewhere.path(),
+        &DupOptions::default(),
+        &|_| true,
+        &|_| None,
+        &Control::default(),
+        &|_| {},
+    );
+    let all = saved(&f, elsewhere.path());
+    assert!(all.iter().all(Option::is_some));
     let control = Control::default();
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         run_saving(
@@ -395,7 +423,8 @@ fn a_run_that_dies_leaves_the_last_interval() {
             &control,
             Duration::from_millis(1),
             &|e| {
-                // everything is read; the saver gets its turn, then the job dies
+                // everything is read; once the saver had its turn, the job dies – however slow
+                // the machine is (400 ms were not enough for a runner of the CI)
                 if matches!(
                     e,
                     DupEvent::Progress {
@@ -403,7 +432,10 @@ fn a_run_that_dies_leaves_the_last_interval() {
                         ..
                     }
                 ) {
-                    std::thread::sleep(Duration::from_millis(400));
+                    let until = std::time::Instant::now() + Duration::from_secs(60);
+                    while saved(&f, f.cache.path()) != all && std::time::Instant::now() < until {
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
                     panic!("the container stops");
                 }
             },
