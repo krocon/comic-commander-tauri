@@ -66,8 +66,7 @@ haben denselben, ebenso die Ausgaben in verschiedenen Sprachen.
 5. **Sichtbar statt still:** konnte der Cache nicht oder nicht ganz gespeichert werden, sagt es das Ergebnis der Suche
    (Text in beiden Katalogen, ohne Pfade).
 6. Unverändert: Einträge gelten nur für genau einen Zustand der Datei (`Key`), Bücher, die der Scan nicht mehr
-   kennt, und gelöschte Kategorien verschwinden, „Cache leeren“ in den Einstellungen erfasst **alle** neuen Dateien,
-   und der Löschjob (`jobs/dedupe.rs`) liest den Cache weiterhin nie.
+   kennt, und gelöschte Kategorien verschwinden, und der Löschjob (`jobs/dedupe.rs`) liest den Cache weiterhin nie.
 
 ### B – Weniger Kandidaten (nur nach Messung)
 
@@ -90,7 +89,8 @@ haben denselben, ebenso die Ausgaben in verschiedenen Sprachen.
 | E2 | Format der Seitenfolgen: Hex in JSON (16 Zeichen je Seite) oder binär (8 Byte) mit Kopf, Version und Prüfsumme | Binär nur, wenn die Messung von Größe oder Ladezeit es verlangt; sonst JSON, weil Prüfung und `.bad` schon da sind |
 | E3 | Obergrenze gesamt und was zuerst weicht | Andere Kategorien vor der eigenen, dann Seitenfolgen einzeln; Fingerabdrücke zuletzt |
 | E4 | Rückweg auf 1.4.3: die alte Version findet ihre Datei nicht mehr | hinnehmen, in den Release-Notes nennen |
-| E5 | Teil B überhaupt? | nach Messung B1 mit Marc entscheiden |
+| E5 | „Cache leeren“ (`AppCore::clear_cache`) kennt nur Cover und Seiten, der Duplikat-Cache bleibt dabei liegen: so lassen oder eigener Knopf? | So lassen: er kostet Stunden, nicht Platz. Falls ein Knopf kommt, dann eigens beschriftet und nie Teil von „alles“ |
+| E6 | Teil B überhaupt? | nach Messung B1 mit Marc entscheiden |
 
 ## Tests (zuerst, rot)
 
@@ -102,7 +102,7 @@ haben denselben, ebenso die Ausgaben in verschiedenen Sprachen.
 - Kaputter, abgeschnittener, zu großer oder fremder Teil: nur dieser Teil fehlt, die Suche läuft weiter.
 - Absturz zwischen zwei Teilen beim Schreiben: alter oder neuer Stand je Teil, nie ein halber.
 - Nur geänderte Teile werden geschrieben.
-- Zwei Kategorien, gelöschte Kategorie, „Cache leeren“, Ordner nicht beschreibbar (→ Hinweis, Ergebnis trotzdem da).
+- Zwei Kategorien, gelöschte Kategorie, Ordner nicht beschreibbar (→ Hinweis, Ergebnis trotzdem da).
 - Die vorhandenen Tests (`duplicates::cache`, `duplicates::tests`, `jobs`) bleiben grün.
 - Teil B: Katalog mit Paaren – Neustart einer Serie, andere Sprache, derselbe Band mit anderem Cover, fehlende
   Titelseite – und gleiche Gruppen wie ohne die Regel bei allen echten Treffern.
