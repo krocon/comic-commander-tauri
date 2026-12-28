@@ -2,7 +2,7 @@
 
 > Auftrag: [`020-duplikat-cache-grosse-sammlung.md`](020-duplikat-cache-grosse-sammlung.md), nur **Teil A**. Teil B
 > (weniger Kandidaten) bekommt nach der Messung einen eigenen Abschnitt.
-> Status: **Entwurf, wartet auf Marcs Freigabe** · 28.12.2026 · noch kein Code geändert.
+> Status: **Teil A umgesetzt** (freigegeben 28.12.2026).
 
 ## 1. Bestand
 
@@ -121,8 +121,32 @@ Phase 2 (Rust) und 3 (Frontend, nur DTO und zwei Texte) je ein Commit; danach En
 Suche, Prozess in Phase 4 hart beenden, neu starten, zählen, wie viele Bücher noch geöffnet werden – und dasselbe mit
 einer von 1.4.3 geschriebenen Datei. Nicht prüfbar hier: Marcs NAS.
 
+## 7. Ergebnis (28.12.2026)
+
+Abweichungen vom Entwurf:
+
+- **Zwei Teile über denselben Dateizustand werden zusammengelegt** statt „das spätere gewinnt“: sonst verlöre ein
+  zweites Fenster der App Seitenfolgen des ersten. Bei verschiedenem Zustand gewinnt das spätere.
+- Während eines Laufs darf eine Kategorie bis zum **Anderthalbfachen** der Grenze belegen; geurteilt wird am Ende, weil
+  überholte Einträge erst dann gehen.
+- Passt alles in ein Teil (≤ 2 000 Einträge), wird schon bei einem überholten Eintrag verdichtet.
+- Ist der Cache-Ordner ein Link, wird er benutzt, aber nie aufgeräumt.
+
+Gemessen mit dem echten Code (`big_library`, `#[ignore]`, lokale SSD): 200 000 Bücher × 100 Seiten in **zwei**
+Kategorien, je 373 MiB: ganz schreiben 2,2 s, 260 Bücher anhängen 3 ms, laden 1,5 s, vollständig.
+
+Ende-zu-Ende mit den Server-Binaries (18 Bücher zu 50 Seiten):
+
+| | ganz gelesen | aus dem Cache |
+|---|---|---|
+| 1.4.3, frisch | 18 | 0 |
+| neu, mit der Datei von 1.4.3 | **0** | 18 |
+| neu, in Phase 4 nach 6 Büchern pausiert und hart beendet, dann neu gestartet | **12** | 6 |
+
+Gruppen jeweils gleich. Pausieren speichert sofort; ohne Pause gehen höchstens 3 Minuten verloren. Nicht geprüft: NAS,
+Docker, Windows/macOS von Hand.
+
 ## Fortschritt
 
-- [x] Phase 1: Bestand, Messung, Entwurf
-- [ ] Freigabe
-- [ ] Phase 2 Rust · [ ] Phase 3 Frontend · [ ] Phase 4 Ende-zu-Ende · [ ] Phase 5 Doku · [ ] Phase 6 Abschluss
+- [x] Phase 1 Entwurf, Freigabe · [x] Phase 2 Rust · [x] Phase 3 Frontend · [x] Phase 4 Ende-zu-Ende · [x] Phase 5 Doku
+- [ ] Abnahme auf Marcs Server · [ ] Teil B (Messung)

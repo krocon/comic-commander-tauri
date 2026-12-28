@@ -66,6 +66,14 @@
           @if (dup.errorList().length; as n) {
             <p>{{ t.failedBooks(n) }}</p>
           }
+          @switch (dup.stats()?.cacheKept) {
+            @case ('partly') {
+              <p>{{ t.cachePartly }}</p>
+            }
+            @case ('none') {
+              <p>{{ t.cacheNone }}</p>
+            }
+          }
         </div>
       }
       @if (!dup.advanced()) {

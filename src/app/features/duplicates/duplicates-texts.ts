@@ -117,6 +117,9 @@ const EN = {
   scanNotComparable: (n: number) =>
     `${books(n)} could not be compared page by page (fewer than 5 pages, too large or broken).`,
   failedBooks: (n: number) => `${books(n)} could not be read.`,
+  cachePartly:
+    'The search could not remember everything it read – the next one reads some books again.',
+  cacheNone: 'The search could not save what it read – the next one starts over.',
   /** A finished search nobody has looked at. */
   toolbarDone: (g: number) => `Duplicates: ${groups(g)}`,
   toolbar: (percent: number | null, left: string | null) =>

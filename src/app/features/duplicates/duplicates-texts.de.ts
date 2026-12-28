@@ -108,6 +108,9 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   scanNotComparable: (n: number) =>
     `${books(n)} ließen sich nicht Seite für Seite vergleichen (weniger als 5 Seiten, zu groß oder kaputt).`,
   failedBooks: (n: number) => `${books(n)} konnten nicht gelesen werden.`,
+  cachePartly:
+    'Die Suche konnte sich nicht alles merken – die nächste liest einige Bücher noch einmal.',
+  cacheNone: 'Die Suche konnte nichts speichern – die nächste fängt von vorn an.',
   toolbarDone: (g: number) => `Duplikate: ${groups(g)}`,
   toolbar: (percent: number | null, left: string | null) =>
     percent === null ? 'Duplikate …' : `Duplikate ${percent} %${left === null ? '' : ` · ${left}`}`,

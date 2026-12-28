@@ -1982,6 +1982,16 @@ mod tests {
     }
 
     /// Runs a search to its end and returns its groups.
+    /// All parts of the cache of the search (design 020).
+    fn cached_duplicates(f: &Fixture) -> String {
+        let root = f.core.dirs().cache.join("duplicates");
+        std::fs::read_dir(root)
+            .unwrap()
+            .flat_map(|category| std::fs::read_dir(category.unwrap().path()).unwrap())
+            .map(|part| std::fs::read_to_string(part.unwrap().path()).unwrap())
+            .collect()
+    }
+
     fn find_duplicates(f: &Fixture, cat: &str) -> Vec<crate::duplicates::model::DupGroup> {
         let (sink, log) = dup_recorder();
         f.core
@@ -2232,7 +2242,7 @@ mod tests {
         assert_eq!(same_bytes.len(), 2);
         assert!(same_bytes.contains(&keep_id.as_str()) && same_bytes.contains(&copy_id.as_str()));
         // the cache of the search is in the app cache, nothing in the comic folder
-        assert!(f.core.dirs().cache.join("duplicates.json").is_file());
+        assert!(!cached_duplicates(&f).is_empty());
         assert_eq!(std::fs::read_dir(&f.lib).unwrap().count(), 41);
 
         // removing: requests that make no sense are refused before anything runs
@@ -2344,7 +2354,8 @@ mod tests {
         assert_eq!(ids.len(), 2);
         assert!(!ids.contains(&leak_id.as_str()));
         assert!(ids.contains(&shown(&real).book_id.as_str()));
-        let cache = std::fs::read_to_string(f.core.dirs().cache.join("duplicates.json")).unwrap();
+        let cache = cached_duplicates(&f);
+        assert!(!cache.is_empty());
         assert!(
             !cache.contains("leak") && !cache.contains("outside"),
             "{cache}"

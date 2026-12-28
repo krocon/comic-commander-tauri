@@ -234,6 +234,8 @@ Scans sind vorgemarkt. Es könnte das heile Buch wegräumen und das kaputte beha
 Offen: mehr als 4 Leser bzw. 3 Decoder auf Rechnern mit vielen Kernen (heute halbe Kernzahl, höchstens 4) – ein Tausch
 gegen die Reaktion der übrigen App, nicht ohne Messung auf dem NAS.
 
+> **Seit Design 020** liegt der Cache in Teilen je Kategorie (E4: „Grenze jetzt 128 MiB“ gilt nicht mehr).
+
 ## 7. Offen für Marc
 
 - ~~Skript auf dem Server ablegen ohne Passwort~~ (N1): **Marc, 26.12.2026: nur mit `CC_PASSWORD`.** Ohne Passwort gibt

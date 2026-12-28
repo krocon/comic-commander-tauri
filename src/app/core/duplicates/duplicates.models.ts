@@ -123,6 +123,11 @@ export interface DupStats {
   truncated: boolean;
   /** What a cancelled run did not get to (design 018); all 0 after a full one. */
   left: DupLeft;
+  /**
+   * What is left of the work of this search (design 020): `partly` – the next one reads some books
+   * again, `none` – it starts over.
+   */
+  cacheKept: 'all' | 'partly' | 'none';
 }
 
 /** Books a cancelled search did not look at, per stage. */

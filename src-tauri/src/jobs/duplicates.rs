@@ -1,5 +1,5 @@
 //! Finding the duplicates of one category (design 010 E4): the books of the scan cache (else a
-//! fresh walk, as the thumbnail job), the search of [`crate::duplicates`], the cache file read
+//! fresh walk, as the thumbnail job), the search of [`crate::duplicates`], the cache read
 //! before and written after – also after a cancel, so nothing that was read is read again, and
 //! every few minutes while it runs ([`SaveClock`], design 018 D.5): a container that dies in the
 //! middle of a night costs minutes, not the night.
@@ -8,13 +8,14 @@
 use super::Control;
 use crate::duplicates::Covers;
 use crate::duplicates::cache::DupCache;
+use crate::duplicates::cache::store::{self, Limits, Store};
 use crate::duplicates::model::{DupEvent, DupOptions, DupPhase};
 use crate::error::FsError;
 use crate::model::BookEntry;
 use std::collections::HashSet;
 use std::path::Path;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 pub use crate::duplicates::model::Sink;
@@ -100,6 +101,13 @@ struct Prepared {
     /// The whole category: the cache keeps what it knows of the others.
     listed_paths: Vec<String>,
     cache: Mutex<DupCache>,
+    store: Store,
+}
+
+fn lock(cache: &Mutex<DupCache>) -> MutexGuard<'_, DupCache> {
+    cache
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn prepare(
@@ -122,10 +130,13 @@ fn prepare(
     // the list may come from an older cache. After the choice: on a network share the guard costs
     // time for every book. After a cancel nothing is read any more, so nothing is asked either.
     books.retain(|b| !control.wait_while_paused() || allowed(Path::new(&b.path)));
+    let live = target.live_categories.iter().map(String::as_str).collect();
+    let (cache, store) = store::load(cache_dir, &target.category_id, &live, Limits::default());
     Ok(Prepared {
         books,
         listed_paths,
-        cache: Mutex::new(DupCache::load(cache_dir, &target.category_id)),
+        cache: Mutex::new(cache),
+        store,
     })
 }
 
@@ -174,6 +185,7 @@ fn run_saving(
         books,
         listed_paths,
         cache,
+        mut store,
     } = match prepared {
         Ok(p) => p,
         Err(e) => {
@@ -185,27 +197,15 @@ fn run_saving(
     };
     let listed: HashSet<&str> = listed_paths.iter().map(String::as_str).collect();
     let live: HashSet<&str> = target.live_categories.iter().map(String::as_str).collect();
-    let copy = || {
-        cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-    };
     let over = AtomicBool::new(false);
-    let found = std::thread::scope(|scope| {
+    let mut found = std::thread::scope(|scope| {
         scope.spawn(|| {
             let mut clock = SaveClock::new(save_every);
-            let mut written = 0;
             while !over.load(Ordering::SeqCst) {
                 if clock.due(control.elapsed(), control.paused()) {
-                    // copied under the lock, written outside: no worker waits for the disk
-                    let state = copy();
-                    if state.changes() != written
-                        && state
-                            .save(cache_dir, &target.category_id, &listed, &live)
-                            .is_ok()
-                    {
-                        written = state.changes();
+                    let changed = lock(&cache).take_changed();
+                    if store.append(&changed).is_err() {
+                        lock(&cache).put_back(changed);
                     }
                 }
                 std::thread::sleep(Duration::from_millis(100));
@@ -214,8 +214,8 @@ fn run_saving(
         let _over = Over(&over);
         crate::duplicates::find_with(&books, options, &cache, covers, control, sink)
     });
-    // a cache that cannot be written costs the next run time, nothing else
-    let _ = copy().save(cache_dir, &target.category_id, &listed, &live);
+    // a cache that cannot be written costs the next run time, nothing else – but it is said
+    found.stats.cache_kept = store.finish(&mut lock(&cache), &listed, &live);
     sink(DupEvent::Done {
         groups: found.groups,
         stats: found.stats,
