@@ -1,4 +1,4 @@
-//! Which books of a library a few new ones must be compared with (design 020 E8) – pure.
+//! Which books of a library a few new ones must be compared with (design 021 E8) – pure.
 //!
 //! An import does not search the whole library for duplicates: of 100 000 books only those can
 //! be the same as a new one that have its size, its name or a title page like it. Generous, as

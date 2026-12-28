@@ -1,4 +1,4 @@
-//! What a file name says about the folder a book belongs in (design 020 E4) – pure.
+//! What a file name says about the folder a book belongs in (design 021 E4) – pure.
 //!
 //! The folders of a grown library are named after the text **before the first number** of the
 //! books in them: `Dan_Cooper_07_(Splitter).cbr` → `Dan Cooper`. A number that is a year stays

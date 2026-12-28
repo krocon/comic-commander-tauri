@@ -67,7 +67,7 @@ pub struct Options {
     /// The duplicates folder of a server (design 018 C.3), checked at its start. The desktop app
     /// takes it from the settings instead; a server without it moves nothing.
     pub duplicates_move_dir: Option<PathBuf>,
-    /// The import folder of a server (design 020 E1). `None` – always in the desktop app: no
+    /// The import folder of a server (design 021 E1). `None` – always in the desktop app: no
     /// import, no filing, no removing of empty folders.
     pub import_dir: Option<PathBuf>,
 }
@@ -129,7 +129,7 @@ pub struct AppCore {
     dedupe_bus: Mutex<Option<DedupeBus>>,
     /// One script at a time goes to the exports folder: its limits hold (design 018 E15).
     exports_lock: Mutex<()>,
-    /// The job that files books and its last plan (design 020).
+    /// The job that files books and its last plan (design 021).
     filing: filing::Filing,
 }
 
@@ -864,7 +864,7 @@ impl AppCore {
         sink: dedupe::Sink,
     ) -> Result<String, FsError> {
         let category = self.find_category(category_id)?;
-        // „Put back“ of the trash needs the folders: they stay, empty or not (design 020 E12)
+        // „Put back“ of the trash needs the folders: they stay, empty or not (design 021 E12)
         self.start_away(category, groups, threshold, sink, None, move |_| {
             trash.clone()
         })
@@ -940,7 +940,7 @@ impl AppCore {
 
     /// The job behind both ways: `way` makes the function that takes one file away, given the
     /// folder of the category. Cover images next to a book go the same way. `tidy`: folders that
-    /// are empty then go, too – but none of these (design 020 E12).
+    /// are empty then go, too – but none of these (design 021 E12).
     fn start_away(
         self: &Arc<Self>,
         category: Category,

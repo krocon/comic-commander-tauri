@@ -55,7 +55,7 @@ function choiceOf(value: string): Choice {
 }
 
 /**
- * Importing, grouping and removing empty folders (design 020 E6): the look at what there is to
+ * Importing, grouping and removing empty folders (design 021 E6): the look at what there is to
  * do, the plan – every book with what would happen to it, to be changed by the user –, one
  * button that carries it out, and what happened. Closing the dialog stops nothing.
  */

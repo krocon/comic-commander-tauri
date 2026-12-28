@@ -1,4 +1,4 @@
-//! The import folder, loose books and empty folders (design 020): what the job
+//! The import folder, loose books and empty folders (design 021): what the job
 //! [`crate::jobs::filing`] needs of the app. Only a host with an import folder in its
 //! configuration offers it – the server (`CC_IMPORT_DIR`, E1).
 //!

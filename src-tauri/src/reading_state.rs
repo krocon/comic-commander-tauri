@@ -111,7 +111,7 @@ impl ReadingState {
         true
     }
 
-    /// The book `from` is called `to` now (design 020): its position goes along, unless the new
+    /// The book `from` is called `to` now (design 021): its position goes along, unless the new
     /// one has its own. `true`: something changed.
     pub fn follow(&mut self, from: &str, to: &str) -> bool {
         if from == to || !valid_book_id(to) {
@@ -149,7 +149,7 @@ mod tests {
     const A: &str = "0123456789abcdef";
     const B: &str = "fedcba9876543210";
 
-    /// Design 020: a book that was filed keeps its page.
+    /// Design 021: a book that was filed keeps its page.
     #[test]
     fn a_position_follows_its_book() {
         const C: &str = "00000000000000ff";

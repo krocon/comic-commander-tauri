@@ -1,4 +1,4 @@
-//! The order a library already has, and where a new book belongs in it (design 020 E3–E6) –
+//! The order a library already has, and where a new book belongs in it (design 021 E3–E6) –
 //! pure: it only sees the folders and names of the listed books.
 //!
 //! Learned, not fixed:

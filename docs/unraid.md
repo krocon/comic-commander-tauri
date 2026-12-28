@@ -183,7 +183,7 @@ Since design 018, not tried yet:
 - [ ] `CC_DUPLICATES_MOVE_DIR` with a writable share: copies move, the next search does not find them; with a read-only
       share the container stops with a reason in the log.
 
-Since design 020, not tried yet:
+Since design 021, not tried yet:
 
 - [ ] `CC_IMPORT_DIR`: a new volume lands in the folder of its series, a copy goes, a better scan replaces the old one;
       time for a large collection noted. Files copied over SMB by another user can be moved (rights!).

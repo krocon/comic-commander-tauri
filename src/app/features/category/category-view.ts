@@ -166,7 +166,7 @@ export class CategoryView {
         if (!this.store.scanning()) void this.store.rescan();
       });
     });
-    // books were filed (design 020): they have other paths now, and their positions went along –
+    // books were filed (design 021): they have other paths now, and their positions went along –
     // a scan that runs already may have passed them, so it is awaited
     effect(() => {
       const changed = this.filing.changed();
@@ -310,7 +310,7 @@ export class CategoryView {
     this.dialogs.show('thumbs');
   }
 
-  /** Looks at the import folder at once: that changes nothing (design 020 E7). */
+  /** Looks at the import folder at once: that changes nothing (design 021 E7). */
   protected openImport(): void {
     this.openFiling();
     void this.filing.open('imports');

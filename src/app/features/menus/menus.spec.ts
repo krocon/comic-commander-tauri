@@ -262,7 +262,7 @@ describe('menus in a browser (design 016 E7)', () => {
     expect(actions.chords('app.focusMenu')).toEqual(['F10']);
   });
 
-  it('files books only on a server that has an import folder (design 020 E1)', async () => {
+  it('files books only on a server that has an import folder (design 021 E1)', async () => {
     TestBed.overrideProvider(HOST, { useValue: 'web' });
     TestBed.overrideProvider(FilingApi, { useValue: new FakeFilingApi() });
     const { actions } = await setup();

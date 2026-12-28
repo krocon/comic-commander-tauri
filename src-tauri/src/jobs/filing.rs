@@ -1,4 +1,4 @@
-//! Filing books into the library (design 020): job `filing`, in two runs.
+//! Filing books into the library (design 021): job `filing`, in two runs.
 //!
 //! 1. [`plan`] **changes nothing**: which books there are (the import folder, or books lying
 //!    loose in the library), where each belongs ([`crate::filing::layout`]), which of them the

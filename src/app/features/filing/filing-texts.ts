@@ -11,7 +11,7 @@ import { translatable } from '../../core/i18n/i18n';
 import type { Why } from './filing-rules';
 import { FILING_TEXTS_DE } from './filing-texts.de';
 
-/** Texts of filing books (design 020; English = source, German in `filing-texts.de.ts`). */
+/** Texts of filing books (design 021; English = source, German in `filing-texts.de.ts`). */
 const books = (count: number) => (count === 1 ? '1 book' : `${n(count)} books`);
 const folders = (count: number) => (count === 1 ? '1 folder' : `${n(count)} folders`);
 

@@ -1,4 +1,4 @@
-//! Tests of the job `filing` (design 020): a plan changes nothing; carried out it renames,
+//! Tests of the job `filing` (design 021): a plan changes nothing; carried out it renames,
 //! never replaces a file, deletes only checked copies out of the import folder, moves an old
 //! book aside before a better one takes its place – and back when that fails.
 
@@ -456,7 +456,7 @@ fn a_claimed_relation_is_checked_again() {
     assert!(check(&p, &orders).is_err(), "a name vouches for nothing");
 }
 
-/// Deleted for good: only a book the kept one lacks no page of (review 020 #2).
+/// Deleted for good: only a book the kept one lacks no page of (review 021 #2).
 #[test]
 fn a_copy_with_pages_the_kept_book_lacks_is_never_deleted_for_good() {
     for (how, goes) in [(Discard::Delete, false), (Discard::Move, true)] {
@@ -481,7 +481,7 @@ fn a_copy_with_pages_the_kept_book_lacks_is_never_deleted_for_good() {
     }
 }
 
-/// Nobody compared the image next to a copy: it is not deleted (review 020 #8).
+/// Nobody compared the image next to a copy: it is not deleted (review 021 #8).
 #[test]
 fn images_of_a_deleted_copy_stay() {
     let lib = Lib::new();
@@ -501,7 +501,7 @@ fn images_of_a_deleted_copy_stay() {
 }
 
 /// The folder of the copy moved into the library after the plan, a link in its place: the file
-/// behind the path is a book of the library now (review 020 #7).
+/// behind the path is a book of the library now (review 021 #7).
 #[cfg(unix)]
 #[test]
 fn nothing_goes_through_a_link_that_came_after_the_plan() {
@@ -530,7 +530,7 @@ fn nothing_goes_through_a_link_that_came_after_the_plan() {
 }
 
 /// A series called like the folder for duplicates: filed there, no scan would ever see the book
-/// again (review 020 #3).
+/// again (review 021 #3).
 #[test]
 fn nothing_is_filed_into_the_folders_set_aside() {
     let lib = Lib::new();
@@ -637,7 +637,7 @@ fn an_old_book_comes_back_when_the_new_one_cannot_take_its_place() {
     assert_eq!(fs::read(&old).unwrap(), old_bytes);
     assert!(lib.has("_deu/a/as/Asterix/Asterix 05.jpg") && new.is_file());
     assert_eq!(fs::read(&taken).unwrap(), b"another");
-    // it cannot come back: said, and nothing is overwritten (review 020 #5)
+    // it cannot come back: said, and nothing is overwritten (review 021 #5)
     move_dir::move_into(&lib.duplicates, &rels[0], &old).unwrap();
     fs::write(&old, b"somebody was faster").unwrap();
     let failed = take_place(&lib.base, &lib.duplicates, place, &new, &rels).unwrap_err();
@@ -646,7 +646,7 @@ fn an_old_book_comes_back_when_the_new_one_cannot_take_its_place() {
     assert_eq!(fs::read(lib.duplicates.join(&rels[0])).unwrap(), old_bytes);
 }
 
-/// Two paths to one file that no identity shows: the last copy comes back (review 020 #7).
+/// Two paths to one file that no identity shows: the last copy comes back (review 021 #7).
 #[test]
 fn a_copy_that_was_the_book_itself_is_not_deleted() {
     let lib = Lib::new();

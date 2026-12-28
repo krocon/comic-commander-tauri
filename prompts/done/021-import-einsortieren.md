@@ -1,4 +1,4 @@
-# Prompt 020: Import-Ordner, Einsortieren, leere Ordner (Server)
+# Prompt 021: Import-Ordner, Einsortieren, leere Ordner (Server)
 
 > Auftrag von Marc, 28.12.2026, im Wortlaut gekürzt. Bearbeitung „selbständig“, mit Tests. Tabu: nichts in der echten
 > Sammlung ändern (`/Volumes/Media/comics` nur lesen).
@@ -12,4 +12,4 @@
 3. **Leere Ordner**, die Aufräumen oder Gruppieren zurücklässt, werden gelöscht, auch schon vorhandene – nie `_Imports`
    und `_Dublicates`.
 
-Design und Entscheidungen: [`020-import-einsortieren.design.md`](020-import-einsortieren.design.md).
+Design und Entscheidungen: [`021-import-einsortieren.design.md`](021-import-einsortieren.design.md).

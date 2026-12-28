@@ -37,7 +37,7 @@ pub struct Config {
     /// `CC_DUPLICATES_MOVE_DIR` (design 018 C.3): copies of books may be moved here. Not set –
     /// the default – means the server has no way to change the library.
     pub duplicates_move_dir: Option<PathBuf>,
-    /// `CC_IMPORT_DIR` (design 020 E1): new books are filed from here into the library, loose
+    /// `CC_IMPORT_DIR` (design 021 E1): new books are filed from here into the library, loose
     /// books get their folders, empty folders go. Not set – the default – means none of it.
     pub import_dir: Option<PathBuf>,
 }
@@ -430,7 +430,7 @@ mod tests {
         }
     }
 
-    /// Design 020 E1.
+    /// Design 021 E1.
     #[test]
     fn the_import_folder_is_off_needs_a_password_and_lies_in_the_library() {
         assert_eq!(config(IMAGE).unwrap().import_dir, None);

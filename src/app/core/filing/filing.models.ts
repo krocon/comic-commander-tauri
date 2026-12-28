@@ -3,7 +3,7 @@ import { FsError, FsErrorCode } from '../errors/fs-error';
 import { BookEntry } from '../scan/scan.models';
 
 /**
- * DTOs of filing books into the library (design 020) – keep in sync by hand with Rust
+ * DTOs of filing books into the library (design 021) – keep in sync by hand with Rust
  * `jobs/filing.rs` and `filing/layout.rs` (serde camelCase).
  */
 

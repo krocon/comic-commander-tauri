@@ -36,7 +36,7 @@ const isEmpty = (r: FilingResult) =>
   r.filed.length + r.replaced.length + r.discarded.length + r.foldersRemoved === 0;
 
 /**
- * Filing books into the library (design 020, root): looking what there is to do as a job, the
+ * Filing books into the library (design 021, root): looking what there is to do as a job, the
  * plan with a suggestion per book, what the user chose instead, and carrying it out. The run goes
  * on while the dialog is closed; the toolbar shows it.
  */

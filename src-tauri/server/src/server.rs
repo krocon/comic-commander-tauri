@@ -69,7 +69,7 @@ impl Server {
                 library_writes: false,
                 // … unless its operator named a folder for duplicates (design 018 C.3)
                 duplicates_move_dir: config.duplicates_move_dir.clone(),
-                // … or one for new books (design 020 E1)
+                // … or one for new books (design 021 E1)
                 import_dir: config.import_dir.clone(),
             },
         );
@@ -113,7 +113,7 @@ impl Server {
         can_be_written(dir).map_err(wrong)
     }
 
-    /// The same for the import folder (design 020 E1) – which is made when it is missing, so
+    /// The same for the import folder (design 021 E1) – which is made when it is missing, so
     /// that there is one to copy books into.
     pub fn check_import_dir(&self) -> Result<(), String> {
         let Some(dir) = &self.config.import_dir else {

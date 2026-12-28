@@ -50,7 +50,7 @@ function planOf(items: FilingItem[], old: BookEntry[], groups: DupGroup[], more 
 const old = book('_deu/a/as/Asterix/Asterix 05.cbz');
 const fresh = book('Asterix 05 neu.cbz');
 
-describe('suggest (design 020 E8)', () => {
+describe('suggest (design 021 E8)', () => {
   it('files new books, asks for the branch, leaves what has no place', () => {
     const all = [
       filingItem(book('a.cbz'), 0),
@@ -172,7 +172,7 @@ describe('settle', () => {
   const choose = (...list: [BookEntry, Choice][]) =>
     new Map(list.map(([b, c]) => [b.id, c] as const));
 
-  // review 020 #1: a copy goes only against the book it was judged against
+  // review 021 #1: a copy goes only against the book it was judged against
   describe('a new copy and a better new one, next to a book of the library', () => {
     const [a, b] = [book('Asterix 05 A.cbz'), book('Asterix 05 B.cbz')];
     const all = (oldPair: Partial<DupPair>, branch: number) =>

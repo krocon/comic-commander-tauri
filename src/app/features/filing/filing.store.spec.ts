@@ -33,7 +33,7 @@ const a = book('Asterix 05.cbz');
 const b = book('Xyzzy 01.cbz');
 const plan = filingPlan({ items: [filingItem(a, 0), filingItem(b, null)] });
 
-describe('FilingStore (design 020)', () => {
+describe('FilingStore (design 021)', () => {
   it('does nothing without an import folder', async () => {
     const { api, store } = await setup((x) => (x.dir = null));
     expect(store.available()).toBe(false);

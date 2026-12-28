@@ -55,7 +55,7 @@ export interface SettingsValues {
   'duplicates.nameStyle': 'underscores' | 'spaces';
   /** Desktop app: the folder copies are moved to (design 018 E7); '' = not chosen yet. */
   'duplicates.moveDir': string;
-  /** Filing books (design 020): how new folders are made; `auto` = as the library has them. */
+  /** Filing books (design 021): how new folders are made; `auto` = as the library has them. */
   'filing.layout': 'auto' | 'letters2' | 'letters1' | 'series' | 'flat';
   /** What happens to a new book the library has already. */
   'filing.discard': 'delete' | 'move';

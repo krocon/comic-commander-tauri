@@ -20,7 +20,7 @@ use std::path::{Component, Path, PathBuf};
 pub const MARKER: &str = ".cc-duplicates";
 pub const MARKER_TEXT: &str =
     "Comic Commander moves duplicates here. Its scans leave this folder out.\n";
-/// The file that marks the import folder (design 020 E2).
+/// The file that marks the import folder (design 021 E2).
 pub const IMPORT_MARKER: &str = ".cc-imports";
 
 /// A folder the scans leave out: what marks it and which folder may get the mark.
@@ -185,7 +185,7 @@ pub fn move_into(target: &Path, rel: &Path, from: &Path) -> Result<(), FsError> 
     carry(target, rel, from)
 }
 
-/// [`move_into`] for a folder without a marker: the library itself (design 020). Renames only,
+/// [`move_into`] for a folder without a marker: the library itself (design 021). Renames only,
 /// never over a file that is there, through no link.
 pub fn carry(target: &Path, rel: &Path, from: &Path) -> Result<(), FsError> {
     let meta = fs::symlink_metadata(from).map_err(|e| failed(&e, from))?;

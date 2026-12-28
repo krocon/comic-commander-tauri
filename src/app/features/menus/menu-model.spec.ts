@@ -38,7 +38,7 @@ describe('menu model', () => {
       expect(ids).toContain('book.download');
       expect(ids).toContain('app.about');
       expect(ids).toContain('app.settings');
-      // only a server has an import folder (design 020 E1)
+      // only a server has an import folder (design 021 E1)
       expect(ids).toEqual(
         expect.arrayContaining(['app.importBooks', 'app.groupBooks', 'app.removeEmptyFolders']),
       );

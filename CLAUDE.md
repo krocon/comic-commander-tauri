@@ -66,11 +66,11 @@
   `pages`, `grouping`), Regeln mit Katalog (`dup-rules.cases.json`), Dubletten-Ordner (`move_dir`, im Server nur mit
   `CC_DUPLICATES_MOVE_DIR`), Aufräum-Skript (`script`), Teilergebnis und Restzeit (`pace`). Nicht geprüft: Docker,
   Unraid, NAS. Design: `prompts/done/018-dubletten-anderer-scan.design.md`.
-- **Prompt 020 (Import, Einsortieren, leere Ordner)** ist fertig, **nur im Server mit `CC_IMPORT_DIR`**: Die Ordnung wird
+- **Prompt 021 (Import, Einsortieren, leere Ordner)** ist fertig, **nur im Server mit `CC_IMPORT_DIR`**: Die Ordnung wird
   aus der Sammlung gelesen (`filing/layout.rs`), ein Job plant und führt aus (`jobs/filing.rs`, Ablauf in
   `app/filing.rs`), Dubletten nur gegen mögliche Partner (`duplicates/partners.rs`), leere Ordner (`filing/empty.rs`),
   Dialog `features/filing/`. Geprüft im Container (`docker/smoke-test.sh`), nicht auf Unraid oder NAS. Design:
-  `prompts/done/020-import-einsortieren.design.md`.
+  `prompts/done/021-import-einsortieren.design.md`.
 - **Prompt 009 (Einstellungen, Schemata, i18n)** ist fertig: `settings.json` mit einem Schema für Rust und TS
   (`settings.rs`, `core/settings/`), im Browser bleiben Geräte-Einstellungen im Browser; Dialog mit vertikalen Tabs
   und Suche; Farbschemata `dark`/`light`/`system`/`paper`/`ink` mit Kontrast-Spec; alle Texte in Katalogen
@@ -138,7 +138,7 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
   app/core/theme/             ThemeService (html[data-theme], Titelleiste), color.ts, theme.spec.ts (Schemata
                               vollständig, Kontraste WCAG AA aus styles.css) – 009
   app/core/duplicates/        DTOs (= Rust duplicates/model.rs, jobs/dedupe.rs), DuplicatesApi – 010
-  app/core/filing/            DTOs (= Rust jobs/filing.rs), FilingApi (nur Web) – 020
+  app/core/filing/            DTOs (= Rust jobs/filing.rs), FilingApi (nur Web) – 021
   app/core/categories/        DTOs (= Rust categories.rs/legacy_import.rs), CategoriesApi
   app/core/scan/              DTOs (= Rust model.rs/scan_hub.rs: BookEntry, ScanStats, ScanEvent), ScanApi (Channel)
   app/core/about/             AppInfo, AboutApi
@@ -155,7 +155,7 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
   app/features/duplicates/    Duplikate (010): dup-rules (rein: welches Exemplar bleibt), DuplicatesStore (Root:
                               Job, Ergebnis, Entscheidungen, Löschen), FindDuplicatesDialog, DuplicatesView (Ebene
                               über der Kategorie-Ansicht, eigene Tasten), DedupeDialog, Texte
-  app/features/filing/        Einsortieren (020, nur Web): filing-rules (rein: was mit jedem Buch geschieht), FilingStore
+  app/features/filing/        Einsortieren (021, nur Web): filing-rules (rein: was mit jedem Buch geschieht), FilingStore
                               (Root: Plan, Wahl, Ausführen, Wiederanhängen), FilingDialog, Texte
   app/features/category/      CategoryStore (je Ansicht, ereignisgetrieben, Cache in Teilen), CategoryView (schwebende
                               Toolbar: Menü, Filter, Größe, Sortierung; Status, Hinweise, Erststart), CategoryMenu
@@ -214,8 +214,8 @@ src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib
   src/keymap_file.rs          <app config>/keymap.json laden (≤ 64 KiB, Syntax geprüft, 008)
   src/jobs/                   Jobs (007): mod.rs (JobHub, Control, Reporter), thumbs.rs (fehlende Cover im Stapel),
                               duplicates.rs (Suche, 010), dedupe.rs (Kopien in den Papierkorb oder Dubletten-Ordner, Prüfung je Datei),
-                              filing.rs (Plan und Ausführen des Einsortierens, 020)
-  src/filing/                 Einsortieren (020, rein bis auf empty): name (Serie, Nummer, Jahr aus dem Dateinamen), layout
+                              filing.rs (Plan und Ausführen des Einsortierens, 021)
+  src/filing/                 Einsortieren (021, rein bis auf empty): name (Serie, Nummer, Jahr aus dem Dateinamen), layout
                               (Ordnung lernen, Ziel und Zweig eines Buchs, Vorschlag), empty (leere Ordner)
   src/app/filing.rs           Ablauf dazu in AppCore: Import-Ordner prüfen, Plan behalten, starten
   src/reader/                 Leser (005): mod.rs (ReaderService: Sitzungen/Token, Durchlauf Maße/Entpacken, serve,
@@ -227,7 +227,7 @@ src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib
                               der ersten Seiten, Archiv und PDF), name_key (+ testdata/dup-name.cases.json), cache
                               (duplicates.json im App-Cache), titles (wie tief ein Buch gelesen wird: Cover,
                               Titelseite, Seiten 2–4 – 018 §6b), mod.rs (Stufen zusammenführen),
-                              partners (welche Bücher zu einem neuen passen können – 020)
+                              partners (welche Bücher zu einem neuen passen können – 021)
   src/comic_info.rs           ComicInfo.xml finden/lesen/parsen (011, quick-xml, fail-closed); Phase `meta` in scan_hub
   src/pdf/                    PDF (006): mod.rs (PdfBook, page_image, thumbnail), guard (Vorprüfung gegen Bomben),
                               fast (Schnellweg JPEG), render
@@ -330,15 +330,15 @@ prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbei
   `app` = zum Backend), Typ in `settings.models.ts`, Zeile + Texte im Dialog. Gelesen wird über `SettingsStore`.
 - **Farben**: neue Tokens in **jeden** Schema-Block von `styles.css` (`theme.spec.ts` prüft es); Text und Marken auf
   dem Raster nutzen `--color-grid-text` / `--color-grid-focus` (der Grund des Rasters ist in jedem Schema dunkel).
-- **Löschen** (010, 018, 020): nur die Jobs `dedupe` und `filing`, Bücher nur per Id; jede Kopie wird unmittelbar vorher gegen das
+- **Löschen** (010, 018, 021): nur die Jobs `dedupe` und `filing`, Bücher nur per Id; jede Kopie wird unmittelbar vorher gegen das
   behaltene Exemplar geprüft. Zwei Wege: Papierkorb (nur Desktop-App) und Dubletten-Ordner – dort nur Umbenennen
   ohne Ersetzen (`rename_noreplace`), nie Kopieren. **Der Server löscht nie ein Buch der Sammlung**; verschieben darf er nur, wenn
   der Betreiber `CC_DUPLICATES_MOVE_DIR` (mit `CC_PASSWORD`) setzt, nur in diesen Ordner und nur `identical`/`scan`.
   Das Ziel steht nie in einer Anfrage; `duplicates.moveDir` wird nie importiert (`settings::BY_HAND`). Skripte
   schreibt die App nur, **sie führt nie eines aus**; jeder Name darin geht durch `duplicates::script::quote`.
-  **Die eine Ausnahme** (020 E9): ein neues Exemplar im Import-Ordner (`CC_IMPORT_DIR`, mit `CC_PASSWORD`), wenn das
+  **Die eine Ausnahme** (021 E9): ein neues Exemplar im Import-Ordner (`CC_IMPORT_DIR`, mit `CC_PASSWORD`), wenn das
   bleibende Buch nichts davon vermissen lässt (`first_lacks_nothing`). Keine zweite Ausnahme dazu erfinden.
-- **Einsortieren** (020): erst ein Plan, der nichts ändert, dann der Auftrag mit Plan-Id, Buch-Ids und Zweigen – nie ein
+- **Einsortieren** (021): erst ein Plan, der nichts ändert, dann der Auftrag mit Plan-Id, Buch-Ids und Zweigen – nie ein
   Pfad vom Client. Nur Umbenennen ohne Ersetzen; Ordner löscht nur `filing::empty` mit `remove_dir`, nie rekursiv.
 - **Barrierefreiheit**: sichtbarer Fokus, alles per Tastatur, Dialoge mit `role="dialog"`/`aria-modal` und
   Fokusfalle, Live-Region für Statusmeldungen, Kontraste in light und dark.

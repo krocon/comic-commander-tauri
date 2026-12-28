@@ -125,7 +125,7 @@ const END_EXTRAS: u32 = 2;
 
 impl Alignment {
     /// The first book has every page of the second one, but for a page of the scanner at an
-    /// end – sure enough to delete the second one for good (design 020 E9; the frontend has the
+    /// end – sure enough to delete the second one for good (design 021 E9; the frontend has the
     /// same rule in `dup-rules.ts`: `sureScan`).
     pub fn first_lacks_nothing(&self) -> bool {
         self.sure()
@@ -285,7 +285,7 @@ mod tests {
         }
     }
 
-    /// What may be deleted for good against the first book (design 020 E9).
+    /// What may be deleted for good against the first book (design 021 E9).
     #[test]
     fn the_first_book_lacks_nothing() {
         let lacks_nothing = |a: &str, b: &str| align(&book(a), &book(b)).first_lacks_nothing();

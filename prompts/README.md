@@ -39,9 +39,9 @@ in beliebiger Reihenfolge, 008 → 009, dann 010–013.
 | 016 | [016-unraid-docker.design.md](done/016-unraid-docker.design.md) | Unraid/Docker: Server-Modus (HTTP statt Tauri-IPC, Oberfläche im Browser), Container-Image, Unraid-Vorlage – Auftrag steht im Design-Dokument | 002–008, 011, 014, 015 | L | ✅ 07.12.2026 (Abnahme auf Unraid teilweise offen: `docs/unraid.md`) |
 | 018 | [018-dubletten-anderer-scan.md](done/018-dubletten-anderer-scan.md) | Dubletten: derselbe Band als anderer Scan (Kandidaten + Abgleich aller Seiten), Regeln „welches bleibt“ (vollständiger, Toleranz bei der Auflösung, Schlussentscheid für byte-gleiche), Aufräumen in einen Dubletten-Ordner (im Server nur mit Schalter am Container) oder als Skript, Vorschaubilder gehen mit; Abbrechen zeigt ein Zwischenergebnis, der Cache wird während des Laufs gespeichert, Dauer und Restzeit je Phase; Messwerkzeug [`018-messung/`](done/018-messung/) | 010, 011, 016 | L | ✅ 26.12.2026 (Docker, Unraid, NAS und echtes Fenster nicht geprüft; keine größere Demo-Basis) |
 | 019 | [019-filter-wortfolge.md](done/019-filter-wortfolge.md) | Filter: Wortfolge in `'…'` oder `"…"` (Wörter direkt hintereinander, Trennzeichen egal), auch als `+'…'` und Ausschluss `-'…'` | 004, 011 | S | ✅ 26.12.2026 (echtes Fenster, Windows und Linux nicht geprüft) |
-| 020 | [020-import-einsortieren.md](done/020-import-einsortieren.md) | Server: neue Comics aus einem Import-Ordner einsortieren (Ordnung wird aus der Sammlung gelesen, Dubletten nach den Regeln aus 010/018), lose Bücher gruppieren, leere Ordner löschen | 010, 016, 018 | L | ✅ 28.12.2026 (Container geprüft; echtes Unraid und NAS nicht) |
+| 021 | [021-import-einsortieren.md](done/021-import-einsortieren.md) | Server: neue Comics aus einem Import-Ordner einsortieren (Ordnung wird aus der Sammlung gelesen, Dubletten nach den Regeln aus 010/018), lose Bücher gruppieren, leere Ordner löschen | 010, 016, 018 | L | ✅ 28.12.2026 (Container geprüft; echtes Unraid und NAS nicht) |
 
-001–020 sind umgesetzt (Stand 28.12.2026).
+001–021 sind umgesetzt (Stand 28.12.2026).
 
 ## Weitere Aufträge (keine Features der App)
 
@@ -68,6 +68,6 @@ in beliebiger Reihenfolge, 008 → 009, dann 010–013.
   (E4), gedrehte Seiten als ähnlich erkennen.
 - Release (012): Auto-Update nach der Signierung (E2), ein Fenster statt zwei bei „Öffnen mit“ unter Windows/Linux
   (Single-Instance), Build ohne RAR für Paketquellen mit reinen OSI-Lizenzen.
-- Einsortieren (020): auch in der Desktop-App; zu große Serienordner teilen; Haufen in tieferen Ordnern erkennen; Feld für
+- Einsortieren (021): auch in der Desktop-App; zu große Serienordner teilen; Haufen in tieferen Ordnern erkennen; Feld für
   `CC_IMPORT_DIR` in der Unraid-Vorlage (`krocon/unraid-templates`).
 - Messung mit Marcs echter Sammlung (013, `docs/feature-parity.md`).

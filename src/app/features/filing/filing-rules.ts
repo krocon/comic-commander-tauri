@@ -22,7 +22,7 @@ import {
 } from '../duplicates/dup-rules';
 
 /**
- * What to do with every book of a plan (design 020 E8–E11) – pure, no Angular, no I/O.
+ * What to do with every book of a plan (design 021 E8–E11) – pure, no Angular, no I/O.
  *
  * {@link suggest} proposes: a new book goes into its folder; one the library has already is
  * discarded; a better one takes the place of the old one – by the rules of the duplicate search
@@ -69,7 +69,7 @@ export interface FilingRow {
   same: readonly Same[];
   /**
    * The books it may be discarded against: the one it was judged against, shown to the user, or
-   * one with the same bytes – never just any other scan (review 020 #1).
+   * one with the same bytes – never just any other scan (review 021 #1).
    */
   against: readonly Same[];
   /** The book of the library whose place it can take: another scan – the same bytes gain nothing. */

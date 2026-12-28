@@ -63,7 +63,7 @@ export const ACTIONS: readonly ActionDef[] = [
   // duplicates (design 010)
   G('app.findDuplicates', 'Find duplicates…'),
   G('app.showDuplicates', 'Show duplicates'),
-  // filing books – a server with an import folder (design 020)
+  // filing books – a server with an import folder (design 021)
   G('app.importBooks', 'Import new comics…'),
   G('app.groupBooks', 'Group loose comics…'),
   G('app.removeEmptyFolders', 'Remove empty folders…'),

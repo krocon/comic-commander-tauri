@@ -3,7 +3,7 @@
 //! [`Reporter`] that lets at most ten progress events per second through. Kinds so far:
 //! [`thumbs`] (missing covers), [`duplicates`] (finding duplicates, design 010), [`dedupe`]
 //! (moving copies to the trash, design 010 E9) and [`filing`] (imports, loose books, empty
-//! folders, design 020).
+//! folders, design 021).
 
 pub mod dedupe;
 pub mod duplicates;

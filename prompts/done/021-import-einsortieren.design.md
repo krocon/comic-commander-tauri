@@ -1,6 +1,6 @@
-# Design 020: Import-Ordner, Einsortieren, leere Ordner
+# Design 021: Import-Ordner, Einsortieren, leere Ordner
 
-Auftrag: [`020-import-einsortieren.md`](020-import-einsortieren.md). Marc hat die Bearbeitung ohne Rückfragen
+Auftrag: [`021-import-einsortieren.md`](021-import-einsortieren.md). Marc hat die Bearbeitung ohne Rückfragen
 beauftragt; das Gate 🛑 entfällt wie bei 010 und 018. Was er anders will, steht in §6.
 
 ## 1. Was die Sammlung zeigt

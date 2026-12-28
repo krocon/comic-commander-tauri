@@ -1,4 +1,4 @@
-//! The import through the app (design 020): the folder of the configuration, a plan that is
+//! The import through the app (design 021): the folder of the configuration, a plan that is
 //! kept and carried out once, reading positions, and that nothing of it exists without a folder.
 
 use super::super::lock;
@@ -143,7 +143,7 @@ fn a_plan_is_kept_and_carried_out_once() {
 
 /// The library knows its title pages from its covers: another scan is found without opening
 /// every book, and whatever its name is. Books without a cover are counted.
-/// The category has another folder by now: the plan is about the old one (review 020 #4).
+/// The category has another folder by now: the plan is about the old one (review 021 #4).
 #[test]
 fn a_plan_ends_with_the_folder_of_its_category() {
     let (f, cat) = server();

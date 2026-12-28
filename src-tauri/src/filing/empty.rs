@@ -1,4 +1,4 @@
-//! Folders without books (design 020 E12): what moving books leaves behind, and what has been
+//! Folders without books (design 021 E12): what moving books leaves behind, and what has been
 //! lying around. A folder is empty when nothing is in it but empty folders and the files a file
 //! manager drops everywhere ([`JUNK`]).
 //!

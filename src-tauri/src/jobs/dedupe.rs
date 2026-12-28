@@ -133,7 +133,7 @@ pub struct Away<'a> {
     pub book: &'a (dyn Fn(&Path) -> Result<(), FsError> + Sync),
     /// Then its cover images; how many could not go.
     pub covers: &'a (dyn Fn(&Path) -> usize + Sync),
-    /// What goes away is gone (design 020 E9): only the same bytes, or a scan the kept book
+    /// What goes away is gone (design 021 E9): only the same bytes, or a scan the kept book
     /// lacks no page of.
     pub for_good: bool,
 }

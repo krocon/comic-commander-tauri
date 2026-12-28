@@ -1,7 +1,7 @@
 #!/bin/sh
 # Checks a Comic Commander image the way a NAS uses it (design 016): start as root with
 # PUID/PGID, a read-only library, a mapped /config – then scan, cover, page, the guard, the
-# password, a restart, a quick stop and an import (design 020). Used by the Docker workflow and by hand:
+# password, a restart, a quick stop and an import (design 021). Used by the Docker workflow and by hand:
 #
 #   docker build -t comic-commander:dev . && docker/smoke-test.sh comic-commander:dev
 #

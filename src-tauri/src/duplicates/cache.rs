@@ -355,7 +355,7 @@ impl DupCache {
     }
 
     /// The pHash of the title page of the file at `path`, going by its size alone: a hint which
-    /// books to look at (design 020 E8), never a reason to remove one.
+    /// books to look at (design 021 E8), never a reason to remove one.
     pub fn title(&self, path: &str, size: u64) -> Option<u64> {
         let (_, known) = self.mine.get(path).filter(|(k, _)| k.size == size)?;
         match &known.fp {

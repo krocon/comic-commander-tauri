@@ -11,7 +11,7 @@
 //! library. `start_move_duplicates` exists only when the operator named a folder for duplicates
 //! (`CC_DUPLICATES_MOVE_DIR`, design 018 C.3); without it the answer is that of any unknown
 //! command. The same goes for `start_filing_plan`, `kept_filing_plan` and `start_filing` with the
-//! folder for new books (`CC_IMPORT_DIR`, design 020): a **new** book the library has already is
+//! folder for new books (`CC_IMPORT_DIR`, design 021): a **new** book the library has already is
 //! deleted out of that folder – the one exception from the rule above. `store_dedupe_script`
 //! writes into the server's own exports folder and exists only with a password (`CC_PASSWORD`).
 
@@ -1564,7 +1564,7 @@ mod tests {
         (t, cat)
     }
 
-    /// Design 020: a plan, then the decision on it – by ids, with the password, and none of it
+    /// Design 021: a plan, then the decision on it – by ids, with the password, and none of it
     /// without the folder in the configuration.
     #[tokio::test]
     async fn new_books_are_filed_as_the_operator_allowed() {

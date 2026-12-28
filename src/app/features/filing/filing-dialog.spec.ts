@@ -75,7 +75,7 @@ const plan = filingPlan({
   unseen: 12,
 });
 
-describe('FilingDialog (design 020 E6)', () => {
+describe('FilingDialog (design 021 E6)', () => {
   it('shows the plan, lets the user choose, says what is deleted, and carries it out', async () => {
     const { el, api, update, button, pick } = await render('imports', plan);
     expect(el.querySelector('[role=dialog]')!.textContent).toContain('Import new comics');

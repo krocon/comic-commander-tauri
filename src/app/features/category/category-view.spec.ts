@@ -183,7 +183,7 @@ describe('CategoryView', () => {
     expect(TestBed.inject(DialogService).open()).toBe('duplicates');
   });
 
-  it('imports on a server with an import folder; filed books are scanned again (design 020)', async () => {
+  it('imports on a server with an import folder; filed books are scanned again (design 021)', async () => {
     const fake = new FakeFilingApi();
     const { scan, update, el } = await render(twoCategories, [
       { provide: FilingApi, useValue: fake },

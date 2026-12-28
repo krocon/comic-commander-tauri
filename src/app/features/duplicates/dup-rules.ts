@@ -307,7 +307,7 @@ export interface DecideOptions {
   markScan?: boolean;
   /** What the rule `nameStyle` prefers. */
   nameStyle?: NameStyle;
-  /** When no rule tells them apart one of these stays (design 020: the books of the library). */
+  /** When no rule tells them apart one of these stays (design 021: the books of the library). */
   prefer?: ReadonlySet<string>;
   /**
    * Both lie in the same part of the library, so another scan of a volume is no other language.

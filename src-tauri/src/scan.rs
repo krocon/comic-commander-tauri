@@ -83,7 +83,7 @@ pub fn book_id(path: &str) -> String {
     format!("{:016x}", crate::categories::fnv64(path.as_bytes()))
 }
 
-/// A folder scans leave out: the duplicates folder, the import folder (design 018 E7, 020 E2).
+/// A folder scans leave out: the duplicates folder, the import folder (design 018 E7, 021 E2).
 pub fn is_marked(dir: &Path) -> bool {
     use crate::duplicates::move_dir::{IMPORT_MARKER, MARKER};
     [MARKER, IMPORT_MARKER]

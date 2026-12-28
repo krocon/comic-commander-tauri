@@ -185,7 +185,7 @@ Seit Design 018, noch nicht ausprobiert:
 - [ ] `CC_DUPLICATES_MOVE_DIR` mit beschreibbarem Share: Exemplare werden verschoben, die nächste Suche findet sie
       nicht; mit nur lesbarem Share stoppt der Container mit dem Grund im Log.
 
-Seit Design 020, noch nicht ausprobiert:
+Seit Design 021, noch nicht ausprobiert:
 
 - [ ] `CC_IMPORT_DIR`: ein neuer Band landet im Ordner seiner Serie, ein zweites Exemplar verschwindet, ein besserer Scan
       ersetzt den alten; Dauer bei einer großen Sammlung notieren. Dateien, die ein anderer Benutzer über SMB kopiert hat,

@@ -50,7 +50,7 @@ export class AppActions {
       },
       'app.about': { run: () => dialogs.show('about') },
     });
-    // a server with an import folder (design 020)
+    // a server with an import folder (design 021)
     if (this.actions.host === 'web') {
       const file = (source: FilingSource) => ({
         run: () => this.openFiling(source),
