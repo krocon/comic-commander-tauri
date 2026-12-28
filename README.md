@@ -80,8 +80,12 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   can be switched off and reordered). A search can be cancelled: what it found so far is shown, the next one goes on. Byte-identical copies are marked on their own, and other scans when nearly all pages agree (only below the same top folder, never the one with clearly larger pages); the others are suggestions you confirm per group.
   Spare copies go to the **trash** or into a **duplicates folder** after a question, cover images next to them go
   along; every file is checked again right before, the copy that stays is never touched. Or export a **shell script**
-  that you read and run yourself. The server never deletes a book; moving copies into a folder is possible there only
+  that you read and run yourself. The server never deletes a book of the collection; moving copies into a folder is possible there only
   when its operator allows it ([`docs/server.md`](docs/server.md#cleaning-up-duplicates)).
+- **Import** (server only, File → “Import new comics…”): new books in one folder are filed into the collection. The
+  order is read from your own folders (`a/ab/Series`, `Series`, per language …), books you already have are found, and a
+  plan shows everything before anything moves. Also: group loose books, remove empty folders
+  ([`docs/server.md`](docs/server.md#importing-and-filing-books)).
 - **“Open with Comic Commander” & default app**: the packages register the app for `.cbz`, `.cbr`, `.cb7`, `.cbt`,
   and in **Settings → General** (or File → “Set as default app for comics…”, also in the command palette) you can
   check and set Comic Commander as the default app for all four comic formats or individual ones. A book opened that
@@ -170,7 +174,7 @@ Then open `http://<server>:8080` – the first start offers `/comics` as a categ
   This has not been fully accepted on a real Unraid server yet.
 - **Operation** (settings, password, reverse proxy, several devices): [`docs/server.md`](docs/server.md).
 - The collection is not written to (`:ro` is enough) – unless you let the server move
-  duplicates; categories, reading positions and the cache live under `/config`.
+  duplicates or import new books; categories, reading positions and the cache live under `/config`.
 - Meant for **your own network**: without `CC_PASSWORD` everybody who reaches the server may read. From outside only
   behind a reverse proxy with HTTPS.
 - Different in the browser: folders are chosen from a list of the server; instead of “Open with default app”, “Show

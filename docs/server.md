@@ -49,7 +49,7 @@ docker/smoke-test.sh comic-commander:dev      # start, scan, cover, access prote
 
 | In the container | Content | Access |
 |---|---|---|
-| `/comics` | the collection; map further shares **below** it (`/comics/manga`) | read-only is enough – nothing is ever written there |
+| `/comics` | the collection; map further shares **below** it (`/comics/manga`) | read-only is enough – nothing is written there unless you switch on [moving duplicates](#cleaning-up-duplicates) or [importing](#importing-and-filing-books) |
 | `/config` | `categories.json`, `reading-state.json`, `settings.json`, optionally `keymap.json` | writable; **map it**, otherwise everything is gone with the container |
 | `/config/cache` | covers (≤ 2 GiB), unpacked pages (≤ 1 GiB), scan results | may be deleted at any time; move it elsewhere with a path of its own + `CC_CACHE_DIR` |
 
@@ -62,7 +62,7 @@ runs as that user right away – then `/config` must belong to it already. Three
 - `PUID=0` is possible, but then the server runs as root and gives up nothing (the log warns). Better enter the
   owner of the comics.
 - The config and cache folders must not lie inside the library (and the other way round) – the server tidies up in
-  its own folders and never touches the library; if they overlap it does not start.
+  its own folders; if they overlap with the library it does not start.
 
 ## Settings (environment variables)
 
@@ -78,6 +78,7 @@ runs as that user right away – then `/config` must belong to it already. Three
 | `CC_PORT` / `CC_BIND` | `8080` / `0.0.0.0` | port and address inside the container (the host port is set by the port mapping) |
 | `CC_MAX_OPEN_BOOKS` | `8` | books the reader keeps open at once (1–64); an open PDF is held in memory as a whole |
 | `CC_DUPLICATES_MOVE_DIR` | – | set → browsers may move duplicates into this folder ([below](#cleaning-up-duplicates)); needs `CC_PASSWORD` and a writable collection |
+| `CC_IMPORT_DIR` | – | set → browsers may file new books from this folder into the collection, group loose ones and remove empty folders ([below](#importing-and-filing-books)); needs `CC_PASSWORD` and a writable collection |
 | `CC_WEB_DIR` | `/app/web` | the built frontend |
 
 Wrong values end the start with a message in the log (`docker logs comic-commander`).
@@ -100,7 +101,9 @@ private PDFs. Always active:
   scan never follows links to folders, and a link to a file outside is neither listed nor served.
 - A strict Content Security Policy, no CORS, limits for requests (2 MiB), event streams (32) and downloads (16).
 - Books are hostile input – the same limits as in the desktop app (entries, sizes, pixels, time).
-- The server **never deletes or changes a book** and never writes into the library.
+- The server **never changes a book**, and as it comes it never writes into the library. Two variables let it move
+  books: `CC_DUPLICATES_MOVE_DIR` and `CC_IMPORT_DIR`. It deletes a book in one case only: a new copy in the import
+  folder that the library already has, compared again right before.
 
 **Password**: `CC_PASSWORD` protects everything except `GET /api/health`. HTTP Basic sends the password with every
 request – outside your own network only behind HTTPS. A wrong password is answered with a delay of one second, but
@@ -163,7 +166,7 @@ all devices).
 
 ## Cleaning up duplicates
 
-The server never deletes a book. Two ways to get rid of copies:
+The server never deletes a book of the collection. Two ways to get rid of copies:
 
 **A script you run yourself** – works with a read-only collection. In the duplicates view choose “Export script…” (under “More…” when the server may move copies),
 enter the folder for the copies and switch on “Replace the beginning of the paths”: in the container the library is
@@ -183,7 +186,47 @@ lie on the same disk, and files are only renamed, never copied (“The duplicate
 server marks the folder with a file `.cc-duplicates`; scans leave a marked folder out. It moves only copies with the
 same bytes or the same pages throughout, keeps their path below the category, never replaces a file and never empties
 the folder – you do that. The browser cannot choose another folder. The log gets one line per run with the number of
-books and their size, no names. Anybody who knows the password can move copies this way.
+books and their size, no names. Anybody who knows the password can move copies this way. Folders that a move leaves empty
+are removed.
+
+## Importing and filing books
+
+Copy new comics into one folder, press a button, and the server proposes where each of them belongs. Off by default;
+the container needs
+
+- `CC_IMPORT_DIR`, e.g. `/comics/_Imports` – a folder that exists. At the first start it must be empty or have “import”
+  in its name: the server marks it with a file `.cc-imports`, and scans leave a marked folder out.
+- `CC_PASSWORD` – without it the server does not start,
+- the collection mounted **writable** (without `:ro`), the import folder **inside the same mount** – files are only
+  renamed, never copied,
+- for replacing an old book by a better new one also `CC_DUPLICATES_MOVE_DIR`.
+
+**File → Import new comics…** (or the button in the toolbar) looks and shows a plan. **Nothing changes before you
+press “Carry out”.** For every book you can choose another place, or let it lie.
+
+- **Where a book goes**: into the folder its series already has; else into a new folder built the way the collection
+  is built. The server reads that order from your folders, per top folder: `a/ab/Series`, `a/Series`, `Series` or no
+  folders at all, which words do not count (`Die Schlümpfe` → `s/sc/`), folders per year. If the collection has no
+  order yet, it proposes `a/ab/Series`. With “New folders” you choose another shape; the choice is kept.
+- **Several top folders** (one per language, for example): the server goes by the series and by the words in the file
+  name. When it is not sure it asks, and the book stays until you choose. Or sort beforehand: whatever lies in
+  `_Imports/german/` goes to `german/`.
+- **Books you already have**: the rules are those of “Find duplicates”. If the old one is as good, the new copy is
+  **deleted for good** – or moved into the duplicates folder, you choose in the dialog. If the new one is better, it
+  takes the place of the old one, and the old one goes to the duplicates folder; it is never deleted. The server
+  decides on its own only for the same bytes or the same pages throughout; anything less certain it only shows.
+  Deleting is stricter still: the book that stays must have every page of the new copy (up to two
+  extra pages at the beginning or end, usually from the scanner, aside) and no broken one.
+- Books that cannot be read, that name no series, or whose name is taken stay in the import folder.
+
+**File → Group loose comics…** is the same plan for books of the collection that lie beside its folders. Books in the
+folder of a series are never touched. Reading positions and cover images beside a book move along.
+
+**File → Remove empty folders…** lists folders without any file (`.DS_Store`, `Thumbs.db` and `desktop.ini` do not
+count) and removes them after a click. The import folder, the duplicates folder and the category itself stay. The folder
+of a drive that is not mounted right now looks empty, too – look through the list.
+
+The log gets one line per run with numbers, no names. Anybody who knows the password can do all this.
 
 ## Without Docker
 
@@ -204,7 +247,8 @@ variables, `--healthcheck` asks the running server (exit code 0 = healthy).
 
 `POST /api/<command>` with the arguments as JSON and the header `X-CC-Request: 1` – the same names as the Tauri
 commands (`docs/architecture.md`, German). Commands with events (`open_category`, `open_book`,
-`start_generate_thumbs`, `start_find_duplicates`, `start_move_duplicates`, `attach_job`) answer as `text/event-stream`: `result`, then
+`start_generate_thumbs`, `start_find_duplicates`, `start_move_duplicates`, `start_filing_plan`, `start_filing`,
+`attach_job`) answer as `text/event-stream`: `result`, then
 `message` per event, `end` at the end. Images: `GET /cover/<category>.<book>.<size>`,
 `GET /page/<token>.<page>.<width>`, `GET /download/<category>.<book>`. `GET /api/health` →
 `{ status, version, instance }`. The interface belongs to the frontend and may change with every version.
