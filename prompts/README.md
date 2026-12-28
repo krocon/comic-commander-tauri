@@ -67,7 +67,8 @@ in beliebiger Reihenfolge, 008 → 009, dann 010–013.
 - Dialog „Generate thumbnails“: Fokus geht nach dem Ende des Laufs verloren, `Esc` schließt dann nicht (auch Desktop).
 - Einstellungen (009): eigene Farbschemata bearbeiten (E2), Ansichtszustand je Kategorie zwischen Geräten teilen.
 - Duplikate (010): endgültig löschen (E9; in einen Ordner verschieben: 018), Suche über mehrere Kategorien
-  (E4), gedrehte Seiten als ähnlich erkennen.
+  (E4), gedrehte Seiten als ähnlich erkennen; die Regel „kein Kopie-Name“ kennt nur „copy“ und „Kopie“, nicht „kopi“,
+  „kopia“, „copie“ … der übrigen Sprachen (022).
 - Release (012): Auto-Update nach der Signierung (E2), ein Fenster statt zwei bei „Öffnen mit“ unter Windows/Linux
   (Single-Instance), Build ohne RAR für Paketquellen mit reinen OSI-Lizenzen.
 - Einsortieren (021): auch in der Desktop-App; zu große Serienordner teilen; Haufen in tieferen Ordnern erkennen; Feld für
