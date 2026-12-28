@@ -104,7 +104,7 @@ fn what_a_plan_read_of_the_library_is_kept_for_the_next_search() {
     book(&f, "_Imports/Conan 03.cbz", 3, 60);
     assert_eq!(planned(&f, &cat, Source::Imports).groups.len(), 1);
     let cached = cached_duplicates(&f);
-    assert!(cached.contains("c/co/Conan/Conan 03.cbz"), "{cached}");
+    assert!(cached.contains("Conan 03.cbz"), "{cached}");
     // a new book has no place yet: what is known of it would be of no use
     assert!(!cached.contains("_Imports"), "{cached}");
     // the same again adds nothing

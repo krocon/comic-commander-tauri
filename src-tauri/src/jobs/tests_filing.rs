@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::duplicates::tests::{cbz_stored, plates, refs};
+use crate::paths::rel_display;
 use std::collections::BTreeSet;
 
 struct Lib {
@@ -104,7 +105,7 @@ impl Lib {
         fn walk(dir: &Path, base: &Path, out: &mut BTreeSet<String>) {
             for e in fs::read_dir(dir).unwrap() {
                 let p = e.unwrap().path();
-                let rel = p.strip_prefix(base).unwrap().to_str().unwrap().to_owned();
+                let rel = rel_display(base, &p).unwrap();
                 if p.is_dir() {
                     out.insert(format!("{rel}/"));
                     walk(&p, base, out);
@@ -153,13 +154,7 @@ fn apply_with(lib: &Lib, p: &Prepared, orders: &Orders, control: &Control) -> Re
     let checked = check(p, orders).unwrap();
     let last = Mutex::new(None);
     let moved = Mutex::new(Vec::new());
-    let rel = |p: &Path| {
-        p.strip_prefix(&lib.base)
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .to_owned()
-    };
+    let rel = |p: &Path| rel_display(&lib.base, p).unwrap();
     let suffixes = [String::new()];
     apply(
         p,

@@ -182,6 +182,7 @@ pub fn remove_up(base: &Path, dir: &Path, keep: &HashSet<PathBuf>) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::paths::rel_display;
 
     struct Place {
         _tmp: tempfile::TempDir,
@@ -207,12 +208,7 @@ mod tests {
         let keep = keep.iter().map(|k| p.base.join(k)).collect();
         find(&p.base, &keep, None, &mut || {})
             .iter()
-            .map(|d| {
-                d.strip_prefix(&p.base)
-                    .unwrap()
-                    .to_string_lossy()
-                    .into_owned()
-            })
+            .map(|d| rel_display(&p.base, d).unwrap())
             .collect()
     }
 
