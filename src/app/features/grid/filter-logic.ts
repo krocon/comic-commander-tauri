@@ -1,7 +1,7 @@
 /**
  * The filter of the cover grid (design 004, legacy §6): words separated by spaces, `+word` must
  * occur, `-word` must not occur, the other words: at least one of them (OR). Without case and
- * with NFC = NFD (`filterKey()` of `book-order.ts` for the books). A lone `+` or `-` is ignored.
+ * with NFC = NFD ({@link searchKey}, `filterKey()` of `book-order.ts` for the books). A lone `+` or `-` is ignored.
  *
  * Deviation from the template: only the leading `+`/`-` is removed – the template removed every
  * `-` in a NOT word (`-spider-man` looked for `spiderman`).
@@ -14,6 +14,9 @@
  * Design 019: `'…'` or `"…"` at the beginning of a term is a phrase: its words (letters and
  * digits, everything else separates) one right after the other in the path, whole words. While
  * the quote is open the last one may be the beginning of a word.
+ *
+ * Umlauts and their spelling without a German keyboard are the same, in both directions:
+ * `göttin` finds `Goettin` ({@link searchKey}, on the filter and on what it is looked for in).
  */
 import { seriesKey } from './book-info';
 
@@ -21,7 +24,7 @@ export type FieldName = 'series' | 'year' | 'writer' | 'publisher';
 
 export interface FieldTerm {
   field: FieldName;
-  /** `series`: a series key; `writer`/`publisher`: NFC, lower case. */
+  /** `series`: a series key; `writer`/`publisher`: the value – as `searchKey()`. */
   text: string;
   /** `year`: the range. */
   from: number;
@@ -56,6 +59,29 @@ const BLANK = /\s/u;
 const SINGLE = "'‚‘’";
 const DOUBLE = '"„“”«»';
 const WORD = /[\p{L}\p{N}\p{M}]+/gu;
+
+const UMLAUT = /[äöüß]/gu;
+const SPELLED: Readonly<Record<string, string>> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
+
+/** How the filter reads a text: NFC, lower case, umlauts spelled out. */
+export function searchKey(text: string): string {
+  return text
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(UMLAUT, (c) => SPELLED[c]);
+}
+
+/**
+ * The filter for one series (menu „Filter series“): its name as a phrase, `"Die Göttin"` – or
+ * `series:"…"` when the path of a volume does not say it (ComicInfo). `words`: the `wordKey()` of
+ * every volume.
+ */
+export function seriesFilter(series: string, words: readonly string[]): string {
+  const name = series.replace(/"/gu, ' ').replace(/\s+/gu, ' ').trim();
+  const phrase = wordKey(searchKey(name));
+  const said = phrase.trim() !== '' && words.every((w) => w.includes(phrase));
+  return said ? `"${name}"` : `series:"${name}"`;
+}
 
 /** The words of a filter key, one blank between and around them: a phrase is one `includes()`. */
 export function wordKey(key: string): string {
@@ -127,7 +153,7 @@ export function parseFilter(text: string): ParsedFilter {
     mustPhrases: [],
     notPhrases: [],
   };
-  const t = text.normalize('NFC').toLowerCase();
+  const t = searchKey(text);
   let i = 0;
   while (i < t.length) {
     if (BLANK.test(t[i])) {
@@ -191,18 +217,18 @@ function fieldMatches(t: FieldTerm, v: FieldValues | null): boolean {
   if (!v) return false;
   switch (t.field) {
     case 'series':
-      return v.seriesKey !== null && v.seriesKey.includes(t.text);
+      return v.seriesKey !== null && searchKey(v.seriesKey).includes(t.text);
     case 'year':
       return v.year !== null && v.year >= t.from && v.year <= t.to;
     case 'writer':
-      return v.writer !== null && v.writer.normalize('NFC').toLowerCase().includes(t.text);
+      return v.writer !== null && searchKey(v.writer).includes(t.text);
     case 'publisher':
-      return v.publisher !== null && v.publisher.normalize('NFC').toLowerCase().includes(t.text);
+      return v.publisher !== null && searchKey(v.publisher).includes(t.text);
   }
 }
 
 /**
- * `key`: NFC, lower case (`filterKey()`); `values`: the book's fields, `words`: its `wordKey()` –
+ * `key`: `filterKey()` of the book; `values`: the book's fields, `words`: its `wordKey()` –
  * both asked only when needed.
  */
 export function matchesFilter(

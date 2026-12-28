@@ -142,6 +142,11 @@ function nfcPath(b: BookEntry): string {
   return p;
 }
 
+/** The folder `book` lies in, as a level of the folder view; `null` = at the top. */
+export function folderPath(book: BookEntry): string | null {
+  return parentLevel('folders', nfcPath(book));
+}
+
 /** Does `book` lie in `dir` (or below)? `dir` = '' is the top. */
 export function inFolder(book: BookEntry, dir: string): boolean {
   return dir === '' || nfcPath(book).startsWith(dir + '/');

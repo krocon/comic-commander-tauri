@@ -14,7 +14,7 @@ import { GridItem } from './grouping';
 import { GRID_TEXTS } from './grid-texts';
 import { ActionService } from '../../core/actions/action.service';
 
-export type BookAction = 'read' | 'open' | 'reveal' | 'download' | 'series' | 'copy' | 'readGroup';
+export type BookAction = 'read' | 'open' | 'reveal' | 'download' | 'series' | 'folder' | 'copy' | 'readGroup';
 
 interface Item {
   action: BookAction;
@@ -31,6 +31,7 @@ const ACTION_OF: Record<BookAction, string> = {
   reveal: 'book.reveal',
   download: 'book.download',
   series: 'book.filterSeries',
+  folder: 'book.openFolder',
   copy: 'book.copyPath',
   readGroup: '',
 };
@@ -84,6 +85,8 @@ export class BookMenu {
   readonly x = input(0);
   readonly y = input(0);
   readonly canRead = input(true);
+  /** The book lies in a folder that is not shown already. */
+  readonly canOpenFolder = input(true);
   readonly chosen = output<BookAction>();
   readonly closed = output<void>();
 
@@ -132,11 +135,18 @@ export class BookMenu {
       icon: 'filter',
       disabled: bookInfo(it.book).series === null,
     };
+    const folder = {
+      action: 'folder' as const,
+      label: this.t.openFolder,
+      icon: 'folder-o',
+      disabled: !this.canOpenFolder(),
+    };
     if (this.actions.host === 'web') {
       return [
         read,
         { action: 'download', label: this.t.download, icon: 'download', disabled: false },
         series,
+        folder,
       ];
     }
     return [
@@ -144,6 +154,7 @@ export class BookMenu {
       { action: 'open', label: this.t.openExternal, icon: 'external-link', disabled: false },
       { action: 'reveal', label: this.t.reveal, icon: 'folder-open-o', disabled: false },
       series,
+      folder,
       { action: 'copy', label: this.t.copyPath, icon: 'clipboard', disabled: false },
     ];
   });

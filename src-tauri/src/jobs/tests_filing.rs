@@ -853,6 +853,41 @@ fn loose_books_get_their_folders_and_filed_ones_stay() {
     }
 }
 
+/// `godzilla 01 carlsen`, `godzilla 02 carlsen`: one folder for the series, and theirs go.
+#[test]
+fn volumes_in_folders_of_their_own_get_the_folder_of_the_series() {
+    let lib = Lib::new();
+    for n in ["01", "02", "07"] {
+        let dir = format!("_deu/g/go/godzilla {n} carlsen");
+        lib.write(
+            &format!("{dir}/godzilla_{n}__carlsen___1998.cbr"),
+            n.as_bytes(),
+        );
+        lib.write(&format!("{dir}/godzilla_{n}__carlsen___1998.jpg"), b"jpg");
+    }
+    lib.write("_deu/g/go/Goofy 1979/Goofy 1979 - 01.cbr", b"g1");
+    lib.write("_deu/g/go/Goofy 1980/Goofy 1980 - 01.cbr", b"g2");
+    let p = lib.plan(Source::Loose);
+    assert_eq!(p.plan.items.len(), 3, "{:?}", p.plan.items);
+    assert_eq!(
+        goes(&p, "godzilla_01__carlsen___1998.cbr"),
+        "+_deu/g/go/godzilla"
+    );
+    let out = run(&lib, &p, &as_suggested(&p));
+    assert_eq!((out.filed.len(), out.folders_removed), (3, 3), "{out:?}");
+    for n in ["01", "02", "07"] {
+        let book = format!("_deu/g/go/godzilla/godzilla_{n}__carlsen___1998");
+        assert!(
+            lib.has(&format!("{book}.cbr")) && lib.has(&format!("{book}.jpg")),
+            "{book}"
+        );
+    }
+    assert!(!lib.has("_deu/g/go/godzilla 01 carlsen"));
+    assert!(lib.has("_deu/g/go/Goofy 1979/Goofy 1979 - 01.cbr"));
+    // done: there is nothing left to do
+    assert!(lib.plan(Source::Loose).plan.items.is_empty());
+}
+
 /// No order to learn from: one is proposed, and said to be only that. Nothing moves by itself.
 #[test]
 fn a_library_without_folders_gets_a_proposal() {

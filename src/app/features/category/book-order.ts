@@ -1,5 +1,6 @@
 import { BookEntry } from '../../core/scan/scan.models';
 import { bookInfo } from '../grid/book-info';
+import { searchKey } from '../grid/filter-logic';
 
 /**
  * Display order and filter keys of books (design 002 E6). Natural (`2` < `10`), without case,
@@ -19,9 +20,9 @@ export function sortBooks(books: readonly BookEntry[]): BookEntry[] {
   return [...books].sort(compareBooks);
 }
 
-/** Key for the filter of prompt 004: NFC, lower case. */
+/** Key for the filter of prompt 004: NFC, lower case, umlauts spelled out. */
 export function filterKey(book: BookEntry): string {
-  return book.relPath.normalize('NFC').toLowerCase();
+  return searchKey(book.relPath);
 }
 
 /**

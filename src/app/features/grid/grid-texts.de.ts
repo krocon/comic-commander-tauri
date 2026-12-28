@@ -64,6 +64,7 @@ export const GRID_TEXTS_DE: Translation<GridTextsEn> = {
   download: 'Herunterladen',
   reveal: revealTextDe(),
   filterSeries: 'Serie filtern',
+  openFolder: 'Ordner öffnen',
   copyPath: 'Pfad kopieren',
   copied: 'Pfad kopiert.',
   notCopied: 'Der Pfad ließ sich nicht kopieren – ein Browser erlaubt das nur über HTTPS.',

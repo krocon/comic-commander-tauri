@@ -51,6 +51,7 @@ export const ACTION_LABELS_DE: Record<string, string> = {
   'book.openExternal': 'Mit Standard-App öffnen',
   'book.download': 'Herunterladen',
   'book.filterSeries': 'Serie filtern',
+  'book.openFolder': 'Ordner öffnen',
   'book.copyPath': 'Pfad kopieren',
   'reader.next': 'Nächste Seite',
   'reader.prev': 'Vorherige Seite',

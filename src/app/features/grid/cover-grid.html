@@ -12,6 +12,7 @@
     [item]="m.item"
     [x]="m.x"
     [y]="m.y"
+    [canOpenFolder]="m.item.kind === 'book' && store.canOpenFolder(m.item.book)"
     (chosen)="onAction($event)"
     (closed)="closeMenu()"
   />

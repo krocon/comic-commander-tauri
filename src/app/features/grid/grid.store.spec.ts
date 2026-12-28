@@ -187,7 +187,7 @@ describe('GridStore', () => {
     emit();
     const b = grid.filtered()[1];
     grid.filterSeries(book('x/Hägar 01 – Wikinger.cbz'));
-    expect(grid.filterText()).toBe('series:"Hägar"');
+    expect(grid.filterText()).toBe('"Hägar"');
     expect(names(grid)).toEqual(['Hägar 1.cbz']);
     await grid.openExternal(b);
     await grid.reveal(b);
@@ -426,6 +426,41 @@ describe('GridStore', () => {
       grid.setView('flat');
       expect(grid.filterText()).toBe('10');
       expect(grid.outerFilter()).toBeNull();
+    });
+
+    it('„Filter series“ writes the name; the field only where a path does not say it', async () => {
+      const { grid } = await ready();
+      const named = (name: string) => library().find((b) => b.name === name)!;
+      grid.filterSeries(named('Asterix 02.cbz'));
+      expect(grid.filterText()).toBe('"Asterix"');
+      expect(grid.filtered()).toHaveLength(3);
+      grid.filterSeries(named('abc.cbz'));
+      expect(grid.filterText()).toBe('series:"Saga"');
+      expect(grid.filtered()).toHaveLength(2);
+    });
+
+    it('„Open folder“ shows the whole folder of a book, whatever was filtered', async () => {
+      const { grid } = await ready();
+      grid.applyFilterNow('02');
+      const b = grid.filtered().find((x) => x.name === 'Asterix 02.cbz')!;
+      expect(grid.canOpenFolder(b)).toBe(true);
+      grid.openFolder(b);
+      expect([grid.view(), grid.level(), grid.filterText()]).toEqual(['folders', 'A/Asterix', '']);
+      expect(tiles(grid)).toHaveLength(3);
+      expect(grid.focused()?.name).toBe('Asterix 02.cbz');
+      expect(grid.canOpenFolder(b)).toBe(false);
+      grid.up();
+      expect(grid.level()).toBe('A');
+      // from inside a series: the filter kept aside for its overview does not come back
+      grid.setView('series');
+      grid.applyFilterNow('bessy');
+      grid.open(grid.items()[0]);
+      grid.openFolder(grid.levelBooks()[1]);
+      expect([grid.level(), grid.filterText(), grid.outerFilter()]).toEqual(['B/Bessy', '', null]);
+      const top = grid.items().length;
+      grid.openFolder(library().at(-1)!);
+      expect(grid.items()).toHaveLength(top); // no folder: nothing happens
+      expect(grid.canOpenFolder(library().at(-1)!)).toBe(false);
     });
 
     it('folders keep the filter when a folder is opened', async () => {

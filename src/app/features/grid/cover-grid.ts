@@ -561,9 +561,9 @@ export class CoverGrid {
       x = (i % l.cols) * l.cellWidth + l.cellWidth / 3;
       y = this.top() + Math.floor(i / l.cols) * l.rowHeight - this.scrollTop + l.rowHeight / 3;
     }
-    // inside the grid (menu ≈ 16 × 12 rem)
+    // inside the grid (menu ≈ 16 × 14 rem)
     x = Math.max(4, Math.min(x, rect.width - 260));
-    y = Math.max(this.top(), Math.min(y, rect.height - 200));
+    y = Math.max(this.top(), Math.min(y, rect.height - 230));
     this.menu.set({ item, x, y });
   }
 
@@ -611,6 +611,9 @@ export class CoverGrid {
         return;
       case 'series':
         this.store.filterSeries(book);
+        return;
+      case 'folder':
+        this.store.openFolder(book);
         return;
       case 'copy':
         return this.store.copyPath(book);
@@ -681,6 +684,13 @@ export class CoverGrid {
             if (!i) return false;
             if (i.kind === 'group') return i.group === 'series';
             return bookInfo(i.book).series !== null;
+          },
+        },
+        'book.openFolder': {
+          ...onBook('folder'),
+          enabled: () => {
+            const b = this.store.focused();
+            return b !== null && this.store.canOpenFolder(b);
           },
         },
       },

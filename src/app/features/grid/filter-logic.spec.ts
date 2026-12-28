@@ -7,11 +7,13 @@ import {
   isEmptyFilter,
   matchesFilter,
   parseFilter,
+  searchKey,
+  seriesFilter,
   wordKey,
 } from './filter-logic';
 import catalog from './filter-logic.cases.json';
 
-const key = (relPath: string) => relPath.normalize('NFC').toLowerCase();
+const key = searchKey;
 
 describe('filter-logic (catalog of the template + Unicode)', () => {
   for (const c of catalog.cases) {
@@ -32,6 +34,61 @@ describe('filter-logic (catalog of the template + Unicode)', () => {
     expect(isEmptyFilter(parseFilter('year:1990'))).toBe(false);
     expect(hasFieldTerms(parseFilter('series:a'))).toBe(true);
     expect(hasFieldTerms(parseFilter('a +b -c'))).toBe(false);
+  });
+});
+
+describe('filter-logic: umlauts and their spelling are the same', () => {
+  const files = [
+    'g/go/Die Goettin/[GER]_Die_Goettin_01.cbr',
+    'g/go/Die Göttin 02.cbz',
+    'g/go/Die Go\u0308ttin 03.cbz',
+    's/st/Straße 1.cbz',
+    's/st/Strasse 2.cbz',
+    'g/go/Gottfried 01.cbz',
+  ];
+  const hits = (filter: string) => {
+    const f = parseFilter(filter);
+    return files.filter((p) =>
+      matchesFilter(key(p), f, undefined, () => wordKey(key(p))),
+    ).length;
+  };
+
+  it.each([
+    ['göttin', 3],
+    ['goettin', 3],
+    ['GÖTTIN', 3],
+    ['go\u0308ttin', 3],
+    ['+göttin -"die göttin 02"', 2],
+    ['"die göttin"', 3],
+    ['"die goettin"', 3],
+    ['straße', 2],
+    ['strasse', 2],
+    ['gott', 1],
+  ])('%s → %i', (filter, count) => expect(hits(filter)).toBe(count));
+
+  it('fields, too', () => {
+    const b = book('x/1.cbz', { meta: { series: 'Die Göttin', writer: 'Jürgen Groß' } });
+    for (const f of ['series:goettin', 'series:göttin', 'writer:juergen', 'writer:gross']) {
+      expect(matchesFilter(filterKey(b), parseFilter(f), () => bookInfo(b)), f).toBe(true);
+    }
+  });
+});
+
+describe('filter-logic: the filter „Filter series“ writes', () => {
+  const words = (...paths: string[]) => paths.map((p) => wordKey(key(p)));
+
+  it('is the name as a phrase, readable as it is', () => {
+    expect(
+      seriesFilter('Die Göttin', words('g/Die Goettin/[GER]_Die_Goettin_01.cbr', 'g/Die Göttin 2')),
+    ).toBe('"Die Göttin"');
+    expect(seriesFilter('Saga', words('s/Saga/001.cbz'))).toBe('"Saga"');
+    expect(seriesFilter("L'Incal noir", words("L'Incal noir 1.cbz"))).toBe('"L\'Incal noir"');
+  });
+
+  it('is the field when a path does not say the name', () => {
+    expect(seriesFilter('Asterix', words('a/Asterix 1.cbz', 'x/abc.cbz'))).toBe('series:"Asterix"');
+    expect(seriesFilter('🦸', words('🦸 1.cbz'))).toBe('series:"🦸"');
+    expect(seriesFilter('Der "Held"', words('x.cbz'))).toBe('series:"Der Held"');
   });
 });
 

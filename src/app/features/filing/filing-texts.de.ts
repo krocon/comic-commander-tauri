@@ -13,7 +13,8 @@ export const FILING_TEXTS_DE: Translation<FilingTextsEn> = {
   },
   intro: {
     imports: 'Sieht sich die Bücher im Import-Ordner an und schlägt für jedes einen Platz vor.',
-    loose: 'Sucht Bücher, die neben den Ordnern der Sammlung liegen, und schlägt einen Ordner vor.',
+    loose:
+      'Sucht Bücher, die neben den Ordnern der Sammlung liegen oder je Band in einem eigenen Ordner („Godzilla 01“, „Godzilla 02“), und schlägt einen Ordner vor.',
     empty: 'Sucht Ordner, in denen keine Datei liegt.',
   },
   nothingChanges: 'Es ändert sich nichts, bevor du es sagst.',

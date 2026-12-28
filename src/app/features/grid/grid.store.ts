@@ -26,6 +26,7 @@ import {
   isEmptyFilter,
   matchesFilter,
   parseFilter,
+  seriesFilter,
   wordKey,
 } from './filter-logic';
 import { SettingsStore } from '../../core/settings/settings.store';
@@ -35,6 +36,7 @@ import {
   bookItems,
   breadcrumb,
   folderLevel,
+  folderPath,
   GridItem,
   GroupItem,
   groupBySeries,
@@ -461,12 +463,30 @@ export class GridStore {
     }
   }
 
-  /** `series:"…"` (design 011 E8); the cursor stays on the book (or its group). */
+  /** All volumes of the book's series ({@link seriesFilter}); the cursor stays on the book. */
   filterSeries(book: BookEntry): void {
-    const series = bookInfo(book).series;
+    const { series, seriesKey } = bookInfo(book);
     if (!series) return;
-    this.applyFilterNow(`series:"${series.replace(/"/gu, ' ').replace(/\s+/gu, ' ').trim()}"`);
+    const volumes = this.scan.books().filter((b) => bookInfo(b).seriesKey === seriesKey);
+    this.applyFilterNow(seriesFilter(series, [book, ...volumes].map(wordsOf)));
     this.focusOn(this.tileOf(book));
+  }
+
+  /** There is a folder to open: the book lies in one, and it is not the one shown. */
+  canOpenFolder(book: BookEntry): boolean {
+    const folder = folderPath(book);
+    return folder !== null && !(this.view() === 'folders' && this.level() === folder);
+  }
+
+  /** The folder view at the book's folder with everything in it – no filter; cursor on the book. */
+  openFolder(book: BookEntry): void {
+    const folder = folderPath(book);
+    if (folder === null) return;
+    this.setLevel(null);
+    this.applyFilterNow('');
+    this.view.set('folders');
+    this.level.set(folder);
+    this.focusOn(book.id);
   }
 
   /** Opens the reader on `book` within the books of the level (`]` / `[` follow this order). */

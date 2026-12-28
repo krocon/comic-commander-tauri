@@ -67,6 +67,7 @@ const EN = {
   download: 'Download',
   reveal: revealText(),
   filterSeries: 'Filter series',
+  openFolder: 'Open folder',
   copyPath: 'Copy path',
   copied: 'Path copied.',
   notCopied: 'The path could not be copied – a browser allows that over HTTPS only.',

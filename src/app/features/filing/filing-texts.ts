@@ -23,7 +23,8 @@ const EN = {
   } satisfies Record<FilingSource, string>,
   intro: {
     imports: 'Looks at the books in the import folder and proposes a place for each of them.',
-    loose: 'Looks for books that lie beside the folders of the library and proposes a folder.',
+    loose:
+      'Looks for books that lie beside the folders of the library, or each volume in a folder of its own (“Godzilla 01”, “Godzilla 02”), and proposes a folder.',
     empty: 'Looks for folders without any file in them.',
   } satisfies Record<FilingSource, string>,
   nothingChanges: 'Nothing changes until you say so.',

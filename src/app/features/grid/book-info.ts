@@ -38,6 +38,8 @@ const NUMBER_TOKEN = new RegExp(String.raw`(^|\s)(?:${MARKER}\s*)?(${NUM})(?=$|\
 const VOLUME = new RegExp(String.raw`(^|\s)(?:v|vol\.?|volume)\s*(\d{1,4})(?=$|\s|[-–:,])`, 'iu');
 /** Bounded runs: unbounded ones are cubic on a long name without `)` (review 011 #7). */
 const YEAR_IN_BRACKETS = /[([][^)\]]{0,80}?\b((?:19|20)\d{2})\b[^)\]]{0,80}[)\]]/u;
+/** A tag in front of the name (`[GER] Die Göttin 01`) with something to read behind it. */
+const LEADING_TAG = /^[([{][^)\]}]{0,80}[)\]}](?=[\s([{].*[\p{L}\p{N}])\s*/u;
 const EDGE = /^[\s\-–:.,_]+|[\s\-–:.,_]+$/gu;
 
 function tidy(s: string): string {
@@ -74,6 +76,12 @@ export function parseBookName(name: string, folder: string | null): NameInfo {
 
   const yearMatch = YEAR_IN_BRACKETS.exec(stem);
   const year = yearMatch ? Number(yearMatch[1]) : null;
+  // … and one in front of the name is passed over, as in Rust `filing/name.rs`
+  let tag = LEADING_TAG.exec(stem);
+  while (tag) {
+    stem = stem.substring(tag[0].length);
+    tag = LEADING_TAG.exec(stem);
+  }
   // tags in brackets end the interesting part: `(Verlag 2015) (digital)`
   const bracket = stem.search(/[([]/u);
   let core = bracket > 0 ? stem.substring(0, bracket) : stem;

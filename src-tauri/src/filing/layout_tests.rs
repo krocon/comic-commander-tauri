@@ -431,6 +431,72 @@ fn loose_books_are_those_beside_the_series_folders() {
 }
 
 #[test]
+fn a_folder_per_volume_is_no_folder_of_a_series() {
+    let mut l = learn(&[
+        "g/go/godzilla 01 carlsen/godzilla_01__carlsen___1998 .cbr",
+        "g/go/godzilla 01 carlsen/godzilla_01__carlsen___1998.cbr",
+        "g/go/godzilla 02 carlsen/godzilla_02__carlsen___1998.cbr",
+        "g/go/godzilla 07 carlsen/godzilla_07__carlsen___1998.cbr",
+        "g/go/Golden City/Golden City 01 - Raub.cbr",
+        "g/go/Golden City 09 - Das Banks-Re/Golden City 09 - Das Banks-Regime (Splitter).cbr",
+        // the only one of its series; years; a series called so
+        "g/go/Gorn 03 - Allein/Gorn 03 - Allein.cbr",
+        "g/go/Goofy 1979/Goofy 1979 - 01.cbr",
+        "g/go/Goofy 1980/Goofy 1980 - 01.cbr",
+        "s/sp/Spider-Man 2/Spider-Man 2 001.cbr",
+        "s/sp/Spider-Man 3/Spider-Man 3 001.cbr",
+        "s/sp/Spider-Man v4/Spider-Man_v4_001.cbr",
+        "d/di/Die 7 Leben des Falken/Die 7 Leben des Falken - 01 - Die Tote.cbr",
+        "d/di/Die 4 Musketiere/Die 4 Musketiere.cbr",
+        "x/xe/Xenon 1/Xenon 1 - Teil 1.cbr",
+        "x/xe/Xenon 1/Xenon 1 - Teil 2.cbr",
+        "x/xe/Xenon 2/Xenon 2 - Teil 1.cbr",
+        "x/xe/Xenon 2/Xenon 2 - Teil 2.cbr",
+        "s/sa/Saga 01/Saga 01.cbr",
+        "s/sa/Saga 01/Saga 02.cbr",
+        "s/sa/Saga 03/Saga 03.cbr",
+    ]);
+    let loose = |l: &Layout, p: &str| l.is_loose(&p.split('/').collect::<Vec<_>>(), None);
+    for p in [
+        "g/go/godzilla 01 carlsen",
+        "g/go/godzilla 02 carlsen",
+        "g/go/godzilla 07 carlsen",
+        "g/go/Golden City 09 - Das Banks-Re",
+    ] {
+        assert!(loose(&l, p), "{p}");
+    }
+    for p in [
+        "g/go/Golden City",
+        "g/go/Gorn 03 - Allein",
+        "g/go/Goofy 1979",
+        "s/sp/Spider-Man 2",
+        "s/sp/Spider-Man v4",
+        "d/di/Die 7 Leben des Falken",
+        "x/xe/Xenon 1",
+        "s/sa/Saga 01",
+        "s/sa/Saga 03",
+    ] {
+        assert!(!loose(&l, p), "{p}");
+    }
+    let first = "godzilla_01__carlsen___1998 .cbr";
+    assert_eq!(goes(&l, "", first), "+g/go/godzilla");
+    let target = l
+        .target(0, &name::parse(first), Hint::default(), None)
+        .unwrap();
+    l.remember(0, &target);
+    assert_eq!(
+        goes(&l, "", "godzilla_02__carlsen___1998.cbr"),
+        "+g/go/godzilla"
+    );
+    assert_eq!(
+        goes(&l, "", "Golden City 09 - Das Banks-Regime (Splitter).cbr"),
+        "g/go/Golden City"
+    );
+    // who wants no folders at all is not asked about them
+    assert!(!l.is_loose(&["g", "go", "godzilla 01 carlsen"], Some(Shape::Flat)));
+}
+
+#[test]
 fn a_series_whose_volumes_have_names_is_no_heap() {
     let mut paths: Vec<String> = (0..60)
         .map(|i| format!("Asterix/Asterix {}.cbz", word(i)))
@@ -479,6 +545,25 @@ fn real_library() {
             "{:?} {:?} skip {:?} by year {}",
             b.folder, b.shape, b.skip, b.by_year
         );
+    }
+    // folders of single volumes, and where their books go
+    let mut volumes: Vec<String> = Vec::new();
+    for p in &all {
+        let (f, n) = p.rsplit_once('/').unwrap_or(("", p));
+        let folders: Vec<&str> = f.split('/').collect();
+        if layout.is_loose(&folders, None)
+            && let Some(b) = layout.branch_of(&folders)
+        {
+            let t = layout.target(b, &name::parse(n), Hint::default(), None);
+            volumes.push(format!(
+                "{f} => {:?}",
+                t.map(|t| (t.known, t.folders.join("/")))
+            ));
+        }
+    }
+    println!("books in folders of one volume: {}", volumes.len());
+    for v in volumes.iter().step_by((volumes.len() / 60).max(1)) {
+        println!("  {v}");
     }
     // 1: a new volume of a series the library has
     let (mut right, mut seen) = (0, 0);

@@ -6,7 +6,9 @@
 //! - the **shape** of each: `a/ab/Series`, `a/Series`, `Series` or all books side by side;
 //! - which letter folder a name goes to, and which first words do not count (`Die`, `Der`);
 //! - whether magazines lie in one folder per year;
-//! - the folder every series already has.
+//! - the folder every series already has;
+//! - folders that hold a single volume of a series (`Godzilla 01 Carlsen` beside `Godzilla 02
+//!   Carlsen`): no folder of a series – their books are loose ([`volume_folders`]).
 
 use super::name::{self, Named};
 use serde::{Deserialize, Serialize};
@@ -163,6 +165,8 @@ pub struct Branch {
     seconds: HashMap<[Option<char>; 2], String>,
     skip: HashSet<String>,
     by_year: bool,
+    /// Folders of single volumes, joined with `/`: their books are loose.
+    volumes: HashSet<String>,
     /// `385 - Hexenzauber` is a folder of that name, not one called `Hexenzauber`.
     number_stays: bool,
     /// Several of one key: `Clever & Smart` beside `Clever und Smart`.
@@ -240,6 +244,7 @@ impl Branch {
             seconds: HashMap::new(),
             skip: HashSet::new(),
             by_year: false,
+            volumes: HashSet::new(),
             number_stays: false,
             series: HashMap::new(),
             bare: HashMap::new(),
@@ -277,8 +282,12 @@ impl Branch {
             }
         }
         b.learn_letters(&found, top.len());
+        b.volumes = volume_folders(&found);
         let mut habits = Habits::default();
         for (path, node) in &found {
+            if b.volumes.contains(&path.join("/")) {
+                continue;
+            }
             b.learn_folder(path, node, true, &mut habits);
         }
         b.by_year = habits.in_year * 2 > habits.dated;
@@ -830,6 +839,12 @@ impl Layout {
         if below.is_empty() && self.heaps.contains(top) {
             return true;
         }
+        if shape != Some(Shape::Flat) {
+            let folder = folders.join("/");
+            if self.branches.iter().any(|b| b.volumes.contains(&folder)) {
+                return true;
+            }
+        }
         let Some(b) = self
             .branches
             .iter()
@@ -848,6 +863,74 @@ impl Layout {
             _ => false,
         }
     }
+}
+
+/// The series (key) and the number a folder is called after, when every book in it is that one
+/// volume: `Golden City 09 - Das Banks-Regime`. A folder of a year is none.
+fn single_volume(folder: &str, node: &Node<'_>) -> Option<(String, String)> {
+    if !node.children.is_empty() || node.names.is_empty() {
+        return None;
+    }
+    let of = |file: &str| -> Option<(String, String, String)> {
+        let named = name::parse(file);
+        let (series, number) = (named.series.filter(|_| !named.number_first)?, named.number?);
+        let key = name::key(&series);
+        // `Die 7 Leben des Falken` is no volume of `Die`
+        (name::is_year(&number).is_none() && !ARTICLES.contains(&key.as_str())).then_some((
+            key,
+            number,
+            named.behind,
+        ))
+    };
+    // as a file name: the last dot of a folder is no extension
+    let (series, number, _) = of(&format!("{folder}.cbz"))?;
+    // the numbers behind that number, over all books
+    let mut others: BTreeSet<String> = BTreeSet::new();
+    for file in &node.names {
+        let (s, n, behind) = of(file)?;
+        if s != series || n != number {
+            return None;
+        }
+        let is_number =
+            |w: &str| w.bytes().all(|b| b.is_ascii_digit()) && name::is_year(w).is_none();
+        // `Spider-Man v2 001` is a number of the series `Spider-Man v2`
+        if behind.starts_with(|c: char| c.is_ascii_digit() || c == '#') {
+            let first = name::words(&behind).into_iter().next();
+            if first.is_some_and(|w| is_number(&w)) {
+                return None;
+            }
+        }
+        others.extend(name::words(&behind).into_iter().filter(|w| is_number(w)));
+    }
+    // `Die Trigan-Saga 2 - 01`, `… - 02`: a series, too
+    (others.len() < 2).then_some((series, number))
+}
+
+/// The folders in `found` that hold one volume each, joined with `/`: only with a sign that the
+/// series has more – another volume in a folder of its own, or a folder of the series beside it.
+fn volume_folders(found: &[(Vec<String>, &Node<'_>)]) -> HashSet<String> {
+    // the folder above and the series → numbers; and the folders there by key
+    let mut numbers: HashMap<(&[String], String), BTreeSet<String>> = HashMap::new();
+    let mut beside: HashSet<(&[String], String)> = HashSet::new();
+    let mut single = Vec::new();
+    for (path, node) in found {
+        let Some((folder, above)) = path.split_last() else {
+            continue;
+        };
+        beside.insert((above, name::key(folder)));
+        if let Some((series, number)) = single_volume(folder, node) {
+            numbers
+                .entry((above, series.clone()))
+                .or_default()
+                .insert(number);
+            single.push((path, (above, series)));
+        }
+    }
+    single
+        .into_iter()
+        .filter(|(_, series)| beside.contains(series) || numbers[series].len() > 1)
+        .map(|(path, _)| path.join("/"))
+        .collect()
 }
 
 fn caseless(folder: &str) -> String {

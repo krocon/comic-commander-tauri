@@ -26,6 +26,10 @@ pub struct Named {
     /// The text before the number, as a folder may be called; `None`: the name begins with its
     /// number and says nothing else.
     pub series: Option<String>,
+    /// The number behind the series – digits as written, without leading zeros, `None` for a year.
+    pub number: Option<String>,
+    /// What follows that number up to the first bracket: ` - Das Banks-Regime`.
+    pub behind: String,
     /// The number is a year or a month of one: `1988-12`, `12-1988`, `2018 05`.
     pub year: Option<u16>,
     /// The text up to the year, as a folder of that year may be called: `Superman - 1973`.
@@ -115,7 +119,7 @@ fn before_brackets(stem: &str) -> &str {
     }
 }
 
-fn is_year(n: &str) -> Option<u16> {
+pub fn is_year(n: &str) -> Option<u16> {
     (n.len() == 4 && (n.starts_with("19") || n.starts_with("20")))
         .then(|| n.parse().ok())
         .flatten()
@@ -247,6 +251,15 @@ pub fn parse(file_name: &str) -> Named {
     }
     let series = parts[..end].join(" ");
     let series = trim(&series);
+    let volume = parts[at].trim_start_matches(|c: char| !c.is_ascii_digit());
+    let digits = volume.len()
+        - volume
+            .trim_start_matches(|c: char| c.is_ascii_digit())
+            .len();
+    let volume = match volume[..digits].trim_start_matches('0') {
+        "" => "0",
+        n => n,
+    };
     let only_numbers = parts[..end]
         .iter()
         .all(|w| number_in(w).is_some() || is_marker(w));
@@ -276,6 +289,8 @@ pub fn parse(file_name: &str) -> Named {
     });
     Named {
         series: Some(series.to_owned()).filter(|s| !s.is_empty()),
+        number: year.is_none().then(|| volume.to_owned()),
+        behind: parts[at + 1..].join(" "),
         year,
         with_year,
         text,

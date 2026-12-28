@@ -110,6 +110,7 @@ export const ACTIONS: readonly ActionDef[] = [
   grid('book.download', 'Download'),
   grid('book.reveal', revealText()),
   grid('book.filterSeries', 'Filter series'),
+  grid('book.openFolder', 'Open folder'),
   grid('book.copyPath', 'Copy path'),
   // reader
   reader('reader.next', 'Next page', move),

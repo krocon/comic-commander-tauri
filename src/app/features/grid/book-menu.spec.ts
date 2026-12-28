@@ -60,7 +60,7 @@ describe('BookMenu', () => {
   it('in a browser the file actions give way to „Download“ (design 016 E7)', async () => {
     const { host, el, key } = await render('web');
     const labels = [...el.querySelectorAll('[role="menuitem"] span')].map((i) => i.textContent);
-    expect(labels).toEqual(['Read', 'Download', 'Filter series']);
+    expect(labels).toEqual(['Read', 'Download', 'Filter series', 'Open folder']);
     key('ArrowDown');
     key('Enter');
     expect(host.chosen()).toBe('download');

@@ -38,6 +38,7 @@ export function buildMenuModel(
       ? [a('book.download')]
       : [a('book.openExternal'), a('book.reveal'), a('book.copyPath')]),
     a('book.filterSeries'),
+    a('book.openFolder'),
     sep,
     a('app.generateThumbs'),
     a('app.findDuplicates'),
