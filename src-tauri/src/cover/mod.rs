@@ -212,6 +212,16 @@ impl CoverService {
         )
     }
 
+    /// The book `from` – as it was listed – lies at `to` now (design 022): its covers in the
+    /// sizes `dims` go along.
+    pub fn follow(&self, from: &crate::model::BookEntry, to: &Path, dims: &[ThumbsDim]) {
+        let modified_ms = from.modified_ms.unwrap_or(0);
+        for dim in dims {
+            let key = |p: &Path| cache::key(p, from.size, modified_ms, dim.width, dim.height);
+            self.cache.follow(&key(Path::new(&from.path)), &key(to));
+        }
+    }
+
     /// The cover of `book` if the cache has one – the largest of `dims`, never a sidecar (whoever
     /// made that image) and nothing too small to tell pages apart. Opens no book.
     pub fn cached(&self, book: &Path, dims: &[ThumbsDim]) -> Option<Vec<u8>> {

@@ -10,7 +10,7 @@ use crate::duplicates::model::Relation;
 use crate::duplicates::tests::{cbz_stored, plates, refs};
 use crate::jobs::filing::{Copy, Decision, Discard, FileBook, Step};
 
-fn server() -> (Fixture, String) {
+pub(in crate::app) fn server() -> (Fixture, String) {
     let f = fixture_with(true, |o, lib| {
         o.import_dir = Some(lib.join("_Imports"));
         o.duplicates_move_dir = Some(lib.join("_Dublicates"));
@@ -24,7 +24,7 @@ fn server() -> (Fixture, String) {
     (f, cat)
 }
 
-fn write(f: &Fixture, rel: &str, data: &[u8]) -> PathBuf {
+pub(in crate::app) fn write(f: &Fixture, rel: &str, data: &[u8]) -> PathBuf {
     let path = f.lib.join(rel);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, data).unwrap();
@@ -38,7 +38,10 @@ fn book(f: &Fixture, rel: &str, n: u32, width: u32) -> PathBuf {
 }
 
 /// Runs what `start` starts and returns its last event.
-fn finish(f: &Fixture, start: impl FnOnce(job::Sink) -> Result<String, FsError>) -> FilingEvent {
+pub(in crate::app) fn finish(
+    f: &Fixture,
+    start: impl FnOnce(job::Sink) -> Result<String, FsError>,
+) -> FilingEvent {
     let log = Arc::new(Mutex::new(Vec::new()));
     let l = log.clone();
     let id = start(Arc::new(move |e| lock(&l).push(e))).unwrap();
@@ -73,14 +76,15 @@ fn file_all(plan: &Plan) -> Orders {
             .collect(),
         groups: Vec::new(),
         discard: Discard::Delete,
+        folders: Vec::new(),
     }
 }
 
-fn code<T>(r: Result<T, FsError>) -> FsErrorCode {
+pub(in crate::app) fn code<T>(r: Result<T, FsError>) -> FsErrorCode {
     r.map(|_| ()).unwrap_err().code
 }
 
-fn quiet() -> job::Sink {
+pub(in crate::app) fn quiet() -> job::Sink {
     Arc::new(|_| {})
 }
 
@@ -214,6 +218,7 @@ fn a_new_scan_under_another_name_replaces_the_old_book() {
             }],
         }],
         discard: Discard::Delete,
+        folders: Vec::new(),
     };
     let end = finish(&f, |sink| f.core.start_filing(&plan.id, &orders, sink));
     let FilingEvent::Done { replaced, .. } = &end else {
@@ -263,6 +268,7 @@ fn empty_folders_are_removed_but_not_the_two_of_the_configuration() {
         file: Vec::new(),
         groups: Vec::new(),
         discard: Discard::Delete,
+        folders: Vec::new(),
     };
     let end = finish(&f, |sink| f.core.start_filing(&plan.id, &none, sink));
     let FilingEvent::Done {

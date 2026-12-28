@@ -72,6 +72,7 @@ pub fn status_of(code: FsErrorCode) -> StatusCode {
         | C::OtherDrive
         | C::ReadOnly
         | C::OldSetAside
+        | C::MovedPartly
         | C::MoveFailed => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
@@ -269,12 +270,18 @@ struct DedupeScript {
 struct FilingPlan {
     category_id: String,
     source: filing::Source,
-    /// For new folders; missing: as the library has it.
+    /// For new folders; missing: as the library has it. `regroup`: the order wanted, missing:
+    /// only what is there is looked at.
     #[serde(default)]
     layout: Option<Shape>,
+    /// `regroup` only: the id of a top folder, and whether the last run is taken back.
+    #[serde(default)]
+    area: Option<String>,
+    #[serde(default)]
+    undo: bool,
 }
 
-/// Books by id and branches by number: no path, no folder name.
+/// Books and folders by id and branches by number: no path, no folder name.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Filing {
@@ -282,11 +289,24 @@ struct Filing {
     file: Vec<filing::FileBook>,
     groups: Vec<filing::Decision>,
     discard: filing::Discard,
+    #[serde(default)]
+    folders: Vec<String>,
 }
 
 /// One line in the log per run that changed something – no path, no title.
-fn log_filing(event: &FilingEvent) -> Option<String> {
+/// `folders`: whole folders moved, not books.
+fn log_filing(event: &FilingEvent, folders: bool) -> Option<String> {
     match event {
+        FilingEvent::Done {
+            filed,
+            skipped,
+            folders_removed,
+            ..
+        } if folders => Some(format!(
+            "moved {} series folders, removed {folders_removed} empty folders, {} left",
+            filed.len(),
+            skipped.len()
+        )),
         FilingEvent::Done {
             filed,
             replaced,
@@ -552,12 +572,12 @@ pub async fn command(
         "start_filing_plan" if server.config.import_dir.is_some() => {
             let a = args!(FilingPlan);
             stream(&server, move |out| {
-                core.start_filing_plan(
-                    &a.category_id,
-                    a.source,
-                    a.layout,
-                    Arc::new(move |e| out.send(&e)),
-                )
+                let sink: filing::Sink = Arc::new(move |e| out.send(&e));
+                if a.source == filing::Source::Regroup {
+                    let area = a.area.as_deref();
+                    return core.start_regroup_plan(&a.category_id, area, a.layout, a.undo, sink);
+                }
+                core.start_filing_plan(&a.category_id, a.source, a.layout, sink)
             })
             .await
         }
@@ -571,13 +591,15 @@ pub async fn command(
                 file: a.file,
                 groups: a.groups,
                 discard: a.discard,
+                folders: a.folders,
             };
+            let folders = !orders.folders.is_empty();
             stream(&server, move |out| {
                 core.start_filing(
                     &a.plan_id,
                     &orders,
                     Arc::new(move |e| {
-                        if let Some(line) = log_filing(&e) {
+                        if let Some(line) = log_filing(&e, folders) {
                             println!("{line}");
                         }
                         out.send(&e);
@@ -1664,6 +1686,66 @@ mod tests {
         }
     }
 
+    /// Design 022: folders by the ids of the plan, an area by its id – and back again.
+    #[tokio::test]
+    async fn series_folders_change_their_order_by_id() {
+        let (t, cat) = importing_server().await;
+        let plan = async |more: Value| {
+            let mut ask = json!({ "categoryId": cat, "source": "regroup" });
+            for (k, v) in more.as_object().unwrap() {
+                ask[k] = v.clone();
+            }
+            let r = post("start_filing_plan", ask);
+            let all = frames(t.send(with_password(r, "s3cret")).await).await;
+            all.iter().find(|(_, d)| d["kind"] == "planned").unwrap().1["plan"].clone()
+        };
+        let first = plan(json!({})).await;
+        let area = &first["regroup"]["areas"][0];
+        assert_eq!(
+            (&area["name"], &area["shape"]),
+            (&json!("_deu"), &json!("letters2"))
+        );
+        assert_eq!(first["regroup"]["folders"], json!([]));
+        for bad in [
+            json!({ "layout": "flat" }),
+            json!({ "area": 7 }),
+            json!({ "to": "/etc" }),
+        ] {
+            let mut ask = json!({ "categoryId": cat, "source": "regroup" });
+            for (k, v) in bad.as_object().unwrap() {
+                ask[k] = v.clone();
+            }
+            let (status, e) = t.call_as("s3cret", "start_filing_plan", ask).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{e}");
+        }
+        let new = plan(json!({ "layout": "series", "area": area["id"] })).await;
+        let folders = new["regroup"]["folders"].as_array().unwrap();
+        let asterix = folders.iter().find(|f| f["to"] == "_deu/Asterix").unwrap();
+        assert_eq!(asterix["from"], "_deu/a/as/Asterix");
+        let order = |plan: &Value, folder: Value| {
+            json!({ "planId": plan["id"], "discard": "delete", "groups": [], "file": [],
+                "folders": [folder] })
+        };
+        let (status, _) = t
+            .call_as(
+                "s3cret",
+                "start_filing",
+                order(&new, json!("_deu/a/as/Asterix")),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "a path is no id");
+        let r = post("start_filing", order(&new, asterix["id"].clone()));
+        let done = done_of(&frames(t.send(with_password(r, "s3cret")).await).await);
+        assert_eq!(done["filed"], json!([asterix["id"]]), "{done}");
+        assert!(t.lib.join("_deu/Asterix").is_dir() && !t.lib.join("_deu/a").exists());
+        let back = plan(json!({ "undo": true })).await;
+        let folder = &back["regroup"]["folders"][0];
+        assert_eq!(folder["to"], "_deu/a/as/Asterix");
+        let r = post("start_filing", order(&back, folder["id"].clone()));
+        done_of(&frames(t.send(with_password(r, "s3cret")).await).await);
+        assert!(t.lib.join("_deu/a/as/Asterix").is_dir());
+    }
+
     #[test]
     fn the_log_line_names_no_book() {
         let end = FilingEvent::Done {
@@ -1677,8 +1759,12 @@ mod tests {
             cancelled: false,
         };
         assert_eq!(
-            log_filing(&end).unwrap(),
+            log_filing(&end, false).unwrap(),
             "filed 1 books, replaced 0, discarded 0 new copies, removed 2 empty folders, 0 left"
+        );
+        assert_eq!(
+            log_filing(&end, true).unwrap(),
+            "moved 1 series folders, removed 2 empty folders, 0 left"
         );
         let bytes = std::sync::atomic::AtomicU64::new(0);
         let progress = DedupeEvent::Progress {

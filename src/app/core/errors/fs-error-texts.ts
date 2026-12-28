@@ -41,6 +41,8 @@ const EN = {
   plan_expired: 'This plan is not valid any more – look again.',
   old_set_aside:
     'The old book is in the duplicates folder: the new one could not take its place, and it could not be moved back.',
+  moved_partly:
+    'Only a part of the folder could be moved: the rest is still at its old place. Look at both.',
   exports_full: 'The folder for scripts on the server is full – remove old ones there.',
   export_too_large: 'The script would be too large. Clean up a part of the copies first.',
   invalid_export: 'Please enter absolute paths, like /mnt/user/Comics.',

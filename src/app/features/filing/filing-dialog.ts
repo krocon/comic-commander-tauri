@@ -18,6 +18,7 @@ import { Modal } from '../../shared/dialog/modal';
 import { Choice, FilingRow, targetOf, Why } from './filing-rules';
 import { FILING_TEXTS } from './filing-texts';
 import { FilingStore } from './filing.store';
+import { RegroupPlanView } from './regroup-plan';
 
 type Layout = SettingsValues['filing.layout'];
 
@@ -55,13 +56,14 @@ function choiceOf(value: string): Choice {
 }
 
 /**
- * Importing, grouping and removing empty folders (design 021 E6): the look at what there is to
+ * Importing, grouping, removing empty folders (design 021 E6), another order of the series
+ * folders (022): the look at what there is to
  * do, the plan – every book with what would happen to it, to be changed by the user –, one
  * button that carries it out, and what happened. Closing the dialog stops nothing.
  */
 @Component({
   selector: 'app-filing-dialog',
-  imports: [Modal],
+  imports: [Modal, RegroupPlanView],
   templateUrl: './filing-dialog.html',
   styleUrl: './filing-dialog.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -116,7 +118,16 @@ export class FilingDialog {
 
   protected readonly nothing = computed(() => {
     const plan = this.store.plan();
+    if (plan?.regroup) return plan.regroup.folders.length === 0;
     return plan !== null && plan.items.length === 0 && plan.folders.length === 0;
+  });
+
+  protected readonly applyLabel = computed(() => {
+    const plan = this.store.plan();
+    if (plan?.regroup) return plan.regroup.undo ? this.t.apply.back : this.t.apply.regroup;
+    return this.store.source() === 'empty'
+      ? this.t.apply.folders(plan?.folders.length ?? 0)
+      : this.t.apply.books;
   });
 
   protected readonly counts = computed(() => {
@@ -177,7 +188,8 @@ export class FilingDialog {
   }
 
   protected because(s: DedupeSkipped): string {
-    const own: Partial<Record<FsErrorCode, string>> = this.t.skippedBecause;
+    const own: Partial<Record<FsErrorCode, string>> =
+      this.store.source() === 'regroup' ? this.t.folderBecause : this.t.skippedBecause;
     return own[s.code] ?? describeFsError({ code: s.code, message: '' });
   }
 

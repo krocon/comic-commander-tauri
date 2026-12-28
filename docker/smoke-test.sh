@@ -222,6 +222,44 @@ expected="./a/as/Asterix/Asterix 01.cbz
 ./s/sc/Die Schlümpfe/Die Schlümpfe 01.cbz"
 [ "$found" = "$expected" ] || fail "after the import: $found"
 [ -f "$WORK/lib/_Imports/.cc-imports" ] || fail "the import folder is not marked"
+
+step "series folders in another order, and back"
+python3 - "$BASE" "$WORK/lib" <<'PY' || { docker logs "$IMPORT_NAME" 2>&1 | tail -20 >&2; fail "regroup"; }
+import base64, json, os, sys, urllib.request
+
+def api(command, args):
+    r = urllib.request.Request(f"{sys.argv[1]}/api/{command}", json.dumps(args).encode(), {
+        "content-type": "application/json", "x-cc-request": "1",
+        "authorization": "Basic " + base64.b64encode(b"anyone:s3cret pass").decode()})
+    return urllib.request.urlopen(r, timeout=60).read().decode()
+def last(stream, kind):
+    events = [json.loads(l[6:]) for l in stream.splitlines() if l.startswith("data: ")]
+    found = [e for e in events if isinstance(e, dict) and e.get("kind") == kind]
+    assert found, events[-3:]
+    return found[-1]
+def tree():
+    return sorted(os.path.relpath(os.path.join(d, f), sys.argv[2])
+                  for d, _, files in os.walk(sys.argv[2]) for f in files if not f.startswith(".cc-"))
+
+cat = json.loads(api("load_categories", {}))["config"]["categories"][0]["id"]
+def plan(**more):
+    return last(api("start_filing_plan", {"categoryId": cat, "source": "regroup", **more}), "planned")["plan"]
+def apply(p):
+    folders = [f["id"] for f in p["regroup"]["folders"] if not f["taken"]]
+    done = last(api("start_filing", {"planId": p["id"], "file": [], "groups": [], "discard": "delete", "folders": folders}), "done")
+    assert len(done["filed"]) == 4 and not done["skipped"], done
+    return done
+
+before = tree()
+first = plan()
+assert first["branches"][0]["shape"] == "letters2" and first["regroup"]["last"] is None, first
+apply(plan(layout="series"))
+assert "Die Schlümpfe/Die Schlümpfe 01.cbz" in tree() and not os.path.exists(f"{sys.argv[2]}/a"), tree()
+assert plan()["regroup"]["last"]["folders"] == 4
+apply(plan(undo=True))
+assert tree() == before, tree()
+assert plan()["regroup"]["last"] is None
+PY
 docker rm -f "$IMPORT_NAME" >/dev/null
 
 echo "ok: $IMAGE"

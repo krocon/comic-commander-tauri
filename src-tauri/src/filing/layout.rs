@@ -13,6 +13,9 @@
 use super::name::{self, Named};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use unicode_normalization::UnicodeNormalization;
+
+pub mod regroup;
 
 /// One listed book: the folders it lies in below the category, and its name.
 #[derive(Debug, Clone)]
@@ -80,9 +83,10 @@ impl<'a> Node<'a> {
     }
 }
 
-/// What a letter stands for in a folder name: `a`–`z`, a digit, or `None` for the rest.
+/// What a letter stands for in a folder name: `a`–`z`, a digit, or `None` for the rest. An
+/// accent of its own (NFD, as a Mac writes it) belongs to the letter before it.
 fn letters(text: &str) -> [Option<char>; 2] {
-    let mut chars = text.chars();
+    let mut chars = text.nfc();
     [
         chars.next().and_then(name::letter),
         chars.next().and_then(name::letter),
@@ -91,13 +95,13 @@ fn letters(text: &str) -> [Option<char>; 2] {
 
 /// `a`, `Z`, `_`, `#`, `0-9`.
 fn is_first(folder: &str) -> bool {
-    let n = folder.chars().count();
+    let n = folder.nfc().count();
     n == 1 || (n <= 3 && !folder.chars().any(char::is_alphabetic))
 }
 
 /// `ab` below `a`; `_m`, `__` below `_`.
 fn is_second(first: &str, folder: &str) -> bool {
-    folder.chars().count() == 2 && letters(first)[0] == letters(folder)[0]
+    folder.nfc().count() == 2 && letters(first)[0] == letters(folder)[0]
 }
 
 /// The shape of what lies in `node`, and in how many series folders.
@@ -934,7 +938,6 @@ fn volume_folders(found: &[(Vec<String>, &Node<'_>)]) -> HashSet<String> {
 }
 
 fn caseless(folder: &str) -> String {
-    use unicode_normalization::UnicodeNormalization;
     folder.nfc().flat_map(char::to_lowercase).collect()
 }
 

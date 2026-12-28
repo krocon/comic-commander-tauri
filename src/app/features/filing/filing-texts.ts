@@ -20,12 +20,15 @@ const EN = {
     imports: 'Import new comics',
     loose: 'Group loose comics',
     empty: 'Remove empty folders',
+    regroup: 'Regroup comics',
   } satisfies Record<FilingSource, string>,
   intro: {
     imports: 'Looks at the books in the import folder and proposes a place for each of them.',
     loose:
       'Looks for books that lie beside the folders of the library, or each volume in a folder of its own (“Godzilla 01”, “Godzilla 02”), and proposes a folder.',
     empty: 'Looks for folders without any file in them.',
+    regroup:
+      'Brings the folders of the series into another order. Whole folders move, with everything in them; their names stay.',
   } satisfies Record<FilingSource, string>,
   nothingChanges: 'Nothing changes until you say so.',
   importFolder: (dir: string) => `Import folder: ${dir}`,
@@ -53,6 +56,7 @@ const EN = {
     imports: 'The import folder holds no books.',
     loose: 'All books lie in the folders of the library.',
     empty: 'There are no empty folders.',
+    regroup: 'All series folders lie in this order already.',
   } satisfies Record<FilingSource, string>,
   // --- the plan ---
   layoutLabel: 'New folders',
@@ -113,6 +117,47 @@ const EN = {
   mountPoints:
     'The place of a drive that is not mounted at the moment looks empty, too: check the list for one.',
   folderCount: (count: number) => `Empty, with the empty folders in them: ${folders(count)}`,
+  // --- series folders in another order (design 022) ---
+  areaLabel: 'Part of the library',
+  wholeCategory: 'The whole category',
+  area: (name: string, count: number) => `${name} (${books(count)})`,
+  shapeLabel: 'New order',
+  chooseShape: 'Please choose',
+  askShape: 'Choose the new order: the list of folders comes next, before anything moves.',
+  lastRun: (count: number, area: string, shape: string, when: string) =>
+    `Last run: ${folders(count)}${area ? ` of ${area}` : ''} to ${shape}, ${when}.`,
+  undo: 'Undo…',
+  undoing: 'The folders go back to where the last run took them from.',
+  notBack: 'Not back',
+  nothingBack: 'Nothing of the last run can be taken back.',
+  filterFolders: 'Filter the folders',
+  allFolders: 'All',
+  moveFolder: (from: string, to: string) => `Move ${from} to ${to}`,
+  bookCount: (count: number) => books(count),
+  takenFolder: (count: number) => `${books(count)} – something is there already, so it stays`,
+  regroupSummary: (count: number, bookCount: number) =>
+    count === 0 ? 'No folder is chosen.' : `${folders(count)} with ${books(bookCount)} to move`,
+  regroupStays: 'What stays as it is',
+  there: (count: number) =>
+    count === 1 ? '1 folder lies right already' : `${n(count)} folders lie right already`,
+  loose: (count: number) => (count === 1 ? '1 loose book' : `${n(count)} loose books`),
+  others: (count: number, bookCount: number) =>
+    `${count === 1 ? '1 other folder' : `${n(count)} other folders`} with ${books(bookCount)}`,
+  regrouped: (count: number) =>
+    count === 1 ? '1 series folder moved.' : `${n(count)} series folders moved.`,
+  lettersRemoved: (count: number) =>
+    count === 1
+      ? '1 letter folder was empty then and is gone.'
+      : `${n(count)} letter folders were empty then and are gone.`,
+  skippedFolders: (count: number) => `Left where they are: ${folders(count)}`,
+  unknownFolder: 'A folder',
+  folderBecause: {
+    already_exists: 'Something with this name is there already.',
+    not_found: 'The folder is gone.',
+    plan_expired: 'The folder has changed since the look.',
+    other_drive: 'It would go to another drive – folders are only moved, never copied.',
+    move_failed: 'The folder could not be moved.',
+  } satisfies Partial<Record<FsErrorCode, string>> as Partial<Record<FsErrorCode, string>>,
   // --- carrying it out ---
   summary: (file: number, newFolders: number, replace: number, stay: number) =>
     [
@@ -130,7 +175,12 @@ const EN = {
     count === 1
       ? '1 new copy moves to the duplicates folder.'
       : `${n(count)} new copies move to the duplicates folder.`,
-  apply: { books: 'Carry out', folders: (count: number) => `Remove ${folders(count)}` },
+  apply: {
+    books: 'Carry out',
+    regroup: 'Move the folders',
+    back: 'Move them back',
+    folders: (count: number) => `Remove ${folders(count)}`,
+  },
   done: (filed: number, replaced: number, discarded: number) =>
     [
       `${books(filed)} filed`,

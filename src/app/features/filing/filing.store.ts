@@ -2,7 +2,15 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { DedupeSkipped } from '../../core/duplicates/duplicates.models';
 import { FsError, toFsError } from '../../core/errors/fs-error';
 import { FilingApi } from '../../core/filing/filing-api';
-import { FilingEvent, FilingPlan, FilingSource, FilingStep } from '../../core/filing/filing.models';
+import {
+  FilingEvent,
+  FilingOrders,
+  FilingPlan,
+  FilingSource,
+  FilingStep,
+  RegroupAsk,
+  RegroupShape,
+} from '../../core/filing/filing.models';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { SettingsValues } from '../../core/settings/settings.models';
 import { CategoriesStore } from '../categories/categories.store';
@@ -30,6 +38,12 @@ export interface FilingProgress {
 }
 
 export type FilingResult = Omit<Extract<FilingEvent, { kind: 'done' }>, 'kind'>;
+
+interface Asked extends RegroupAsk {
+  shape: RegroupShape | null;
+}
+
+const NOTHING_ASKED: Asked = { area: null, shape: null, undo: false };
 
 /** Runs that change nothing: no word about them. */
 const isEmpty = (r: FilingResult) =>
@@ -87,10 +101,22 @@ export class FilingStore {
     const plan = this.plan();
     return plan ? suggest(plan, this.rules()) : [];
   });
+  readonly regroup = computed(() => this.plan()?.regroup ?? null);
+  /** Series folders that stay although they could move. */
+  private readonly left = signal<ReadonlySet<string>>(new Set());
+  /** The ids of the series folders to move. */
+  readonly folders = computed<ReadonlySet<string>>(() => {
+    const left = this.left();
+    const all = this.regroup()?.folders ?? [];
+    return new Set(all.filter((f) => !f.taken && !left.has(f.id)).map((f) => f.id));
+  });
+  /** What the next look at the series folders is about. */
+  private asked: Asked = NOTHING_ASKED;
   readonly settled = computed(() => settle(this.rows(), this.chosen(), this.discard()));
   /** There is something to carry out. */
   readonly ready = computed(() => {
     const plan = this.plan();
+    if (plan?.regroup) return this.folders().size > 0;
     const { file, replace, discard } = this.settled();
     return plan !== null && file + replace + discard + plan.folders.length > 0;
   });
@@ -143,6 +169,7 @@ export class FilingStore {
         return;
       }
     }
+    this.asked = NOTHING_ASKED;
     await this.look(source);
   }
 
@@ -151,6 +178,13 @@ export class FilingStore {
     const category = this.categories.active()?.id;
     if (this.running() || !category) return;
     this.source.set(source);
+    if (source === 'regroup') {
+      const { shape, area, undo } = this.asked;
+      await this.start('planning', (sink) =>
+        this.api.startPlan(category, source, undo ? null : shape, sink, { area, undo }),
+      );
+      return;
+    }
     const layout = this.layout();
     await this.start('planning', (sink) =>
       this.api.startPlan(category, source, layout === 'auto' ? null : layout, sink),
@@ -161,7 +195,11 @@ export class FilingStore {
   async apply(): Promise<void> {
     const plan = this.plan();
     if (this.phase() !== 'planned' || !plan || !this.ready()) return;
-    const { orders } = this.settled();
+    const orders: FilingOrders = plan.regroup
+      ? { file: [], groups: [], discard: 'delete', folders: [...this.folders()] }
+      : this.settled().orders;
+    // what was taken back is over; the rest of a new order is looked at again
+    if (plan.regroup?.undo) this.asked = NOTHING_ASKED;
     await this.start('filing', (sink) => this.api.start(plan.id, orders, sink));
   }
 
@@ -195,6 +233,37 @@ export class FilingStore {
   async setLayout(layout: SettingsValues['filing.layout']): Promise<void> {
     this.settings.set('filing.layout', layout);
     if (this.phase() === 'planned') await this.look();
+  }
+
+  /** Whether these series folders move; one whose place is taken never does. */
+  toggleFolders(ids: readonly string[], on: boolean): void {
+    this.left.update((old) => {
+      const next = new Set(old);
+      for (const id of ids) {
+        if (on) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  }
+
+  /** Another top folder, or all (`null`): what is there is looked at again. */
+  setRegroupArea(area: string | null): Promise<void> {
+    return this.askAgain({ area, undo: false });
+  }
+
+  setRegroupShape(shape: RegroupShape): Promise<void> {
+    return this.askAgain({ shape, undo: false });
+  }
+
+  /** A plan that takes the last run back – or not after all. */
+  takeBack(undo = true): Promise<void> {
+    return this.askAgain({ ...NOTHING_ASKED, undo });
+  }
+
+  private askAgain(change: Partial<Asked>): Promise<void> {
+    this.asked = { ...this.asked, ...change };
+    return this.look('regroup');
   }
 
   setDiscard(discard: SettingsValues['filing.discard']): void {
@@ -234,6 +303,7 @@ export class FilingStore {
     if (phase === 'planning') {
       this.plan.set(null);
       this.chosen.set(new Map());
+      this.left.set(new Set());
     }
   }
 
@@ -270,6 +340,11 @@ export class FilingStore {
       case 'planned':
         this.plan.set(e.plan);
         this.source.set(e.plan.source);
+        if (e.plan.regroup) {
+          const { area, shape, undo } = e.plan.regroup;
+          // the server knows no such order: no folders
+          this.asked = { area, shape: shape === 'flat' ? null : shape, undo };
+        }
         this.phase.set('planned');
         break;
       case 'done':
@@ -302,9 +377,10 @@ export class FilingStore {
     if (categoryId) this.changed.set({ categoryId });
   }
 
-  /** The name of a book of the plan; a run joined later knows none. */
+  /** The name of a book (or series folder) of the plan; a run joined later knows none. */
   nameOf(s: DedupeSkipped): string | null {
     const plan = this.plan();
+    if (plan?.regroup) return plan.regroup.folders.find((f) => f.id === s.bookId)?.from ?? null;
     const all = [...(plan?.items ?? []), ...(plan?.partners ?? [])];
     return all.find((x) => x.book.id === s.bookId)?.book.name ?? null;
   }

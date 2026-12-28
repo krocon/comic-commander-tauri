@@ -42,6 +42,8 @@ describe('menu model', () => {
       expect(ids).toEqual(
         expect.arrayContaining(['app.importBooks', 'app.groupBooks', 'app.removeEmptyFolders']),
       );
+      // right below „Group loose comics“ (design 022)
+      expect(ids[ids.indexOf('app.groupBooks') + 1]).toBe('app.regroupBooks');
       for (const desktop of [
         'app.quit',
         'app.defaultApp',

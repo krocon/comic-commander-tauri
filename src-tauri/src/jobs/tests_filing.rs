@@ -7,13 +7,13 @@ use crate::duplicates::tests::{cbz_stored, plates, refs};
 use crate::paths::rel_display;
 use std::collections::BTreeSet;
 
-struct Lib {
+pub(super) struct Lib {
     _tmp: tempfile::TempDir,
-    base: PathBuf,
-    imports: PathBuf,
-    duplicates: PathBuf,
+    pub(super) base: PathBuf,
+    pub(super) imports: PathBuf,
+    pub(super) duplicates: PathBuf,
     /// The category, in natural order.
-    extensions: Vec<String>,
+    pub(super) extensions: Vec<String>,
 }
 
 /// `_deu` by letters, `_eng` by series; the folders `_Imports` and `_Dublicates`.
@@ -30,7 +30,7 @@ const SHELF: &[&str] = &[
 ];
 
 impl Lib {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let tmp = tempfile::tempdir().unwrap();
         let base = fs::canonicalize(tmp.path()).unwrap().join("Größe 🦸");
         fs::create_dir(&base).unwrap();
@@ -50,7 +50,7 @@ impl Lib {
         lib
     }
 
-    fn write(&self, rel: &str, data: &[u8]) -> PathBuf {
+    pub(super) fn write(&self, rel: &str, data: &[u8]) -> PathBuf {
         let path = self.base.join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, data).unwrap();
@@ -65,7 +65,7 @@ impl Lib {
         path
     }
 
-    fn setting(&self) -> Setting<'_> {
+    pub(super) fn setting(&self) -> Setting<'_> {
         Setting {
             base: &self.base,
             imports: Some(&self.imports),
@@ -101,7 +101,7 @@ impl Lib {
     }
 
     /// All files and folders without the markers.
-    fn tree(&self) -> BTreeSet<String> {
+    pub(super) fn tree(&self) -> BTreeSet<String> {
         fn walk(dir: &Path, base: &Path, out: &mut BTreeSet<String>) {
             for e in fs::read_dir(dir).unwrap() {
                 let p = e.unwrap().path();
@@ -119,7 +119,7 @@ impl Lib {
         out
     }
 
-    fn has(&self, rel: &str) -> bool {
+    pub(super) fn has(&self, rel: &str) -> bool {
         self.base.join(rel).symlink_metadata().is_ok()
     }
 }
@@ -226,11 +226,12 @@ fn goes(p: &Prepared, name: &str) -> String {
     }
 }
 
-fn no_orders() -> Orders {
+pub(super) fn no_orders() -> Orders {
     Orders {
         file: Vec::new(),
         groups: Vec::new(),
         discard: Discard::Delete,
+        folders: Vec::new(),
     }
 }
 
@@ -386,6 +387,7 @@ fn a_discarded_copy_can_go_to_the_duplicates_folder_instead() {
             &[("copy.cbz", Relation::Identical)],
         )],
         discard: Discard::Move,
+        folders: Vec::new(),
         file: vec![],
     };
     assert_eq!(run(&lib, &p, &orders).discarded, ["copy.cbz"]);
@@ -784,6 +786,7 @@ fn orders_that_do_not_fit_the_plan_are_refused() {
         file: vec![file(new, 0)],
         groups: vec![decide(&p, "Asterix 05.cbz", &[(new, same)])],
         discard: Discard::Delete,
+        folders: Vec::new(),
     };
     assert!(code(orders).is_some());
     // without a duplicates folder nothing is replaced

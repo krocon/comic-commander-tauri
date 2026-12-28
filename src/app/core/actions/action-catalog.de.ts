@@ -13,6 +13,7 @@ export const ACTION_LABELS_DE: Record<string, string> = {
   'app.showDuplicates': 'Duplikate zeigen',
   'app.importBooks': 'Neue Comics importieren …',
   'app.groupBooks': 'Lose Comics gruppieren …',
+  'app.regroupBooks': 'Comics neu gruppieren …',
   'app.removeEmptyFolders': 'Leere Ordner löschen …',
   'app.settings': 'Einstellungen …',
   'app.defaultApp': 'Als Standard-App für Comics festlegen …',

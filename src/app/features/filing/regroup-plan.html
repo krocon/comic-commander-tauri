@@ -1,0 +1,97 @@
+@let r = store.regroup()!;
+@if (r.undo) {
+  <p class="undoing" role="note">
+    <span>{{ t.undoing }}</span>
+    <button type="button" class="btn" (click)="store.takeBack(false)">{{ t.notBack }}</button>
+  </p>
+} @else {
+  @if (lastRun(); as last) {
+    <p class="undoing">
+      <span>{{ last }}</span>
+      <button type="button" class="btn" (click)="store.takeBack()">{{ t.undo }}</button>
+    </p>
+  }
+  <div class="settings">
+    @if (r.areas.length) {
+      <label>
+        <span>{{ t.areaLabel }}</span>
+        <select class="input" data-setting="area" (change)="onArea($event)">
+          <option value="" [selected]="r.area === null">{{ t.wholeCategory }}</option>
+          @for (a of r.areas; track a.id) {
+            <option [value]="a.id" [selected]="a.id === r.area">
+              {{ t.area(a.name, a.books) }}
+            </option>
+          }
+        </select>
+      </label>
+    }
+    <label>
+      <span>{{ t.shapeLabel }}</span>
+      <select class="input" data-setting="shape" (change)="onShape($event)">
+        @if (!r.shape) {
+          <option value="" selected>{{ t.chooseShape }}</option>
+        }
+        @for (s of shapes; track s) {
+          <option [value]="s" [selected]="s === r.shape">{{ t.layout[s] }}</option>
+        }
+      </select>
+    </label>
+  </div>
+}
+@if (!r.shape && !r.undo) {
+  <p class="intro">{{ t.askShape }}</p>
+} @else if (!r.folders.length) {
+  <p class="plan-nothing" role="status">{{ r.undo ? t.nothingBack : t.nothing.regroup }}</p>
+} @else {
+  <div class="bar">
+    <label>
+      <input
+        type="checkbox"
+        data-all
+        [checked]="allChecked()"
+        [indeterminate]="someChecked()"
+        (change)="onAll()"
+      />
+      <span>{{ t.allFolders }}</span>
+    </label>
+    <input
+      type="search"
+      class="input"
+      data-filter
+      [attr.aria-label]="t.filterFolders"
+      [placeholder]="t.filterFolders"
+      [value]="filter()"
+      (input)="onFilter($event)"
+    />
+  </div>
+  <div class="list">
+    <ul class="moves">
+      @for (f of shown(); track f.id) {
+        <li>
+          <label [class.taken]="f.taken">
+            <input
+              type="checkbox"
+              [attr.aria-label]="t.moveFolder(f.from, f.to)"
+              [checked]="store.folders().has(f.id)"
+              [disabled]="f.taken"
+              (change)="onFolder(f, $event)"
+            />
+            <span class="places">
+              <span>{{ f.from }}</span>
+              <span aria-hidden="true"> → </span>
+              <span>{{ f.to }}</span>
+            </span>
+            <span class="note">{{ f.taken ? t.takenFolder(f.books) : t.bookCount(f.books) }}</span>
+          </label>
+        </li>
+      }
+    </ul>
+    @if (more()) {
+      <button type="button" class="btn" (click)="showMore()">{{ t.showMore(more()) }}</button>
+    }
+  </div>
+  <p class="summary" role="status">{{ summary() }}</p>
+}
+@if (stays().length) {
+  <p class="intro">{{ t.regroupStays }}: {{ stays().join(' · ') }}</p>
+}

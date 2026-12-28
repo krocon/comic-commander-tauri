@@ -7,8 +7,11 @@ import { BookEntry } from '../scan/scan.models';
  * `jobs/filing.rs` and `filing/layout.rs` (serde camelCase).
  */
 
-/** New books of the import folder, loose books of the library, or folders without books. */
-export type FilingSource = 'imports' | 'loose' | 'empty';
+/**
+ * New books of the import folder, loose books of the library, folders without books, or folders
+ * of series that lie in another order than the one wanted (design 022).
+ */
+export type FilingSource = 'imports' | 'loose' | 'empty' | 'regroup';
 
 /** How series lie in a branch: `a/ab/Series`, `a/Series`, `Series`, or all books in one folder. */
 export type FilingShape = 'letters2' | 'letters1' | 'series' | 'flat';
@@ -64,6 +67,64 @@ export interface FilingPlan {
   unseen: number;
   /** There is a duplicates folder: an old book may be replaced. */
   canReplace: boolean;
+  /** Of `regroup` only. */
+  regroup: RegroupPlan | null;
+}
+
+/** An order series folders can be brought into. */
+export type RegroupShape = Exclude<FilingShape, 'flat'>;
+
+/** A top folder with an order of its own. */
+export interface RegroupArea {
+  id: string;
+  name: string;
+  shape: FilingShape;
+  books: number;
+}
+
+export interface RegroupFolder {
+  id: string;
+  /** For display only, like `to`. */
+  from: string;
+  to: string;
+  books: number;
+  /** Something is at `to`, or on the way there: it stays. */
+  taken: boolean;
+}
+
+/** The run that can be taken back. */
+export interface RegroupLast {
+  folders: number;
+  /** The top folder; '' = all of the category. */
+  area: string;
+  shape: FilingShape;
+  startedMs: number;
+}
+
+/** Series folders, old → new (design 022, = Rust `jobs/filing/regroup.rs`). */
+export interface RegroupPlan {
+  /** None: the category is one order. */
+  areas: RegroupArea[];
+  /** The id of the chosen one; `null`: all. */
+  area: string | null;
+  /** The order wanted; `null`: only what is there was looked at. */
+  shape: FilingShape | null;
+  /** The folders go back to where the last run took them from. */
+  undo: boolean;
+  folders: RegroupFolder[];
+  /** Folders that lie right already. */
+  there: number;
+  /** Books beside the folders, folders that are none of a series, the books in them: they stay. */
+  loose: number;
+  others: number;
+  otherBooks: number;
+  last: RegroupLast | null;
+}
+
+/** What a look at the order of series folders is about. */
+export interface RegroupAsk {
+  area: string | null;
+  undo: boolean;
 }
 
 export type FilingEvent =
@@ -100,4 +161,6 @@ export interface FilingOrders {
   file: { bookId: string; branch: number }[];
   groups: { keep: string; remove: { bookId: string; relation: 'identical' | 'scan' }[] }[];
   discard: FilingDiscard;
+  /** Of `regroup`: the ids of the folders to move. */
+  folders?: string[];
 }

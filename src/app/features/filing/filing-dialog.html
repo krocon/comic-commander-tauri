@@ -31,7 +31,12 @@
       @if (store.kept()) {
         <p role="status">{{ t.keptPlan }}</p>
       }
-      @if (source !== 'empty') {
+      @if (source === 'regroup' && order()) {
+        <p class="intro">{{ t.order(order()) }}</p>
+      }
+      @if (plan.regroup) {
+        <app-regroup-plan />
+      } @else if (source !== 'empty') {
         <div class="settings">
           <label>
             <span>{{ t.layoutLabel }}</span>
@@ -64,7 +69,9 @@
           <p class="intro">{{ t.order(order()) }}</p>
         }
       }
-      @if (nothing()) {
+      @if (plan.regroup) {
+        <!-- its own words, see regroup-plan.html -->
+      } @else if (nothing()) {
         <p role="status">{{ t.nothing[source] }}</p>
       } @else {
         <div class="plan">
@@ -165,7 +172,7 @@
             [disabled]="!store.ready()"
             (click)="store.apply()"
           >
-            {{ source === 'empty' ? t.apply.folders(plan.folders.length) : t.apply.books }}
+            {{ applyLabel() }}
           </button>
         }
       </div>
@@ -176,11 +183,19 @@
         @if (r.cancelled) {
           <p>{{ t.stopped }}</p>
         }
-        @if (source !== 'empty') {
+        @if (source === 'regroup') {
+          <p>{{ t.regrouped(r.filed.length) }}</p>
+        } @else if (source !== 'empty') {
           <p>{{ t.done(r.filed.length, r.replaced.length, r.discarded.length) }}</p>
         }
         @if (r.foldersRemoved || source === 'empty') {
-          <p>{{ t.foldersRemoved(r.foldersRemoved) }}</p>
+          <p>
+            {{
+              source === 'regroup'
+                ? t.lettersRemoved(r.foldersRemoved)
+                : t.foldersRemoved(r.foldersRemoved)
+            }}
+          </p>
         }
         @if (r.foldersLeft) {
           <p>{{ t.foldersLeft(r.foldersLeft) }}</p>
@@ -190,10 +205,17 @@
         }
       </div>
       @if (r.skipped.length) {
-        <p>{{ t.skipped(r.skipped.length) }}</p>
+        <p>
+          {{
+            source === 'regroup' ? t.skippedFolders(r.skipped.length) : t.skipped(r.skipped.length)
+          }}
+        </p>
         <ul class="folders">
           @for (x of r.skipped; track $index) {
-            <li>{{ store.nameOf(x) ?? t.unknownBook }} – {{ because(x) }}</li>
+            <li>
+              {{ store.nameOf(x) ?? (source === 'regroup' ? t.unknownFolder : t.unknownBook) }} –
+              {{ because(x) }}
+            </li>
           }
         </ul>
       }

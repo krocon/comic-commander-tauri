@@ -35,6 +35,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 mod filing;
+mod regroup;
 
 /// The pseudo category of files the system handed to the app (design 012 E1). Shaped like a
 /// category id so every command takes it; `save_categories` never stores this id
@@ -836,6 +837,15 @@ impl AppCore {
             .cloned()
     }
 
+    /// Folders moved (design 022): the books of the last result are no longer where it says.
+    /// What was read of them is kept – a new search is quick.
+    fn forget_found_duplicates(&self, category_id: &str) {
+        let mut kept = lock(&self.dup_kept);
+        if kept.as_ref().is_some_and(|k| k.category_id == category_id) {
+            *kept = None;
+        }
+    }
+
     /// Joins the running duplicate search (design 010 §8, as [`Self::attach_job_while`] for the
     /// thumbnails): its id and – through `sink` – the last state and all later events. `None`
     /// when none runs. Once `alive` says no, the job lets the listener go.
@@ -1177,6 +1187,26 @@ mod tests {
             base,
             lib,
             core,
+        }
+    }
+
+    impl Fixture {
+        /// The app started again with the same folders.
+        pub(super) fn again(old: &Fixture, more: impl FnOnce(&mut Options, &Path)) -> Fixture {
+            let mut options = Options {
+                library_roots: Some(vec![old.lib.clone()]),
+                max_open_books: 4,
+                library_writes: false,
+                duplicates_move_dir: None,
+                import_dir: None,
+            };
+            more(&mut options, &old.lib);
+            Fixture {
+                _tmp: tempfile::tempdir().unwrap(),
+                base: old.base.clone(),
+                lib: old.lib.clone(),
+                core: AppCore::new(old.core.dirs().clone(), options),
+            }
         }
     }
 
@@ -2027,7 +2057,10 @@ mod tests {
     }
 
     /// Runs a search to its end and returns its groups.
-    fn find_duplicates(f: &Fixture, cat: &str) -> Vec<crate::duplicates::model::DupGroup> {
+    pub(super) fn find_duplicates(
+        f: &Fixture,
+        cat: &str,
+    ) -> Vec<crate::duplicates::model::DupGroup> {
         let (sink, log) = dup_recorder();
         f.core
             .start_find_duplicates(cat, DupOptions::default(), None, sink)

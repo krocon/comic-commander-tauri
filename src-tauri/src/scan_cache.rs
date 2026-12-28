@@ -165,6 +165,41 @@ pub fn carry_meta(old: &[BookEntry], new: &mut [BookEntry]) {
     }
 }
 
+/// The books that lie elsewhere now (design 022): old path → the book as it is listed from now
+/// on. Without it every one of them would be a new book, read again for its `ComicInfo.xml`.
+pub fn follow(books: &mut Vec<BookEntry>, moved: &HashMap<String, BookEntry>) {
+    let new: HashMap<&str, &BookEntry> = moved.values().map(|b| (b.path.as_str(), b)).collect();
+    for b in books.iter_mut() {
+        if let Some(to) = moved.get(&b.path) {
+            // `carry_meta` for a book that moved
+            let same = b.size == to.size && b.modified_ms == to.modified_ms;
+            let meta = if same { to.meta.clone() } else { None };
+            *b = BookEntry {
+                size: b.size,
+                modified_ms: b.modified_ms,
+                meta: b.meta.take().or(meta),
+                ..to.clone()
+            };
+        } else if let Some(to) = new.get(b.path.as_str())
+            && b.meta.is_none()
+            && b.size == to.size
+            && b.modified_ms == to.modified_ms
+        {
+            b.meta.clone_from(&to.meta);
+        }
+    }
+    let mut there = HashSet::with_capacity(books.len());
+    books.retain(|b| there.insert(b.path.clone()));
+    // a scan that ran while the folder moved may have seen it nowhere
+    books.extend(
+        moved
+            .values()
+            .filter(|b| !there.contains(b.path.as_str()))
+            .cloned(),
+    );
+    crate::scan::sort_books(books);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,6 +231,44 @@ mod tests {
             books: vec![book("a.cbz", 1), book("Hägar 🦸.cbz", 2)],
             stats: ScanStats::default(),
         }
+    }
+
+    #[test]
+    fn books_that_moved_keep_what_was_read_of_them() {
+        let meta = Box::new(crate::comic_info::BookMeta {
+            series: Some("Asterix".into()),
+            ..Default::default()
+        });
+        let read = |p: &str| BookEntry {
+            meta: Some(meta.clone()),
+            ..book(p, 1)
+        };
+        let moved: HashMap<String, BookEntry> = [
+            ("/lib/a/as/1.cbz", "a/1.cbz"),
+            ("/lib/a/as/2.cbz", "a/2.cbz"),
+            ("/lib/a/as/3.cbz", "a/3.cbz"),
+        ]
+        .into_iter()
+        .map(|(from, to)| (from.to_owned(), read(to)))
+        .collect();
+        // one not seen since, one a scan has found already – and not read –, one a scan missed
+        // while it moved
+        let mut books = vec![read("a/as/1.cbz"), book("a/2.cbz", 1), book("z.cbz", 1)];
+        follow(&mut books, &moved);
+        assert_eq!(
+            books,
+            [
+                read("a/1.cbz"),
+                read("a/2.cbz"),
+                read("a/3.cbz"),
+                book("z.cbz", 1)
+            ]
+        );
+        // changed in the meantime: what was read is not of this file
+        let mut books = vec![book("a/2.cbz", 7)];
+        follow(&mut books, &moved);
+        let two = books.iter().find(|b| b.rel_path == "a/2.cbz").unwrap();
+        assert_eq!((two.size, two.meta.is_none()), (7, true));
     }
 
     #[test]

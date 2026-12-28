@@ -71,6 +71,21 @@ impl CoverCache {
         fs::read(self.file(key)).ok()
     }
 
+    /// The book of the thumbnail `from` lies elsewhere now: its key is `to` (design 022).
+    pub fn follow(&self, from: &str, to: &str) -> bool {
+        let (from, to) = (self.file(from), self.file(to));
+        let moved = fs::rename(&from, &to);
+        match moved {
+            Err(e) if e.kind() == io::ErrorKind::NotFound && from.is_file() => {
+                // the first one in that folder
+                to.parent()
+                    .is_some_and(|dir| fs::create_dir_all(dir).is_ok())
+                    && fs::rename(&from, &to).is_ok()
+            }
+            moved => moved.is_ok(),
+        }
+    }
+
     /// Writes without the periodic trim – the batch job trims once at its end (review 007 #2:
     /// a run must not evict the covers it just made).
     pub fn put_quiet(&self, key: &str, data: &[u8]) -> io::Result<()> {
@@ -179,6 +194,21 @@ mod tests {
         assert_ne!(k, key(p, 10, 2, 200, 300));
         assert_ne!(k, key(p, 10, 1, 800, 1200));
         assert_ne!(k, key(Path::new("/c/other.cbz"), 10, 1, 200, 300));
+    }
+
+    #[test]
+    fn a_thumbnail_follows_its_book() {
+        let d = tempfile::tempdir().unwrap();
+        let c = CoverCache::new(d.path(), 1 << 20);
+        let of = |p: &str| key(Path::new(p), 10, 1, 200, 300);
+        let (from, to) = (of("/lib/a/as/x.cbz"), of("/lib/a/x.cbz"));
+        c.put(&from, b"cover").unwrap();
+        assert!(c.follow(&from, &to));
+        assert_eq!(c.get(&to).as_deref(), Some(&b"cover"[..]));
+        assert!(!c.contains(&from));
+        // there is none: nothing happens
+        assert!(!c.follow(&from, &to));
+        assert_eq!(c.usage(), (1, 5));
     }
 
     #[test]

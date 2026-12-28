@@ -273,6 +273,7 @@ describe('menus in a browser (design 016 E7)', () => {
     for (const [id, source] of [
       ['app.importBooks', 'imports'],
       ['app.groupBooks', 'loose'],
+      ['app.regroupBooks', 'regroup'],
       ['app.removeEmptyFolders', 'empty'],
     ] as const) {
       expect(actions.enabled(id), id).toBe(true);

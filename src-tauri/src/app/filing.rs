@@ -12,7 +12,7 @@ use crate::duplicates::{fingerprint, move_dir};
 use crate::error::{FsError, FsErrorCode};
 use crate::filing::layout::Shape;
 use crate::jobs::filing::{self as job, FilingEvent, Orders, Plan, Prepared, Setting, Source};
-use crate::jobs::{Alive, Broadcast, books_of, dedupe};
+use crate::jobs::{Alive, Broadcast, Control, books_of, dedupe};
 use crate::model::BookEntry;
 use crate::scan::book_id;
 use std::collections::{HashMap, HashSet};
@@ -32,8 +32,8 @@ pub(super) struct Filing {
 }
 
 /// The folders of a run, checked.
-struct Folders {
-    base: PathBuf,
+pub(super) struct Folders {
+    pub(super) base: PathBuf,
     imports: PathBuf,
     duplicates: Option<PathBuf>,
     keep: HashSet<PathBuf>,
@@ -41,7 +41,7 @@ struct Folders {
 }
 
 impl Folders {
-    fn setting<'a>(
+    pub(super) fn setting<'a>(
         &'a self,
         extensions: &'a [String],
         allowed: &'a (dyn Fn(&Path) -> bool + Sync),
@@ -97,7 +97,7 @@ impl AppCore {
         move_dir::prepare_as(&move_dir::IMPORTS, dir, true, &categories, &own)
     }
 
-    fn filing_folders(&self, category: &Category) -> Result<Folders, FsError> {
+    pub(super) fn filing_folders(&self, category: &Category) -> Result<Folders, FsError> {
         self.check_library(&category.base_dir)?;
         let imports = self.check_import_folder()?;
         // set but not usable (not mounted): nothing is replaced, everything else goes on
@@ -140,29 +140,15 @@ impl AppCore {
         shape: Option<Shape>,
         sink: job::Sink,
     ) -> Result<String, FsError> {
+        if source == Source::Regroup {
+            return self.start_regroup_plan(category_id, None, shape, false, sink);
+        }
         let category = self.find_category(category_id)?;
         let folders = self.filing_folders(&category)?;
         self.run_filing(sink, move |me, id, control, send| {
-            // whatever was planned before: the folders may look different now
-            *lock(&me.filing.plan) = None;
-            let mut library = match books_of(
-                &me.dirs.cache,
-                &category.base_dir,
-                &category.book_extensions,
-                control,
-            ) {
-                Ok(books) => books,
-                Err(_) if control.cancelled() => return send(nothing_done(true)),
-                Err(e) => {
-                    let error = FsError::new(e.code, "the category cannot be read", None);
-                    return send(FilingEvent::Failed { error });
-                }
+            let Some(library) = me.listed_for_a_plan(&category, control, send) else {
+                return;
             };
-            // the list of an older scan may hold what lies there; as written in the configuration
-            library.retain(|b| {
-                let path = Path::new(&b.path);
-                !me.set_aside().any(|dir| path.starts_with(dir))
-            });
             let listed: Vec<String> = library.iter().map(|b| b.path.clone()).collect();
             let live = me.category_ids();
             let live = live.iter().map(String::as_str).collect();
@@ -197,24 +183,75 @@ impl AppCore {
                 &request, &setting, library, &cache, &title_of, control, send,
             );
             me.save_what_was_read(&cache, store, &listed);
-            match made {
-                Ok(prepared) => {
-                    let plan = prepared.plan.clone();
-                    // kept before anybody hears of it: who carries it out finds it
-                    *lock(&me.filing.plan) = Some(Arc::new(prepared));
-                    send(FilingEvent::Planned { plan });
-                }
-                Err(_) if control.cancelled() => send(nothing_done(true)),
-                Err(e) => send(FilingEvent::Failed {
-                    error: FsError::new(e.code, "no plan could be made", None),
-                }),
-            }
+            me.keep_the_plan(made, control, send);
         })
+    }
+
+    /// The books of the category for a new plan; `None`: the run is over, and that was told.
+    pub(super) fn listed_for_a_plan(
+        &self,
+        category: &Category,
+        control: &Control,
+        send: &(dyn Fn(FilingEvent) + Sync),
+    ) -> Option<Vec<BookEntry>> {
+        // whatever was planned before: the folders may look different now
+        *lock(&self.filing.plan) = None;
+        let books = books_of(
+            &self.dirs.cache,
+            &category.base_dir,
+            &category.book_extensions,
+            control,
+        );
+        match books {
+            Ok(mut library) => {
+                // the list of an older scan may hold what lies there; as written in the
+                // configuration
+                library.retain(|b| {
+                    let path = Path::new(&b.path);
+                    !self.set_aside().any(|dir| path.starts_with(dir))
+                });
+                Some(library)
+            }
+            Err(_) if control.cancelled() => {
+                send(nothing_done(true));
+                None
+            }
+            Err(e) => {
+                let error = FsError::new(e.code, "the category cannot be read", None);
+                send(FilingEvent::Failed { error });
+                None
+            }
+        }
+    }
+
+    pub(super) fn keep_the_plan(
+        &self,
+        made: Result<Prepared, FsError>,
+        control: &Control,
+        send: &(dyn Fn(FilingEvent) + Sync),
+    ) {
+        match made {
+            Ok(prepared) => {
+                let plan = prepared.plan.clone();
+                // kept before anybody hears of it: who carries it out finds it
+                *lock(&self.filing.plan) = Some(Arc::new(prepared));
+                send(FilingEvent::Planned { plan });
+            }
+            Err(_) if control.cancelled() => send(nothing_done(true)),
+            Err(e) => send(FilingEvent::Failed {
+                error: FsError::new(e.code, "no plan could be made", None),
+            }),
+        }
     }
 
     /// What was read of the library's books saves the next search time; new books get another
     /// path anyway. Beside a search that runs now it is only added: tidying up is for its end.
-    fn save_what_was_read(&self, cache: &Mutex<DupCache>, mut store: Store, listed: &[String]) {
+    pub(super) fn save_what_was_read(
+        &self,
+        cache: &Mutex<DupCache>,
+        mut store: Store,
+        listed: &[String],
+    ) {
         let mut cache = lock(cache);
         let listed: HashSet<&str> = listed.iter().map(String::as_str).collect();
         let mut changed = cache.take_changed();
@@ -233,7 +270,7 @@ impl AppCore {
         }
     }
 
-    fn category_ids(&self) -> Vec<String> {
+    pub(super) fn category_ids(&self) -> Vec<String> {
         let all = self.current_categories().categories;
         all.into_iter().map(|c| c.id).collect()
     }
@@ -277,6 +314,9 @@ impl AppCore {
         let slot = prepared.clone();
         let started = self.run_filing(sink, move |me, _, control, send| {
             let _moving = moving;
+            if prepared.plan.source == Source::Regroup {
+                return me.regroup(&category, &prepared, &checked, &folders, control, send);
+            }
             let suffixes = cover_suffixes(&category);
             let allowed = me.registry.allows_many();
             let paths: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
@@ -312,7 +352,7 @@ impl AppCore {
     }
 
     /// Books that have a new path keep their reading position.
-    fn positions_follow(&self, moved: &[(String, String)]) {
+    pub(super) fn positions_follow(&self, moved: &[(String, String)]) {
         self.with_reading(|reading| {
             let mut changed = false;
             for (from, to) in moved {
@@ -331,12 +371,20 @@ impl AppCore {
         bus.subscribe_while(sink, alive).then_some(id)
     }
 
-    fn run_filing(
+    /// Title pages known from covers go along with their books.
+    pub(super) fn titles_follow(&self, moved: &[(String, String)]) {
+        let mut titles = lock(&self.filing.titles);
+        for (from, to) in moved {
+            if let Some(title) = titles.remove(from) {
+                titles.insert(to.clone(), title);
+            }
+        }
+    }
+
+    pub(super) fn run_filing(
         self: &Arc<Self>,
         sink: job::Sink,
-        work: impl FnOnce(&Arc<Self>, &str, &crate::jobs::Control, &(dyn Fn(FilingEvent) + Sync))
-        + Send
-        + 'static,
+        work: impl FnOnce(&Arc<Self>, &str, &Control, &(dyn Fn(FilingEvent) + Sync)) + Send + 'static,
     ) -> Result<String, FsError> {
         let running = self.jobs.start(job::KIND)?;
         let id = running.id.clone();
@@ -366,4 +414,4 @@ impl AppCore {
 
 #[cfg(test)]
 #[path = "filing_tests.rs"]
-mod tests;
+pub(super) mod tests;

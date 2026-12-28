@@ -3,7 +3,14 @@ import { AppInfo } from '../about/about.models';
 import { call, callStream } from '../backend/call';
 import { HOST } from '../backend/host';
 import { untilOver } from '../backend/until-over';
-import { FilingEvent, FilingOrders, FilingPlan, FilingShape, FilingSource } from './filing.models';
+import {
+  FilingEvent,
+  FilingOrders,
+  FilingPlan,
+  FilingShape,
+  FilingSource,
+  RegroupAsk,
+} from './filing.models';
 
 /**
  * Typed facade of filing books (design 021); tests bind `FakeFilingApi`. Only a server with an
@@ -16,13 +23,15 @@ export abstract class FilingApi {
   /**
    * Looks what there is to do – changes nothing; the last event is `planned`. `layout`: how new
    * folders are made, `null` = as the library has them. Rejects with `job_running`,
-   * `unknown_category`, `invalid_import_dir`.
+   * `unknown_category`, `invalid_import_dir`. `regroup`: `layout` is the order wanted, `null` =
+   * only what is there is looked at.
    */
   abstract startPlan(
     categoryId: string,
     source: FilingSource,
     layout: FilingShape | null,
     onEvent: (event: FilingEvent) => void,
+    regroup?: RegroupAsk,
   ): Promise<string>;
   /** The last plan that was not carried out yet (a page loaded again). */
   abstract keptPlan(categoryId: string): Promise<FilingPlan | null>;
@@ -55,8 +64,10 @@ export class BackendFilingApi extends FilingApi {
     source: FilingSource,
     layout: FilingShape | null,
     onEvent: (event: FilingEvent) => void,
+    regroup?: RegroupAsk,
   ): Promise<string> {
-    return this.stream<string>('start_filing_plan', { categoryId, source, layout }, onEvent);
+    const args = { categoryId, source, layout, ...regroup };
+    return this.stream<string>('start_filing_plan', args, onEvent);
   }
 
   keptPlan(categoryId: string): Promise<FilingPlan | null> {

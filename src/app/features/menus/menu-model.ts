@@ -45,7 +45,14 @@ export function buildMenuModel(
     a('app.showDuplicates'),
     // only a server has an import folder (design 021 E1)
     ...(web
-      ? [sep, a('app.importBooks'), a('app.groupBooks'), a('app.removeEmptyFolders'), sep]
+      ? [
+          sep,
+          a('app.importBooks'),
+          a('app.groupBooks'),
+          a('app.regroupBooks'),
+          a('app.removeEmptyFolders'),
+          sep,
+        ]
       : []),
     a('app.importConfig'),
     ...(web ? [] : [a('app.defaultApp')]),

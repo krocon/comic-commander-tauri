@@ -47,6 +47,9 @@ struct Look<'a> {
     cancel: Option<&'a AtomicBool>,
     on_folder: &'a mut dyn FnMut(),
     found: &'a mut dyn FnMut(&Path),
+    /// The answer is enough: nothing more is looked at once something was found – a letter
+    /// folder may hold thousands of series.
+    answer_only: bool,
 }
 
 impl Look<'_> {
@@ -67,6 +70,9 @@ impl Look<'_> {
         let mut trash = Vec::new();
         let mut empty = Vec::new();
         for entry in entries {
+            if something && self.answer_only {
+                break;
+            }
             let Ok(entry) = entry else {
                 something = true;
                 continue;
@@ -114,6 +120,7 @@ pub fn find(
         cancel,
         on_folder,
         found: &mut |dir| out.push(dir.to_path_buf()),
+        answer_only: false,
     };
     if let Holds::Nothing(_) = look.at(base, 0)
         && let Ok(entries) = fs::read_dir(base)
@@ -140,6 +147,7 @@ pub fn remove(dir: &Path, keep: &HashSet<PathBuf>) -> io::Result<usize> {
         cancel: None,
         on_folder: &mut || {},
         found: &mut |_| {},
+        answer_only: true,
     };
     let Holds::Nothing(trash) = look.at(dir, 0) else {
         return Ok(0);

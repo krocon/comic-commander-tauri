@@ -38,6 +38,7 @@ export type FsErrorCode =
   | 'invalid_import_dir'
   | 'plan_expired'
   | 'old_set_aside'
+  | 'moved_partly'
   | 'exports_full'
   | 'export_too_large'
   | 'invalid_export'
@@ -86,6 +87,7 @@ const KNOWN: readonly FsErrorCode[] = [
   'invalid_import_dir',
   'plan_expired',
   'old_set_aside',
+  'moved_partly',
   'exports_full',
   'export_too_large',
   'invalid_export',

@@ -9,6 +9,8 @@ import {
   FilingPlan,
   FilingShape,
   FilingSource,
+  RegroupAsk,
+  RegroupPlan,
 } from '../app/core/filing/filing.models';
 import { BookEntry } from '../app/core/scan/scan.models';
 
@@ -20,7 +22,12 @@ import { BookEntry } from '../app/core/scan/scan.models';
 export class FakeFilingApi extends FilingApi {
   dir: string | null = '/comics/_Imports';
   readonly calls: string[] = [];
-  readonly plans: { categoryId: string; source: FilingSource; layout: FilingShape | null }[] = [];
+  readonly plans: {
+    categoryId: string;
+    source: FilingSource;
+    layout: FilingShape | null;
+    regroup?: RegroupAsk;
+  }[] = [];
   readonly starts: { planId: string; orders: FilingOrders }[] = [];
   emit: (event: FilingEvent) => void = () => undefined;
   failWith: FsError | null = null;
@@ -38,10 +45,11 @@ export class FakeFilingApi extends FilingApi {
     source: FilingSource,
     layout: FilingShape | null,
     onEvent: (event: FilingEvent) => void,
+    regroup?: RegroupAsk,
   ): Promise<string> {
     this.calls.push(`plan ${categoryId} ${source}`);
     if (this.failWith) return Promise.reject(this.failWith);
-    this.plans.push({ categoryId, source, layout });
+    this.plans.push({ categoryId, source, layout, ...(regroup ? { regroup } : {}) });
     this.emit = onEvent;
     return Promise.resolve(`filing-${++this.seq}`);
   }
@@ -115,8 +123,36 @@ export function filingPlan(overrides: Partial<FilingPlan> = {}): FilingPlan {
     more: 0,
     unseen: 0,
     canReplace: true,
+    regroup: null,
     ...overrides,
   };
+}
+
+/** Two folders that move, one whose place is taken. */
+export function regroupPlan(overrides: Partial<RegroupPlan> = {}): FilingPlan {
+  return filingPlan({
+    source: 'regroup',
+    regroup: {
+      areas: [
+        { id: 'a1', name: '_deu', shape: 'letters2', books: 78289 },
+        { id: 'a2', name: '_eng', shape: 'series', books: 1200 },
+      ],
+      area: 'a1',
+      shape: 'letters1',
+      undo: false,
+      folders: [
+        { id: 'f1', from: '_deu/a/as/Asterix', to: '_deu/a/Asterix', books: 40, taken: false },
+        { id: 'f2', from: '_deu/b/be/Bessy', to: '_deu/b/Bessy', books: 2, taken: false },
+        { id: 'f3', from: '_deu/d/do/do', to: '_deu/d/do', books: 1, taken: true },
+      ],
+      there: 5,
+      loose: 12,
+      others: 1,
+      otherBooks: 340,
+      last: null,
+      ...overrides,
+    },
+  });
 }
 
 export function filingDone(

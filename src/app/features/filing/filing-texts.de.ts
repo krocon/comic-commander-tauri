@@ -3,6 +3,8 @@ import type { Translation } from '../../core/i18n/i18n';
 import type { FilingTextsEn } from './filing-texts';
 
 const books = (count: number) => (count === 1 ? '1 Buch' : `${n(count)} Bücher`);
+/** „mit 3 Büchern“. */
+const withBooks = (count: number) => (count === 1 ? '1 Buch' : `${n(count)} Büchern`);
 const folders = (count: number) => (count === 1 ? '1 Ordner' : `${n(count)} Ordner`);
 
 export const FILING_TEXTS_DE: Translation<FilingTextsEn> = {
@@ -10,12 +12,15 @@ export const FILING_TEXTS_DE: Translation<FilingTextsEn> = {
     imports: 'Neue Comics importieren',
     loose: 'Lose Comics gruppieren',
     empty: 'Leere Ordner löschen',
+    regroup: 'Comics neu gruppieren',
   },
   intro: {
     imports: 'Sieht sich die Bücher im Import-Ordner an und schlägt für jedes einen Platz vor.',
     loose:
       'Sucht Bücher, die neben den Ordnern der Sammlung liegen oder je Band in einem eigenen Ordner („Godzilla 01“, „Godzilla 02“), und schlägt einen Ordner vor.',
     empty: 'Sucht Ordner, in denen keine Datei liegt.',
+    regroup:
+      'Bringt die Ordner der Serien in eine andere Ordnung. Verschoben werden ganze Ordner mit allem darin; ihre Namen bleiben.',
   },
   nothingChanges: 'Es ändert sich nichts, bevor du es sagst.',
   importFolder: (dir: string) => `Import-Ordner: ${dir}`,
@@ -44,6 +49,7 @@ export const FILING_TEXTS_DE: Translation<FilingTextsEn> = {
     imports: 'Im Import-Ordner liegen keine Bücher.',
     loose: 'Alle Bücher liegen in den Ordnern der Sammlung.',
     empty: 'Es gibt keine leeren Ordner.',
+    regroup: 'Alle Serienordner liegen schon in dieser Ordnung.',
   },
   layoutLabel: 'Neue Ordner',
   layout: {
@@ -100,6 +106,48 @@ export const FILING_TEXTS_DE: Translation<FilingTextsEn> = {
   mountPoints:
     'Auch der Ordner eines Laufwerks, das gerade nicht eingehängt ist, sieht leer aus: Sieh die Liste darauf durch.',
   folderCount: (count: number) => `Leer, samt ihren leeren Unterordnern: ${folders(count)}`,
+  areaLabel: 'Teil der Sammlung',
+  wholeCategory: 'Die ganze Kategorie',
+  area: (name: string, count: number) => `${name} (${books(count)})`,
+  shapeLabel: 'Neue Ordnung',
+  chooseShape: 'Bitte wählen',
+  askShape: 'Wähle die neue Ordnung: Dann kommt die Liste der Ordner, bevor sich etwas ändert.',
+  lastRun: (count: number, area: string, shape: string, when: string) =>
+    `Letzter Lauf: ${folders(count)}${area ? ` aus ${area}` : ''} nach ${shape}, ${when}.`,
+  undo: 'Rückgängig …',
+  undoing: 'Die Ordner gehen dorthin zurück, wo der letzte Lauf sie geholt hat.',
+  notBack: 'Doch nicht',
+  nothingBack: 'Vom letzten Lauf lässt sich nichts zurücknehmen.',
+  filterFolders: 'Ordner filtern',
+  allFolders: 'Alle',
+  moveFolder: (from: string, to: string) => `${from} nach ${to} verschieben`,
+  bookCount: (count: number) => books(count),
+  takenFolder: (count: number) => `${books(count)} – dort liegt schon etwas, er bleibt`,
+  regroupSummary: (count: number, bookCount: number) =>
+    count === 0
+      ? 'Kein Ordner ist ausgewählt.'
+      : `${folders(count)} mit ${withBooks(bookCount)} verschieben`,
+  regroupStays: 'Was bleibt, wie es ist',
+  there: (count: number) =>
+    count === 1 ? '1 Ordner liegt schon richtig' : `${n(count)} Ordner liegen schon richtig`,
+  loose: (count: number) => (count === 1 ? '1 loses Buch' : `${n(count)} lose Bücher`),
+  others: (count: number, bookCount: number) =>
+    `${count === 1 ? '1 anderer Ordner' : `${n(count)} andere Ordner`} mit ${withBooks(bookCount)}`,
+  regrouped: (count: number) =>
+    count === 1 ? '1 Serienordner verschoben.' : `${n(count)} Serienordner verschoben.`,
+  lettersRemoved: (count: number) =>
+    count === 1
+      ? '1 Buchstabenordner war danach leer und ist weg.'
+      : `${n(count)} Buchstabenordner waren danach leer und sind weg.`,
+  skippedFolders: (count: number) => `Liegen geblieben: ${folders(count)}`,
+  unknownFolder: 'Ein Ordner',
+  folderBecause: {
+    already_exists: 'Dort liegt schon etwas mit diesem Namen.',
+    not_found: 'Der Ordner ist nicht mehr da.',
+    plan_expired: 'Der Ordner hat sich seit dem Nachsehen geändert.',
+    other_drive: 'Er käme auf ein anderes Laufwerk – Ordner werden nur verschoben, nie kopiert.',
+    move_failed: 'Der Ordner konnte nicht verschoben werden.',
+  },
   summary: (file: number, newFolders: number, replace: number, stay: number) =>
     [
       file
@@ -118,7 +166,12 @@ export const FILING_TEXTS_DE: Translation<FilingTextsEn> = {
     count === 1
       ? '1 neues Exemplar wandert in den Dubletten-Ordner.'
       : `${n(count)} neue Exemplare wandern in den Dubletten-Ordner.`,
-  apply: { books: 'Ausführen', folders: (count: number) => `${folders(count)} löschen` },
+  apply: {
+    books: 'Ausführen',
+    regroup: 'Ordner verschieben',
+    back: 'Zurückschieben',
+    folders: (count: number) => `${folders(count)} löschen`,
+  },
   done: (filed: number, replaced: number, discarded: number) =>
     [
       `${books(filed)} einsortiert`,

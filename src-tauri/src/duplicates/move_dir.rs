@@ -188,12 +188,26 @@ pub fn move_into(target: &Path, rel: &Path, from: &Path) -> Result<(), FsError> 
 /// [`move_into`] for a folder without a marker: the library itself (design 021). Renames only,
 /// never over a file that is there, through no link.
 pub fn carry(target: &Path, rel: &Path, from: &Path) -> Result<(), FsError> {
+    carry_what(target, rel, from, |meta| meta.is_file())
+}
+
+/// [`carry`] for a folder with everything in it (design 022).
+pub fn carry_folder(target: &Path, rel: &Path, from: &Path) -> Result<(), FsError> {
+    carry_what(target, rel, from, |meta| meta.is_dir())
+}
+
+fn carry_what(
+    target: &Path,
+    rel: &Path,
+    from: &Path,
+    wanted: impl Fn(&fs::Metadata) -> bool,
+) -> Result<(), FsError> {
     let meta = fs::symlink_metadata(from).map_err(|e| failed(&e, from))?;
-    if !meta.is_file() {
+    if !wanted(&meta) {
         // a link moved elsewhere may lead nowhere
         return Err(FsError::new(
             FsErrorCode::MoveFailed,
-            "not a regular file",
+            "a link, or not what was expected",
             Some(from),
         ));
     }

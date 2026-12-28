@@ -8,6 +8,7 @@ import {
   filingDone,
   filingItem,
   filingPlan,
+  regroupPlan,
 } from '../../../testing/fake-filing-api';
 import { book, category, config } from '../../../testing/fixtures';
 import { DialogService } from '../../shared/dialog/dialog.service';
@@ -162,6 +163,121 @@ describe('FilingDialog (design 021 E6)', () => {
     await update();
     expect(el.textContent).toContain('Removed: 2 folders.');
     expect(el.textContent).toContain('they stay: 1 folder.');
+  });
+
+  describe('series folders in another order (design 022)', () => {
+    const last = { folders: 2, area: '_deu', shape: 'letters1', startedMs: 1e12 } as const;
+
+    it('asks for the part and the order before anything is listed', async () => {
+      const first = regroupPlan({ area: null, shape: null, folders: [], last });
+      const { el, api, pick } = await render('regroup', first);
+      expect(el.querySelector('[role=dialog]')!.textContent).toContain('Regroup comics');
+      expect(el.textContent).toContain('Recognised order: _deu (a/ab/Series), _eng (Series)');
+      const options = (name: string) =>
+        [...el.querySelectorAll(`[data-setting=${name}] option`)].map((o) => o.textContent!.trim());
+      expect(options('area')).toEqual([
+        'The whole category',
+        '_deu (78,289 books)',
+        '_eng (1,200 books)',
+      ]);
+      // „No folders“ is none
+      expect(options('shape')).toEqual(['Please choose', 'a/ab/Series', 'a/Series', 'Series']);
+      expect(el.querySelector('[data-apply]')).toBeNull();
+      expect(el.textContent).toContain('Last run: 2 folders of _deu to a/Series');
+      await pick(el.querySelector('[data-setting=area]'), 'a2');
+      expect(api.plans.at(-1)).toMatchObject({ layout: null, regroup: { area: 'a2' } });
+    });
+
+    it('lists old and new places, leaves out what is unchecked, says what stays', async () => {
+      const { el, api, update, button } = await render('regroup', regroupPlan());
+      const rows = () => [...el.querySelectorAll<HTMLElement>('.moves li')];
+      const text = (r: HTMLElement, part: string) => r.querySelector(part)!.textContent;
+      expect(rows().map((r) => [text(r, '.places'), text(r, '.note')])).toEqual([
+        ['_deu/a/as/Asterix → _deu/a/Asterix', '40 books'],
+        ['_deu/b/be/Bessy → _deu/b/Bessy', '2 books'],
+        ['_deu/d/do/do → _deu/d/do', '1 book – something is there already, so it stays'],
+      ]);
+      const box = (i: number) => rows()[i].querySelector('input')!;
+      expect([box(0).checked, box(1).checked, box(2).checked]).toEqual([true, true, false]);
+      expect(box(2).disabled).toBe(true);
+      expect(el.querySelector('.summary')!.textContent).toContain('2 folders with 42 books');
+      expect(el.textContent).toContain('5 folders lie right already');
+      expect(el.textContent).toContain('12 loose books');
+      expect(el.textContent).toContain('1 other folder with 340 books');
+      box(0).click();
+      await update();
+      expect(el.querySelector('.summary')!.textContent).toContain('1 folder with 2 books');
+      const all = el.querySelector<HTMLInputElement>('[data-all]')!;
+      expect([all.checked, all.indeterminate]).toEqual([false, true]);
+      // the filter narrows the list – and what „all“ means
+      const filter = el.querySelector<HTMLInputElement>('[data-filter]')!;
+      filter.value = 'ästerix';
+      filter.dispatchEvent(new Event('input'));
+      await update();
+      expect(rows()).toHaveLength(0);
+      filter.value = 'ASTER';
+      filter.dispatchEvent(new Event('input'));
+      await update();
+      expect(rows()).toHaveLength(1);
+      all.click();
+      await update();
+      expect(el.querySelector('.summary')!.textContent).toContain('2 folders with 42 books');
+      button('Move the folders').click();
+      await update();
+      expect(api.starts[0].orders.folders).toEqual(['f1', 'f2']);
+      api.emit(
+        filingDone({
+          filed: ['f1'],
+          skipped: [{ bookId: 'f2', code: 'already_exists' }],
+          foldersRemoved: 1,
+        }),
+      );
+      await update();
+      expect(el.querySelector('[role=status]')!.textContent).toContain('1 series folder moved.');
+      expect(el.textContent).toContain('1 letter folder was empty then and is gone.');
+      expect(el.textContent).toContain('Left where they are: 1 folder');
+      expect(el.textContent).toContain('_deu/b/be/Bessy – Something with this name is there');
+    });
+
+    it('takes the last run back', async () => {
+      const first = regroupPlan({ area: null, shape: null, folders: [], last });
+      const { el, api, update, button } = await render('regroup', first);
+      button('Undo…').click();
+      await update();
+      expect(api.plans.at(-1)).toMatchObject({ regroup: { undo: true } });
+      const back = regroupPlan({ area: null, shape: null, undo: true, last });
+      api.emit({ kind: 'planned', plan: back });
+      await update();
+      expect(el.textContent).toContain('The folders go back to where the last run took them from.');
+      expect(button('Undo…')).toBeUndefined();
+      expect(button('Move them back')).toBeDefined();
+      button('Not back').click();
+      await update();
+      expect(api.plans.at(-1)).toMatchObject({ layout: null, regroup: { undo: false } });
+    });
+
+    it('nothing to move', async () => {
+      const { el } = await render('regroup', regroupPlan({ folders: [] }));
+      expect(el.querySelector('.plan-nothing')!.textContent).toContain(
+        'All series folders lie in this order already.',
+      );
+      expect(el.querySelector('[data-apply]')).toBeNull();
+    });
+
+    it('shows a large plan in parts', async () => {
+      const many = Array.from({ length: 250 }, (_, i) => ({
+        id: `x${i}`,
+        from: `a/x${i}`,
+        to: `x${i}`,
+        books: 1,
+        taken: false,
+      }));
+      const { el, update, button } = await render('regroup', regroupPlan({ folders: many }));
+      expect(el.querySelectorAll('.moves li')).toHaveLength(100);
+      button('Show 150 more').click();
+      await update();
+      expect(el.querySelectorAll('.moves li')).toHaveLength(250);
+    });
   });
 
   it('shows progress, pauses, cancels, and a closed dialog stops nothing', async () => {

@@ -7,6 +7,7 @@ import {
   filingDone,
   filingItem,
   filingPlan,
+  regroupPlan,
 } from '../../../testing/fake-filing-api';
 import { book, category, config } from '../../../testing/fixtures';
 import { CategoriesStore } from '../categories/categories.store';
@@ -156,6 +157,83 @@ describe('FilingStore (design 021)', () => {
     store.plan.set(null);
     await store.open('empty');
     expect(api.plans).toHaveLength(1);
+  });
+
+  describe('series folders in another order (design 022)', () => {
+    const none = { area: null, undo: false };
+
+    it('looks at the order first, asks for the area and the order, moves what is checked', async () => {
+      const { api, store } = await setup();
+      await store.open('regroup');
+      // the order of new folders in the settings is not the one wanted here
+      expect(api.plans).toEqual([
+        { categoryId: 'c1', source: 'regroup', layout: null, regroup: none },
+      ]);
+      api.emit({ kind: 'planned', plan: regroupPlan({ area: null, shape: null, folders: [] }) });
+      expect([store.phase(), store.ready()]).toEqual(['planned', false]);
+      await store.setRegroupArea('a1');
+      expect(api.plans.at(-1)).toMatchObject({ layout: null, regroup: { area: 'a1' } });
+      api.emit({ kind: 'planned', plan: regroupPlan({ shape: null, folders: [] }) });
+      await store.setRegroupShape('letters1');
+      expect(api.plans.at(-1)).toMatchObject({ layout: 'letters1', regroup: { area: 'a1' } });
+      api.emit({ kind: 'planned', plan: regroupPlan() });
+      expect([...store.folders()]).toEqual(['f1', 'f2']);
+      expect(store.ready()).toBe(true);
+      // a taken one cannot be chosen
+      store.toggleFolders(['f3'], true);
+      store.toggleFolders(['f1'], false);
+      expect([...store.folders()]).toEqual(['f2']);
+      store.toggleFolders(['f1', 'f2', 'f3'], false);
+      expect(store.ready()).toBe(false);
+      store.toggleFolders(['f1', 'f2', 'f3'], true);
+      store.toggleFolders(['f2'], false);
+      await store.apply();
+      expect(api.starts).toEqual([
+        {
+          planId: 'filing-1',
+          orders: { file: [], groups: [], discard: 'delete', folders: ['f1'] },
+        },
+      ]);
+      api.emit(filingDone({ filed: ['f1'], skipped: [{ bookId: 'f2', code: 'not_found' }] }));
+      expect(store.changed()).toEqual({ categoryId: 'c1' });
+      expect(store.nameOf(store.result()!.skipped[0])).toBe('_deu/b/be/Bessy');
+      // looking again goes on with the rest
+      await store.look();
+      expect(api.plans.at(-1)).toMatchObject({ layout: 'letters1', regroup: { area: 'a1' } });
+    });
+
+    it('takes the last run back, once', async () => {
+      const { api, store } = await setup();
+      await store.open('regroup');
+      const last = { folders: 2, area: '_deu', shape: 'letters1', startedMs: 5 } as const;
+      api.emit({ kind: 'planned', plan: regroupPlan({ shape: null, folders: [], last }) });
+      await store.takeBack();
+      expect(api.plans.at(-1)).toMatchObject({ layout: null, regroup: { area: null, undo: true } });
+      api.emit({ kind: 'planned', plan: regroupPlan({ shape: null, undo: true, last }) });
+      await store.apply();
+      expect(api.starts[0].orders.folders).toEqual(['f1', 'f2']);
+      api.emit(filingDone({ filed: ['f1', 'f2'] }));
+      await store.look();
+      expect(api.plans.at(-1)).toMatchObject({ layout: null, regroup: none });
+      // or not at all: another order instead
+      api.emit({ kind: 'planned', plan: regroupPlan({ shape: null, undo: true, last }) });
+      await store.setRegroupShape('series');
+      expect(api.plans.at(-1)).toMatchObject({ layout: 'series', regroup: { undo: false } });
+    });
+
+    it('asks anew in another category', async () => {
+      const { api, store } = await setup();
+      await store.open('regroup');
+      api.emit({ kind: 'planned', plan: regroupPlan() });
+      await TestBed.inject(CategoriesStore).select('c2');
+      await store.open('regroup');
+      expect(api.plans.at(-1)).toEqual({
+        categoryId: 'c2',
+        source: 'regroup',
+        layout: null,
+        regroup: none,
+      });
+    });
   });
 
   it('a plan of another category is not carried on', async () => {

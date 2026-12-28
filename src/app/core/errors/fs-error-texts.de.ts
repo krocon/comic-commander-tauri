@@ -41,6 +41,8 @@ export const ERROR_TEXTS_DE: Translation<ErrorTextsEn> = {
   plan_expired: 'Dieser Plan gilt nicht mehr – sieh noch einmal nach.',
   old_set_aside:
     'Das alte Buch liegt im Dubletten-Ordner: Das neue konnte seinen Platz nicht einnehmen, und es ließ sich nicht zurückholen.',
+  moved_partly:
+    'Nur ein Teil des Ordners ließ sich verschieben: Der Rest liegt noch am alten Platz. Sieh dir beide an.',
   exports_full: 'Der Ordner für Skripte auf dem Server ist voll – räume dort alte weg.',
   export_too_large: 'Das Skript würde zu groß. Räume zuerst einen Teil der Exemplare auf.',
   invalid_export: 'Bitte absolute Pfade eingeben, etwa /mnt/user/Comics.',

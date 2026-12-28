@@ -16,7 +16,8 @@
 //!   server deletes a book** (E9);
 //! - a book of the library a better new one replaces moves to the duplicates folder, after the
 //!   same check, and the new one takes its place; if that fails, it moves back (E10);
-//! - a folder goes when it is empty ([`crate::filing::empty`]).
+//! - a folder goes when it is empty ([`crate::filing::empty`]);
+//! - a whole folder of a series is renamed into another order ([`regroup`], design 022).
 
 use super::dedupe::{self, Away, DedupeEvent, DedupeGroup, RemoveCopy, Shown, Skipped};
 use super::{Control, REPORT_EVERY, Reporter};
@@ -26,6 +27,7 @@ use crate::duplicates::model::{DupEvent, DupGroup, DupOptions, Relation};
 use crate::duplicates::{covers, fingerprint_cached, move_dir, parallel_map, partners};
 use crate::error::{FsError, FsErrorCode};
 use crate::filing::empty;
+use crate::filing::journal::Step as Moved;
 use crate::filing::layout::{Hint, Layout, Place, Shape, Target};
 use crate::filing::name;
 use crate::model::BookEntry;
@@ -36,6 +38,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
+
+pub mod regroup;
 
 pub const KIND: &str = "filing";
 /// Books of one plan; the next plan takes the rest.
@@ -57,6 +61,8 @@ pub enum Source {
     Loose,
     /// Folders without books.
     Empty,
+    /// Folders of series that lie in another order than the one wanted (design 022).
+    Regroup,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -134,6 +140,8 @@ pub struct Plan {
     pub unseen: usize,
     /// There is a duplicates folder: an old book may be replaced.
     pub can_replace: bool,
+    /// Of [`Source::Regroup`] only.
+    pub regroup: Option<regroup::RegroupPlan>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -209,6 +217,8 @@ pub struct Orders {
     pub file: Vec<FileBook>,
     pub groups: Vec<Decision>,
     pub discard: Discard,
+    /// Of [`Source::Regroup`]: the ids of the folders to move.
+    pub folders: Vec<String>,
 }
 
 /// Where the job works.
@@ -256,6 +266,36 @@ pub struct Prepared {
     folders: Vec<PathBuf>,
     /// Folders of the import folder that are named after a branch: they stay for the next time.
     stay: Vec<PathBuf>,
+    /// The folders of [`Source::Regroup`], as in the plan.
+    steps: Vec<Moved>,
+}
+
+impl Plan {
+    fn new(id: &str, category_id: &str, source: Source, setting: &Setting<'_>) -> Plan {
+        Plan {
+            id: id.to_owned(),
+            category_id: category_id.to_owned(),
+            source,
+            branches: Vec::new(),
+            proposed: None,
+            items: Vec::new(),
+            partners: Vec::new(),
+            groups: Vec::new(),
+            folders: Vec::new(),
+            more: 0,
+            unseen: 0,
+            can_replace: setting.duplicates.is_some(),
+            regroup: None,
+        }
+    }
+
+    fn set_branches(&mut self, layout: &Layout) {
+        let shown = layout.branches.iter().map(|b| PlanBranch {
+            name: b.folder.clone(),
+            shape: b.shape,
+        });
+        self.branches = shown.collect();
+    }
 }
 
 struct Progress<'a> {
@@ -299,6 +339,17 @@ fn folders_of<'p>(base: &Path, path: &'p Path) -> Option<Vec<&'p str>> {
             _ => None,
         })
         .collect()
+}
+
+/// The books as the order of the library is read from them.
+fn places<'b>(base: &Path, library: &'b [BookEntry]) -> Vec<Place<'b>> {
+    let place = |b: &'b BookEntry| {
+        Some(Place {
+            folders: folders_of(base, Path::new(&b.path))?,
+            name: &b.name,
+        })
+    };
+    library.iter().filter_map(place).collect()
 }
 
 fn cancelled() -> FsError {
@@ -384,20 +435,7 @@ pub fn plan(
 ) -> Result<Prepared, FsError> {
     let progress = Progress::new(control, sink);
     progress.tell(Step::Listing, 0, 0, None, true);
-    let mut plan = Plan {
-        id: request.id.to_owned(),
-        category_id: request.category_id.to_owned(),
-        source: request.source,
-        branches: Vec::new(),
-        proposed: None,
-        items: Vec::new(),
-        partners: Vec::new(),
-        groups: Vec::new(),
-        folders: Vec::new(),
-        more: 0,
-        unseen: 0,
-        can_replace: setting.duplicates.is_some(),
-    };
+    let mut plan = Plan::new(request.id, request.category_id, request.source, setting);
     if request.source == Source::Empty {
         let mut seen = 0;
         let mut folders = empty::find(
@@ -425,6 +463,7 @@ pub fn plan(
             targets: Vec::new(),
             folders,
             stay: Vec::new(),
+            steps: Vec::new(),
         });
     }
     // an older list may still hold what lies in the folders set aside
@@ -433,25 +472,8 @@ pub fn plan(
         let path = Path::new(&b.path);
         !aside.iter().flatten().any(|dir| path.starts_with(dir))
     });
-    let mut layout = Layout::learn(
-        &library
-            .iter()
-            .filter_map(|b| {
-                Some(Place {
-                    folders: folders_of(setting.base, Path::new(&b.path))?,
-                    name: &b.name,
-                })
-            })
-            .collect::<Vec<_>>(),
-    );
-    plan.branches = layout
-        .branches
-        .iter()
-        .map(|b| PlanBranch {
-            name: b.folder.clone(),
-            shape: b.shape,
-        })
-        .collect();
+    let mut layout = Layout::learn(&places(setting.base, &library));
+    plan.set_branches(&layout);
     if request.shape.is_none() {
         plan.proposed = layout.proposal();
     }
@@ -597,6 +619,7 @@ pub fn plan(
         targets,
         folders: Vec::new(),
         stay,
+        steps: Vec::new(),
     })
 }
 
@@ -712,11 +735,13 @@ pub struct Checked {
     file: Vec<(usize, usize)>,
     groups: Vec<Group>,
     discard: Discard,
+    folders: Vec<usize>,
 }
 
 /// Checks the orders against the plan – without touching the file system.
 pub fn check(prepared: &Prepared, orders: &Orders) -> Result<Checked, FsError> {
     let plan = &prepared.plan;
+    let folders = regroup::check(prepared, orders)?;
     if orders.file.len() > MAX_ITEMS || orders.groups.len() > MAX_ITEMS {
         return Err(refused("too many books"));
     }
@@ -810,13 +835,14 @@ pub fn check(prepared: &Prepared, orders: &Orders) -> Result<Checked, FsError> {
         }
         file.push((i, f.branch));
     }
-    if file.is_empty() && groups.is_empty() && prepared.folders.is_empty() {
+    if file.is_empty() && groups.is_empty() && folders.is_empty() && prepared.folders.is_empty() {
         return Err(refused("nothing to do"));
     }
     Ok(Checked {
         file,
         groups,
         discard: orders.discard,
+        folders,
     })
 }
 
@@ -1129,6 +1155,17 @@ fn delete_copy(path: &Path, still_there: &dyn Fn() -> bool) -> Result<(), FsErro
     })
 }
 
+/// Between two books or folders: waits while the run is paused; `false`: it was cancelled.
+fn go_on(control: &Control, tell: &dyn Fn()) -> bool {
+    if control.paused() {
+        tell();
+        let on = control.wait_while_paused();
+        tell();
+        return on;
+    }
+    !control.cancelled()
+}
+
 /// Carries out checked orders (blocking); the last event is `done` or `failed`. `moved` is told
 /// every book that has a new path.
 #[allow(clippy::too_many_arguments)]
@@ -1169,15 +1206,7 @@ pub fn apply(
         covers_left: 0,
     };
     run.tell(true);
-    let go_on = |run: &mut Run<'_>| {
-        if control.paused() {
-            run.tell(true);
-            let on = control.wait_while_paused();
-            run.tell(true);
-            return on;
-        }
-        !control.cancelled()
-    };
+    let go_on = |run: &mut Run<'_>| go_on(control, &|| run.tell(true));
     for group in &checked.groups {
         if !go_on(&mut run) {
             break;

@@ -59,6 +59,7 @@ export class AppActions {
       this.actions.registerAll({
         'app.importBooks': file('imports'),
         'app.groupBooks': file('loose'),
+        'app.regroupBooks': file('regroup'),
         'app.removeEmptyFolders': file('empty'),
       });
     }

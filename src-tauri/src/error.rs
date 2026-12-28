@@ -64,6 +64,9 @@ pub enum FsErrorCode {
     ReadOnly,
     /// The file could not be moved for another reason – it stays where it is.
     MoveFailed,
+    /// A folder moved, but part of it is still at its old place – drives joined to one share
+    /// (Unraid) did not all go along. Nothing is lost (design 022).
+    MovedPartly,
     /// The duplicates folder is not set or cannot be used: a category, not empty, a link …
     InvalidMoveDir,
     /// The import folder is not set or cannot be used (design 021 E2).

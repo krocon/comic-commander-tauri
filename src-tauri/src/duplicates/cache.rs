@@ -351,6 +351,21 @@ impl DupCache {
         }
     }
 
+    /// The file at `from` lies at `to` now (design 022): what is known goes along. For another
+    /// state of the file it is of no use there either.
+    pub fn follow(&mut self, from: &str, to: &str) -> bool {
+        if self.mine.contains_key(to) {
+            return false;
+        }
+        let Some(slot) = self.mine.remove(from) else {
+            return false;
+        };
+        self.changed.remove(from);
+        self.changed.insert(to.to_owned());
+        self.mine.insert(to.to_owned(), slot);
+        true
+    }
+
     fn slot(&mut self, path: &str, key: &Key) -> &mut Slot {
         let empty = || Slot {
             key: *key,
@@ -429,6 +444,25 @@ mod tests {
             mtime_ns: 1_700_000_000_000_000_000,
             ctime_ns: Some(5),
         }
+    }
+
+    #[test]
+    fn a_file_that_moved_keeps_what_is_known() {
+        let mut c = DupCache::default();
+        c.update("/lib/a/x.cbz", &key(1), |e| e.partial = Some([1; 32]));
+        c.update("/lib/b/y.cbz", &key(2), |e| e.partial = Some([2; 32]));
+        c.update("/lib/y.cbz", &key(2), |e| e.partial = Some([3; 32]));
+        c.take_changed();
+        assert!(c.follow("/lib/a/x.cbz", "/lib/x.cbz"));
+        assert_eq!(c.get("/lib/a/x.cbz", &key(1)), None);
+        assert_eq!(c.get("/lib/x.cbz", &key(1)).unwrap().partial, Some([1; 32]));
+        // what is known of the new place already is newer
+        assert!(!c.follow("/lib/b/y.cbz", "/lib/y.cbz"));
+        assert_eq!(c.get("/lib/y.cbz", &key(2)).unwrap().partial, Some([3; 32]));
+        assert!(!c.follow("/lib/nope.cbz", "/lib/z.cbz"));
+        // and it is written
+        let changed: Vec<String> = c.take_changed().into_iter().map(|c| c.0).collect();
+        assert_eq!(changed, ["/lib/x.cbz"]);
     }
 
     #[test]
