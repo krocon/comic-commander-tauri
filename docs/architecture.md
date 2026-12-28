@@ -75,7 +75,7 @@
 | A18 | Containerart nach **Inhalt** (Magic Bytes); ZIP `zip`, TAR `tar`, 7z `sevenz-rust2` hinter fnfs fail-closed Header-Prüfung, RAR über UnRAR (`unrar-ng-sys`, einziges `unsafe`); Grenzen: 200 000 Einträge, ZIP-Verzeichnis ≤ 64 MiB (vor dem Parsen geprüft), 64 MiB je Eintrag, Wörterbuch ≤ 256 MiB, ≤ 512 MiB vor der Titelseite überspringen (solid), 20 s je Buch, Bilder ≤ 16 384 px / 64 MP | 8 × CBR = ZIP bei Marc; Bücher sind feindlich | 003 E6, E7 |
 | A19 | Titelseite: Bilder ohne versteckte/`__MACOSX`; `cover.` im Namen → weniger Ordnerebenen → natürliche Reihenfolge | Vorlage + natürliche Sortierung | 003 E8 |
 | A20 | Alte Sidecars (`Band.jpg`, `Band_xl.jpg` …) werden **gelesen**, nie geschrieben; erzeugte Cover als JPEG q80 im App-Cache (Grenze 2 GiB, älteste zuerst weg); bleibende Fehler (kein Bild, kaputt, verschlüsselt …) je Sitzung gemerkt, Zeitlimit/I/O nicht | nichts in die Comic-Ordner (legacy §10.2) | 003 E4, E5 |
-| A21 | Eigener Cover-Pool: min(4, Kerne − 1) Threads, **LIFO**, gleiche Schlüssel zusammengelegt, > 2 000 wartende → älteste 503 | sichtbare Cover zuerst nach schnellem Scrollen | 003 E9 |
+| A21 | Eigener Cover-Pool: min(4, Kerne − 1) Threads, **LIFO**, gleiche Schlüssel zusammengelegt, > 2 000 wartende → älteste 503 | sichtbare Cover zuerst nach schnellem Scrollen. **Decoder-Plätze** (`cover::image`): 4 in der ganzen App, davon höchstens 3 für Hintergrundarbeit; nur ein Stapellauf mit eingestellten Threads n ≥ 4 bekommt n + 1 (s. A39) | 003 E9, 1.6.0 |
 | A22 | Status: 404 kein Bild/unbekannt, 415 Format, 422 kaputt/verschlüsselt/zu groß/Zeitlimit, 503 voll, 500 Panik; 200 mit `immutable`, sonst `no-store` | Frontend zeigt bei Fehler das Format-Kürzel und fragt nach 2 s/4 s noch zweimal (`&retry=n`) | 003 E10 |
 | A23 | **Cover-Grid**: GuiExpert `CoverGridTableModel`, einmal gebaut, Daten über `bodyModel.items`; Renderer ohne Angular (`.cc-cover`, global gestylt); randlos: `cols = floor(B / Stufe)`, Coverbreite `floor(B / cols)`; Toolbar schwebt (`GRID_TOP` = `firstRowPaddingTop` = 56 px) | Zielbild (Marcs Screenshot), 50 000 Bücher flüssig | 004 E6 |
 | A24 | Eigener Cursor im `GridStore` (Buch-Id), Tastatur im Capture-Listener des Grids, Table-Shortcuts aus; Screenreader über Live-Region | Das Fokusmodell der Table folgt nur Klick und Tab und nannte in `aria-activedescendant` die falsche Zelle → abgeschaltet (`getFocusModel: () => undefined`) | 004 E7, E8 |
@@ -92,7 +92,7 @@
 | A36 | Rendern auf 2 eigenen Threads (64 MiB Stack, `catch_unwind`), ≤ 16 wartend (sonst 503), 20 s Wartezeit; Grenzen: Datei ≤ 1 GiB, ≤ 10 000 Seiten, Bild ≤ 16 384 px / 64 MP | hayro ist nicht abbrechbar; tiefe Verschachtelung | 006 E3 |
 | A37 | **PDF-Vorprüfung** (`pdf/guard.rs`): vor hayro wird jeder Stream durch seine erweiternden Filter (Flate, LZW, RunLength, Hex, A85) mit ≤ 256 MiB je Schicht entpackt; Bild-XObjects ≤ 64 MP (auch der JPEG-Kopf); sonst `archive_too_large`. Ergebnis je Datei (Pfad, Größe, mtime) gemerkt | hayro entpackt ohne Grenze, OOM bricht den Prozess ab | 006 Review #1 |
 | A38 | **Job-Engine schlank** (`jobs/`): ein Lauf je Art (`JobHub`, `job_running`), `Control` (Abbruch, Pause, Zeit ohne Pausen), `Reporter` ≤ 10 Ereignisse/s; Fortschritt über `Channel<JobEvent>` | Duplikate (010), Cache leeren folgen; keine Warteschlange nötig | 007 E1 |
-| A39 | **Thumbnails im Stapel** nur auf Knopfdruck: Bücher aus dem Scan-Cache (sonst Walk), alle Größen, vorhanden = Cache oder Sidecar, gemerkte Fehler ohne erneutes Öffnen; eigene Threads min(4, Kerne − 1) mit **niedriger Decoder-Priorität** (ein Platz bleibt für sichtbare Cover) | Akku/NAS; Grid bleibt flüssig; Abbruch lässt nur ganze Dateien (`write_atomic`) | 007 E2–E5 |
+| A39 | **Thumbnails im Stapel** nur auf Knopfdruck: Bücher aus dem Scan-Cache (sonst Walk), alle Größen, vorhanden = Cache oder Sidecar, gemerkte Fehler ohne erneutes Öffnen; eigene Threads mit **niedriger Decoder-Priorität** (ein Platz bleibt für sichtbare Cover): `thumbs.threads` 0 = min(4, Kerne − 1) bei 4 Plätzen; 1–3 ebenso 4 Plätze; n ≥ 4 → n Plätze für den Lauf + 1 (`image::widen`, ein Wächter, der auch nach Abbruch und Panic auf 4 zurückstellt; die Duplikatsuche bleibt bei höchstens 3) | Akku/NAS; Grid bleibt flüssig; Abbruch lässt nur ganze Dateien (`write_atomic`) | 007 E2–E5 |
 | A40 | **Aktionen statt Tasten-Handler**: Katalog `action-catalog.ts` (Id, Kontext, `repeat`, `palette`), Handler je Aktion beim `ActionService` (Stapel, `DestroyRef`, `enabled`/`checked` als Signals); Menü, Palette, Kontextmenü und Kürzel zeigen dieselben Aktionen | ein Ort für Kürzel, Zustände, Texte | 008 E1, E9 |
 | A41 | **Ein `keydown`-Listener** (`KeyboardDispatcher`): Akkord (`Mod` = ⌘/Ctrl, Shift zählt bei Satzzeichen nicht) → erste Aktion der Kontexte (`reader` › `grid` › `global`); Dialog offen → nichts; Textfelder nur `Mod`-Kürzel; Menüs/Listen/Fokusfalle behalten Element-Handler; Rückfall „Tippen → Filter“. Ein **Gate** im `ActionService` sperrt beim Lesen alles außer `reader.*` und Palette/About/Einstellungen/Beenden (Tasten, Menüs, Palette gleich); Klicks im nativen Menü ruhen bei offenem Dialog. Das WebView-Kontextmenü (Zurück, Neu laden, Untersuchen) ist außer in Textfeldern unterdrückt | keine verstreuten `document:keydown`; WebKitGTK zeigt es sonst bei Shift+F10 über dem Buchmenü | 008 E4–E6 |
 | A42 | **Keymaps als JSON** je Kontext (`keymap.base.json` + `keymap.mac.json`/`keymap.other.json`), Override `<app config>/keymap.json` (Rust prüft ≤ 64 KiB, ≤ 500 Aktionen, ≤ 8 Akkorde, Text; die Syntax normalisiert TS) ersetzt die Kürzel einer Aktion | Kürzel-Editor erst mit 009 | 008 E2, E7 |
@@ -258,6 +258,24 @@ bekommt sie nicht – keine neue Fläche in der WebView):
 | `GET /…` | das Frontend aus `CC_WEB_DIR`: `index.html` `no-cache`, Dateien mit Hash `immutable`, `.gz` für Browser mit gzip |
 
 ## Messungen
+
+**Threads im Stapellauf (1.6.0, 28.12.2026)** – Apple M1 Max (10 Kerne, 64 GB, lokale SSD), Release-Build, je Zahl ein
+eigener Prozess, Median aus drei Runden: 34 echte Bücher (14 CBZ, 20 CBR, 1,1 GB, Dateien im Datei-Cache des Systems),
+je zwei Cover (200×300, 800×1200), leerer Cover-Cache. Befehl: `CC_MEASURE_BOOKS=<Ordner> CC_MEASURE_THREADS=<n>
+/usr/bin/time -l <Testbinary> measure_threads --ignored --nocapture`.
+
+| Threads (Einstellung) | Cover je Sekunde | Spitzenspeicher des Prozesses | vorher (ZIP ganz gelesen) |
+|---|---|---|---|
+| 1 | 18 | 163 MB | 12 |
+| 2 | 35 | 280 MB | 21 |
+| 4 | 65 | 360 MB | 28 |
+| 8 | 117 | 420 MB | 19 |
+| 16 | 135 | 590 MB | 19 |
+
+Die letzte Spalte zeigt einen Fehler, den erst diese Messung fand: `zip` 9 sucht in der Voreinstellung das Verzeichnis
+**durch die ganze Datei** – jedes CBZ wurde für ein Cover vollständig gelesen, auch über das Netz. Seither wird zuerst an
+der im Dateiende genannten Stelle gelesen (`zip_book::parse`), gesucht nur noch, wenn dort nichts ist. Die Automatik (0,
+höchstens 4) blieb unverändert; sie anzuheben ist Marcs Entscheidung. Nicht gemessen: NAS und einzelne Festplatte.
 
 **Scan (Design 002, 22.10.2026)** – Container (2 Kerne, ext4), Release-Build,
 `cargo test --release --lib -- --ignored --nocapture measure`: 50 000 leere `.cbr` in 2 500 Ordnern.

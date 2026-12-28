@@ -1,11 +1,11 @@
 //! Missing covers of one or all categories (design 007, legacy §5): first count the missing
-//! pairs (book × size, E4/E5), then make them on min(4, cores − 1) own threads with low decode
-//! priority (E3), report at most ten times a second, list failures at the end. A cancelled run
+//! pairs (book × size, E4/E5), then make them on own threads – as many as the setting says, else
+//! min(4, cores − 1) – with low decode priority (E3), report at most ten times a second, list failures at the end. A cancelled run
 //! leaves only whole cache files (`write_atomic`, 003) – the next run skips what is there.
 
 use super::{Control, REPORT_EVERY, Reporter, lock};
 use crate::categories::ThumbsDim;
-use crate::cover::{CoverService, CoverState};
+use crate::cover::{CoverService, CoverState, pool};
 use crate::error::{FsError, FsErrorCode};
 use crate::model::BookEntry;
 use serde::Serialize;
@@ -109,7 +109,8 @@ fn books_of(cache_dir: &Path, t: &Target, control: &Control) -> Result<Vec<BookE
     super::books_of(cache_dir, &t.base_dir, &t.extensions, control)
 }
 
-/// Runs the job (blocking); every event goes to `sink`.
+/// Runs the job (blocking); every event goes to `sink`. `threads` as in the settings: 0 = automatic,
+/// at most four; from four on as many images are decoded at once ([`crate::cover::image::widen`]).
 pub fn run(
     targets: &[Target],
     cache_dir: &Path,
@@ -188,7 +189,12 @@ pub fn run(
 
     // 2. make them
     let next = AtomicUsize::new(0);
-    let threads = threads.max(1);
+    // given back when this function is left, however that happens
+    let _places = crate::cover::image::widen(threads);
+    let threads = match threads {
+        0 => pool::default_threads(std::thread::available_parallelism().map_or(2, |n| n.get())),
+        n => n,
+    };
     // workers still running – a drop guard counts a panicking one too (review 007 #1)
     let alive = AtomicUsize::new(threads);
     struct Exit<'a>(&'a AtomicUsize);
@@ -203,7 +209,7 @@ pub fn run(
         for _ in 0..threads {
             scope.spawn(|| {
                 let _exit = Exit(&alive);
-                crate::cover::image::set_low_priority(true);
+                crate::cover::image::set_batch();
                 loop {
                     // nothing left: no waiting for a pause at 100 % (review 007 #9)
                     if next.load(Ordering::SeqCst) >= work.len() || !control.wait_while_paused() {

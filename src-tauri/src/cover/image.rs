@@ -1,14 +1,15 @@
 //! Decoding a page and making the thumbnail (design 003). Decoder with limits taken over from
 //! files-and-folders `duplicates/images.rs` (design 042 E6): the header is read first and too
 //! large images are refused **before** any pixel is decoded; the decoder runs with
-//! `image::Limits` and inside `catch_unwind`; at most [`MAX_DECODES`] decodes at once.
+//! `image::Limits` and inside `catch_unwind`; at most [`MAX_DECODES`] decodes at once – more
+//! only for a covers run whose setting asks for it ([`widen`]).
 
 use crate::error::{FsError, FsErrorCode};
 use image::{DynamicImage, ImageReader, Limits};
 use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
-use std::sync::{Condvar, Mutex, OnceLock};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 
 /// Longest side accepted.
 pub const MAX_SIDE: u32 = 16_384;
@@ -16,7 +17,7 @@ pub const MAX_SIDE: u32 = 16_384;
 pub const MAX_PIXELS: u64 = 64_000_000;
 /// What a decoder may allocate.
 pub const MAX_ALLOC: u64 = 320 << 20;
-/// Decodes at once in the whole app.
+/// Decodes at once in the whole app, unless a covers run asks for more ([`widen`]).
 pub const MAX_DECODES: usize = 4;
 /// JPEG quality of the thumbnails (design 003 E2, as the old app).
 pub const QUALITY: u8 = 80;
@@ -105,67 +106,166 @@ fn grey_jpeg(data: &[u8]) -> Option<DynamicImage> {
     Some(DynamicImage::ImageLuma8(img))
 }
 
+/// Whose decode it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Work {
+    /// What the user is looking at.
+    Shown,
+    /// Background work: the duplicate search, checks before a removal.
+    Low,
+    /// The run that makes missing covers: the places its setting asks for are for it alone.
+    Batch,
+}
+
+#[derive(Default)]
+struct Used {
+    shown: usize,
+    low: usize,
+    batch: usize,
+    /// Threads of the covers runs that asked for more places (one at a time in the app).
+    wide: Vec<usize>,
+}
+
+impl Used {
+    fn all(&self) -> usize {
+        self.shown + self.low + self.batch
+    }
+
+    /// [`MAX_DECODES`], or the threads of a wide run and one for the covers on screen.
+    fn places(&self) -> usize {
+        let wide = self.wide.iter().max().map_or(0, |n| n + 1);
+        wide.max(MAX_DECODES)
+    }
+
+    /// There is a place for `work`. Only the covers run gets more than without a wide run; one
+    /// place always stays free of background work.
+    fn is_free_for(&self, work: Work) -> bool {
+        match work {
+            Work::Shown => self.all() < self.places() && self.shown < MAX_DECODES,
+            Work::Low => self.all() < self.places() - 1 && self.low < MAX_DECODES - 1,
+            Work::Batch => self.all() < self.places() - 1,
+        }
+    }
+
+    fn of(&mut self, work: Work) -> &mut usize {
+        match work {
+            Work::Shown => &mut self.shown,
+            Work::Low => &mut self.low,
+            Work::Batch => &mut self.batch,
+        }
+    }
+}
+
+#[derive(Default)]
 struct Permits {
-    used: Mutex<usize>,
+    used: Mutex<Used>,
     freed: Condvar,
+}
+
+impl Permits {
+    fn lock(&self) -> MutexGuard<'_, Used> {
+        self.used.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn take(&self, work: Work) -> Permit<'_> {
+        let mut used = self.lock();
+        while !used.is_free_for(work) {
+            used = self.freed.wait(used).unwrap_or_else(|e| e.into_inner());
+        }
+        *used.of(work) += 1;
+        Permit { of: self, work }
+    }
+
+    fn widen(&self, threads: usize) -> Wide<'_> {
+        let wide = threads >= MAX_DECODES;
+        if wide {
+            self.lock().wide.push(threads);
+            self.freed.notify_all();
+        }
+        Wide {
+            of: self,
+            threads: wide.then_some(threads),
+        }
+    }
 }
 
 fn permits() -> &'static Permits {
     static P: OnceLock<Permits> = OnceLock::new();
-    P.get_or_init(|| Permits {
-        used: Mutex::new(0),
-        freed: Condvar::new(),
-    })
+    P.get_or_init(Permits::default)
 }
 
-struct Permit;
+struct Permit<'a> {
+    of: &'a Permits,
+    work: Work,
+}
+
+impl Drop for Permit<'_> {
+    fn drop(&mut self) {
+        *self.of.lock().of(self.work) -= 1;
+        // the waiters wait for different counts: wake them all
+        self.of.freed.notify_all();
+    }
+}
+
+/// While it lives a covers run has the places its threads need; it goes with the run – at its
+/// end, when it is cancelled and when it panics.
+pub struct Wide<'a> {
+    of: &'a Permits,
+    threads: Option<usize>,
+}
+
+impl Drop for Wide<'_> {
+    fn drop(&mut self) {
+        if let Some(threads) = self.threads {
+            let mut used = self.of.lock();
+            if let Some(at) = used.wide.iter().position(|n| *n == threads) {
+                used.wide.swap_remove(at);
+            }
+        }
+    }
+}
+
+/// Places for a covers run with `threads` threads: from [`MAX_DECODES`] on that many and one
+/// for the covers on screen, below it (and for 0, the automatic) nothing changes.
+pub fn widen(threads: usize) -> Wide<'static> {
+    permits().widen(threads)
+}
+
+/// Decodes that may run at once at the moment.
+pub fn places() -> usize {
+    permits().lock().places()
+}
 
 std::thread_local! {
-    static LOW_PRIORITY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static WORK: std::cell::Cell<Work> = const { std::cell::Cell::new(Work::Shown) };
 }
 
 /// Marks the calling thread as background work (design 007 E3): its decodes leave one of the
 /// [`MAX_DECODES`] places free for the covers the user is looking at.
 pub fn set_low_priority(low: bool) {
-    LOW_PRIORITY.with(|l| l.set(low));
+    WORK.with(|w| w.set(if low { Work::Low } else { Work::Shown }));
 }
 
-/// `true` on a thread marked with [`set_low_priority`] (the PDF render queue asks too).
+/// Marks the calling thread as one of the covers run: background work that may use the places
+/// of [`widen`].
+pub fn set_batch() {
+    WORK.with(|w| w.set(Work::Batch));
+}
+
+/// `true` on a thread marked with [`set_low_priority`] or [`set_batch`] (the PDF render queue
+/// asks too).
 pub fn low_priority() -> bool {
-    LOW_PRIORITY.with(std::cell::Cell::get)
+    WORK.with(std::cell::Cell::get) != Work::Shown
 }
 
-impl Permit {
-    fn take() -> Permit {
-        let p = permits();
-        let limit = if LOW_PRIORITY.with(std::cell::Cell::get) {
-            MAX_DECODES - 1
-        } else {
-            MAX_DECODES
-        };
-        let mut used = p.used.lock().unwrap_or_else(|e| e.into_inner());
-        while *used >= limit {
-            used = p.freed.wait(used).unwrap_or_else(|e| e.into_inner());
-        }
-        *used += 1;
-        Permit
-    }
-}
-
-impl Drop for Permit {
-    fn drop(&mut self) {
-        let p = permits();
-        let mut used = p.used.lock().unwrap_or_else(|e| e.into_inner());
-        *used -= 1;
-        // low and normal waiters wait for different counts: wake them all
-        p.freed.notify_all();
-    }
+fn take_permit() -> Permit<'static> {
+    permits().take(WORK.with(std::cell::Cell::get))
 }
 
 /// Runs `f` while holding one of the app-wide decode permits ([`MAX_DECODES`]) – for callers
 /// that decode with [`decode`] themselves (the fingerprints of the duplicate search, design 010).
 pub fn with_permit<T>(f: impl FnOnce() -> T) -> T {
-    let _permit = Permit::take();
+    let _permit = take_permit();
     f()
 }
 
@@ -177,7 +277,7 @@ pub fn thumbnail_jpeg(
     height: u32,
     path: &Path,
 ) -> Result<Vec<u8>, FsError> {
-    let _permit = Permit::take();
+    let _permit = take_permit();
     let img = decode(data, path)?;
     let img = if img.width() > width || img.height() > height {
         img.thumbnail(width, height)
@@ -195,7 +295,7 @@ pub fn thumbnail_jpeg(
 /// A page scaled to `width` (aspect kept, never enlarged) as JPEG – for the reader (design 005
 /// E2). Shares the decode permits with the covers.
 pub fn scale_jpeg(data: &[u8], width: u32, quality: u8, path: &Path) -> Result<Vec<u8>, FsError> {
-    let _permit = Permit::take();
+    let _permit = take_permit();
     let img = decode(data, path)?;
     let img = if img.width() > width {
         img.thumbnail(width, u32::MAX)
@@ -215,26 +315,79 @@ mod tests {
     use super::*;
     use crate::book::tests::build;
 
+    /// `work` gets a place at once. (Its thread waits on when it does not – the test is over
+    /// by then or frees a place.)
+    fn gets_a_place(p: &std::sync::Arc<Permits>, work: Work) -> bool {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let p = p.clone();
+        std::thread::spawn(move || {
+            let _permit = p.take(work);
+            let _ = tx.send(());
+        });
+        rx.recv_timeout(std::time::Duration::from_millis(200))
+            .is_ok()
+    }
+
+    fn hold(p: &Permits, work: Work, n: usize) -> Vec<Permit<'_>> {
+        (0..n).map(|_| p.take(work)).collect()
+    }
+
     #[test]
     fn background_decodes_leave_a_place_free() {
-        // hold MAX_DECODES - 1 places from a background thread: another background permit waits,
-        // a normal one gets through at once
-        let held: Vec<Permit> = (0..MAX_DECODES - 1).map(|_| Permit::take()).collect();
-        let (tx, rx) = std::sync::mpsc::channel();
-        let t = std::thread::spawn(move || {
-            set_low_priority(true);
-            let _p = Permit::take();
-            tx.send(()).unwrap();
-        });
-        assert!(
-            rx.recv_timeout(std::time::Duration::from_millis(200))
-                .is_err()
-        );
-        let normal = Permit::take();
-        drop(normal);
+        for work in [Work::Low, Work::Batch] {
+            let p = std::sync::Arc::new(Permits::default());
+            let held = hold(&p, work, MAX_DECODES - 1);
+            assert!(!gets_a_place(&p, work));
+            assert!(gets_a_place(&p, Work::Shown));
+            drop(held);
+            assert!(gets_a_place(&p, work));
+        }
+        // the covers on screen take all four, as before
+        let p = std::sync::Arc::new(Permits::default());
+        let _held = hold(&p, Work::Shown, MAX_DECODES);
+        assert!(!gets_a_place(&p, Work::Shown));
+    }
+
+    #[test]
+    fn a_wide_run_gets_the_places_it_asks_for_and_one_stays_free() {
+        let p = std::sync::Arc::new(Permits::default());
+        let _wide = p.widen(8);
+        let held = hold(&p, Work::Batch, 8);
+        assert!(!gets_a_place(&p, Work::Batch), "the ninth waits");
+        assert!(gets_a_place(&p, Work::Shown), "a cover on screen does not");
         drop(held);
-        rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
-        t.join().unwrap();
+        // the duplicate search gets no more than without it …
+        let search = hold(&p, Work::Low, MAX_DECODES - 1);
+        assert!(!gets_a_place(&p, Work::Low));
+        // … and what it uses is not used by the run a second time
+        let _held = hold(&p, Work::Batch, 5);
+        assert!(!gets_a_place(&p, Work::Batch));
+        assert!(gets_a_place(&p, Work::Shown));
+        drop(search);
+    }
+
+    #[test]
+    fn up_to_three_threads_and_the_automatic_change_nothing() {
+        for (threads, places) in [(0, 4), (1, 4), (3, 4), (4, 5), (8, 9), (16, 17)] {
+            let p = Permits::default();
+            let wide = p.widen(threads);
+            assert_eq!(p.lock().places(), places, "{threads} threads");
+            drop(wide);
+            assert_eq!(p.lock().places(), MAX_DECODES);
+        }
+    }
+
+    #[test]
+    fn a_run_that_panics_gives_its_places_back() {
+        let p = Permits::default();
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let _wide = p.widen(8);
+            let _permit = p.take(Work::Batch);
+            panic!("in a run");
+        }));
+        assert!(outcome.is_err());
+        let used = p.lock();
+        assert_eq!((used.places(), used.all()), (MAX_DECODES, 0));
     }
 
     fn size_of(jpeg: &[u8]) -> (u32, u32) {

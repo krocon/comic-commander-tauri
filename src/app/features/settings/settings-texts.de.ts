@@ -51,7 +51,8 @@ export const SETTINGS_TEXTS_DE: Translation<SettingsTextsEn> = {
     'reader.zoomSlider': '',
     'reader.toolbarPinned': '',
     'thumbs.auto': 'Läuft leise im Hintergrund; aus schont den Akku und ein schlafendes NAS.',
-    'thumbs.threads': '0 wählt eine Zahl, die zu diesem Rechner passt (höchstens 4).',
+    'thumbs.threads':
+      '0 wählt eine Zahl, die zu diesem Rechner passt (höchstens 4). Höhere Werte erzeugen so viele Cover zugleich; sie brauchen mehr Speicher und können auf einer einzelnen Festplatte langsamer sein.',
     'covers.readSidecars':
       'Dateien wie „Band.jpg“ oder „Band_xl.jpg“, die der alte Comic Commander dort abgelegt hat.',
     'covers.writeSidecars':

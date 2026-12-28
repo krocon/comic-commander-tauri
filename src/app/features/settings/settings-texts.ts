@@ -54,7 +54,8 @@ const EN = {
     'reader.zoomSlider': '',
     'reader.toolbarPinned': '',
     'thumbs.auto': 'Runs quietly in the background; off saves battery and a sleeping NAS.',
-    'thumbs.threads': '0 picks a number that fits this machine (at most 4).',
+    'thumbs.threads':
+      '0 picks a number that fits this machine (at most 4). More make as many covers at once; they need more memory and can be slower on a single hard disk.',
     'covers.readSidecars':
       'Files like “Band.jpg” or “Band_xl.jpg” that the old Comic Commander left there.',
     'covers.writeSidecars':

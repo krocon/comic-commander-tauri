@@ -205,3 +205,91 @@ fn an_unreadable_category_is_an_error_entry() {
     // the title, not the folder (review 007 #5)
     assert_eq!(errors[0].name, "Comics");
 }
+
+/// The setting works: eight images at once, one place for the user – and four places again after
+/// a run that ended, was cancelled or panicked. (The one test with a wide run: the places are
+/// one for the process.)
+#[test]
+fn many_threads_get_their_places_and_give_them_back() {
+    use crate::cover::image::{MAX_DECODES, places};
+    let l = lib(12);
+    let wide = |control: &Control, sink: &(dyn Fn(JobEvent) + Sync)| {
+        run(
+            std::slice::from_ref(&l.target),
+            l.cache.path(),
+            &l.covers,
+            control,
+            8,
+            sink,
+        );
+    };
+    let seen = Mutex::new(Vec::new());
+    let control = Control::default();
+    wide(&control, &|e| match e {
+        JobEvent::Progress { .. } => control.cancel(),
+        // the last event comes from inside the run
+        JobEvent::Done { cancelled, .. } => lock(&seen).push((cancelled, places())),
+        _ => {}
+    });
+    assert_eq!(*lock(&seen), [(true, 9)]);
+    assert_eq!(places(), MAX_DECODES, "after a cancelled run");
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wide(&Control::default(), &|e| {
+            assert!(!matches!(e, JobEvent::Done { .. }), "a sink that panics");
+        });
+    }));
+    assert!(panicked.is_err());
+    assert_eq!(places(), MAX_DECODES, "after a panic");
+    wide(&Control::default(), &|_| {});
+    assert_eq!(places(), MAX_DECODES, "at the end");
+    assert!(cover_files(l.cache.path()).len() >= 23);
+}
+
+/// Covers a second with a number of threads. `CC_MEASURE_BOOKS`: a folder with books on a local
+/// disk (it is only read), `CC_MEASURE_THREADS`: as in the settings. One process per number, so
+/// that its peak memory can be read from outside:
+/// `/usr/bin/time -l cargo test --release --lib measure_threads -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn measure_threads() {
+    let base = std::env::var("CC_MEASURE_BOOKS").expect("CC_MEASURE_BOOKS");
+    let threads = std::env::var("CC_MEASURE_THREADS")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(0);
+    let cache = tempfile::tempdir().unwrap();
+    let covers = CoverService::new(cache.path(), 1);
+    let dim = |width, height, ext: &str| ThumbsDim {
+        width,
+        height,
+        name_extension: ext.into(),
+    };
+    let target = Target {
+        category_id: "c0000000000a1".into(),
+        title: "Measure".into(),
+        base_dir: base,
+        extensions: vec![".cbz".into(), ".cbr".into()],
+        dims: vec![dim(200, 300, ""), dim(800, 1200, "_xl")],
+    };
+    let control = Control::default();
+    let start = Instant::now();
+    let last = Mutex::new(None);
+    run(
+        std::slice::from_ref(&target),
+        cache.path(),
+        &covers,
+        &control,
+        threads,
+        &|e| *lock(&last) = Some(e),
+    );
+    let took = start.elapsed().as_secs_f64();
+    let Some(JobEvent::Done { progress: p, .. }) = lock(&last).take() else {
+        panic!("not done");
+    };
+    println!(
+        "threads {threads}: {} covers ({} errors) in {took:.2} s = {:.1} a second",
+        p.generated,
+        p.errors,
+        p.generated as f64 / took
+    );
+}

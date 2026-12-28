@@ -690,10 +690,7 @@ impl AppCore {
         *lock(&self.thumbs_bus) = Some((id.clone(), bus.clone()));
         let me = self.clone();
         let service = self.covers();
-        let threads = match self.effective_settings().thumbs_threads {
-            0 => default_threads(),
-            n => n,
-        };
+        let threads = self.effective_settings().thumbs_threads;
         std::thread::spawn(move || {
             let control = running.control.clone();
             let send = |e| bus.send(e);
