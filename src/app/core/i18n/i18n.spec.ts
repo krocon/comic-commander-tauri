@@ -1,8 +1,20 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { language, localeFor, phrasebook, setLanguage, systemLanguage, translatable } from './i18n';
-import { LANGUAGE_CODES, LANGUAGES, matchLanguage } from './languages';
+import { Language, LANGUAGE_CODES, LANGUAGES, matchLanguage } from './languages';
 import { forLanguage } from './plural';
 import { computed } from '@angular/core';
+
+/**
+ * A language no other spec knows: the spec files share this module, and what one of them loaded
+ * is there for the next.
+ */
+let made = 0;
+function newLanguage(load: () => Promise<{ default: object }>): Language {
+  const code = `x-test-${++made}`;
+  Object.assign(LANGUAGES, { [code]: { name: code, locale: 'en-GB', load } });
+  onTestFinished(() => void delete (LANGUAGES as Record<string, unknown>)[code]);
+  return code as Language;
+}
 
 describe('i18n', () => {
   afterEach(() => {
@@ -92,32 +104,31 @@ describe('i18n', () => {
   it('loads a language before it shows it', async () => {
     const t = translatable('test.d', { hi: 'Hello' }, { de: { hi: 'Hallo' } });
     let give: (texts: object) => void = () => undefined;
-    const load = vi
-      .spyOn(LANGUAGES.nl, 'load')
-      .mockImplementation(() => new Promise((r) => (give = (x) => r({ default: x as never }))));
-    const done = setLanguage('nl');
+    const load = vi.fn(
+      () => new Promise<{ default: object }>((r) => (give = (x) => r({ default: x }))),
+    );
+    const nl = newLanguage(load);
+    const done = setLanguage(nl);
     expect([language(), t.hi]).toEqual(['en', 'Hello']);
     give({ 'test.d': { hi: 'Hallo daar' } });
     await done;
-    expect([language(), t.hi, document.documentElement.lang]).toEqual(['nl', 'Hallo daar', 'nl']);
+    expect([language(), t.hi, document.documentElement.lang]).toEqual([nl, 'Hallo daar', nl]);
     // once is enough
     setLanguage('en');
-    setLanguage('nl');
-    expect([language(), load.mock.calls.length]).toEqual(['nl', 1]);
+    setLanguage(nl);
+    expect([language(), load.mock.calls.length]).toEqual([nl, 1]);
   });
 
   it('the last choice wins; a language that cannot be loaded changes nothing', async () => {
     let give: (texts: object) => void = () => undefined;
-    vi.spyOn(LANGUAGES.it, 'load').mockImplementation(
-      () => new Promise((r) => (give = (x) => r({ default: x as never }))),
+    const late = setLanguage(
+      newLanguage(() => new Promise((r) => (give = (x) => r({ default: x })))),
     );
-    const late = setLanguage('it');
     setLanguage('de');
     give({});
     await late;
     expect(language()).toBe('de');
-    vi.spyOn(LANGUAGES.es, 'load').mockRejectedValue(new Error('offline'));
-    await setLanguage('es');
+    await setLanguage(newLanguage(() => Promise.reject(new Error('offline'))));
     expect(language()).toBe('de');
   });
 
