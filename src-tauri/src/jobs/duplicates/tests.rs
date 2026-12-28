@@ -2,10 +2,11 @@
 
 use super::*;
 use crate::book::tests::build;
-use crate::duplicates::cache;
-use crate::duplicates::model::{DupGroup, DupStats, Relation};
+use crate::duplicates::cache::{Key, Known};
+use crate::duplicates::model::{CacheKept, DupGroup, DupStats, Relation};
 use crate::duplicates::tests::{EXTENSIONS, Lib, lib, refs, testimg};
 use crate::error::FsErrorCode;
+use crate::platform::file_stamp;
 use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
@@ -101,6 +102,28 @@ fn all_files(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// The files the cache lies in.
+fn parts(f: &Fixture) -> Vec<PathBuf> {
+    let Ok(categories) = fs::read_dir(f.cache.path().join(store::DIR_NAME)) else {
+        return Vec::new();
+    };
+    let mut out: Vec<PathBuf> = categories
+        .flat_map(|c| fs::read_dir(c.unwrap().path()).unwrap())
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    out.sort();
+    out
+}
+
+fn cached_text(f: &Fixture) -> String {
+    let parts = parts(f);
+    parts
+        .iter()
+        .map(|p| fs::read_to_string(p).unwrap())
+        .collect()
+}
+
 #[test]
 fn from_listing_to_done_with_no_full_path_in_any_event() {
     let f = fixture();
@@ -147,7 +170,7 @@ fn from_listing_to_done_with_no_full_path_in_any_event() {
         }
     )));
     // the cache is in the app cache; the comic folder is as it was
-    assert!(cache::cache_file(f.cache.path()).is_file());
+    assert_eq!(parts(&f).len(), 1);
     assert_eq!(all_files(&f.lib.root), before);
 }
 
@@ -188,12 +211,12 @@ fn the_second_run_opens_no_book() {
     // a book that is gone leaves the cache with the next run
     fs::remove_file(&changed).unwrap();
     done(&run_job(&f, &DupOptions::default()));
-    let text = fs::read_to_string(cache::cache_file(f.cache.path())).unwrap();
+    let text = cached_text(&f);
     assert!(!text.contains("Einzeln"), "{text}");
     assert!(text.contains("Asterix 01.cbz"));
 
     // a broken cache file: kept aside, the run reads everything again and writes a new one
-    let file = cache::cache_file(f.cache.path());
+    let file = parts(&f).pop().unwrap();
     fs::write(&file, "{ not json").unwrap();
     let (broken_groups, fifth, _) = done(&run_job(&f, &DupOptions::default()));
     assert_eq!(broken_groups.len(), 2);
@@ -201,8 +224,8 @@ fn the_second_run_opens_no_book() {
         (fifth.hashed, fifth.fingerprinted, fifth.from_cache),
         (2, 5, 0)
     );
-    assert!(f.cache.path().join("duplicates.json.bad").is_file());
-    assert!(serde_json::from_str::<serde_json::Value>(&fs::read_to_string(&file).unwrap()).is_ok());
+    assert!(file.with_extension("json.bad").is_file());
+    assert!(serde_json::from_str::<serde_json::Value>(&cached_text(&f)).is_ok());
     // a forged cache cannot make two books "the same" beyond the result list: the entries are
     // only believed for the exact state of a file – and never by the job that removes copies
     let (_, sixth, _) = done(&run_job(&f, &DupOptions::default()));
@@ -358,11 +381,37 @@ fn the_save_clock_counts_working_time_and_a_pause() {
     assert!(c.due(s(380), false));
 }
 
+/// What the cache in `dir` knows about every book of the fixture.
+fn saved(f: &Fixture, dir: &Path) -> Vec<Option<Known>> {
+    let live = HashSet::from([CATEGORY]);
+    let (cache, _) = store::load(dir, CATEGORY, &live, Limits::default());
+    all_files(&f.lib.root)
+        .into_iter()
+        .map(|path| {
+            let key = Key::of(&file_stamp(&path)?)?;
+            cache.get(path.to_str()?, &key).cloned()
+        })
+        .collect()
+}
+
 /// Design 018 D.5: a run that never gets to its end leaves what it had read.
 #[test]
 fn a_run_that_dies_leaves_the_last_interval() {
     let f = fixture();
     collection(&f.lib);
+    // what an undisturbed run leaves
+    let elsewhere = tempfile::tempdir().unwrap();
+    run(
+        &f.target,
+        elsewhere.path(),
+        &DupOptions::default(),
+        &|_| true,
+        &|_| None,
+        &Control::default(),
+        &|_| {},
+    );
+    let all = saved(&f, elsewhere.path());
+    assert!(all.iter().all(Option::is_some));
     let control = Control::default();
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         run_saving(
@@ -374,7 +423,8 @@ fn a_run_that_dies_leaves_the_last_interval() {
             &control,
             Duration::from_millis(1),
             &|e| {
-                // everything is read; the saver gets its turn, then the job dies
+                // everything is read; once the saver had its turn, the job dies – however slow
+                // the machine is (400 ms were not enough for a runner of the CI)
                 if matches!(
                     e,
                     DupEvent::Progress {
@@ -382,7 +432,10 @@ fn a_run_that_dies_leaves_the_last_interval() {
                         ..
                     }
                 ) {
-                    std::thread::sleep(Duration::from_millis(400));
+                    let until = std::time::Instant::now() + Duration::from_secs(60);
+                    while saved(&f, f.cache.path()) != all && std::time::Instant::now() < until {
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
                     panic!("the container stops");
                 }
             },
@@ -400,8 +453,9 @@ fn a_run_that_dies_leaves_the_last_interval() {
 fn a_cache_that_cannot_be_written_does_not_stop_the_search() {
     let f = fixture();
     collection(&f.lib);
-    // a folder in the place of the file
-    fs::create_dir(cache::cache_file(f.cache.path())).unwrap();
+    // a file in the place of the folder
+    let place = f.cache.path().join(store::DIR_NAME);
+    fs::write(&place, "x").unwrap();
     let events = Mutex::new(Vec::new());
     run_saving(
         &f.target,
@@ -413,9 +467,13 @@ fn a_cache_that_cannot_be_written_does_not_stop_the_search() {
         Duration::from_millis(1),
         &|e| events.lock().unwrap().push(e),
     );
-    let (groups, _, cancelled) = done(&events.into_inner().unwrap());
+    let (groups, stats, cancelled) = done(&events.into_inner().unwrap());
     assert!(!cancelled);
     assert_eq!(groups.len(), 2);
+    assert_eq!(stats.cache_kept, CacheKept::None);
+    fs::remove_file(&place).unwrap();
+    let (_, stats, _) = done(&run_job(&f, &DupOptions::default()));
+    assert_eq!(stats.cache_kept, CacheKept::All);
 }
 
 #[test]
@@ -434,7 +492,7 @@ fn books_the_guard_refuses_are_not_read() {
             .flat_map(|g| &g.members)
             .all(|m| m.relation != Relation::Identical)
     );
-    let text = fs::read_to_string(cache::cache_file(f.cache.path())).unwrap();
+    let text = cached_text(&f);
     assert!(!text.contains("Kopie"), "not even in the cache: {text}");
 }
 
@@ -456,7 +514,7 @@ fn a_category_that_cannot_be_read_fails_without_its_path() {
         }
         other => panic!("{other:?}"),
     }
-    assert!(!cache::cache_file(f.cache.path()).exists());
+    assert!(parts(&f).is_empty());
 }
 
 /// The books come from the scan cache when there is one – with their ComicInfo (design 011):

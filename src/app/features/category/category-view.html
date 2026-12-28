@@ -127,7 +127,14 @@
       {{ t.cancel }}
     </button>
   }
-  <span class="status" role="status" aria-live="polite" [class.warn]="warn()">{{ status() }}</span>
+  <span
+    class="status"
+    role="status"
+    aria-live="polite"
+    [class.warn]="warn()"
+    [attr.title]="statusHint()"
+    >{{ status() }}</span
+  >
   @if (job.running()) {
     <button type="button" class="btn job" [title]="jt.thumbsTitle" (click)="openThumbs()">
       <i class="fa fa-picture-o" aria-hidden="true"></i>

@@ -220,6 +220,20 @@ pub struct DupStats {
     pub truncated: bool,
     /// What a cancelled run did not get to (design 018 D.3); all 0 after a full one.
     pub left: DupLeft,
+    /// Whether the next search finds what this one read (design 020 E8).
+    pub cache_kept: CacheKept,
+}
+
+/// What is left on the disk of the work of a search.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CacheKept {
+    #[default]
+    All,
+    /// The next search reads some books again.
+    Partly,
+    /// The next search starts over.
+    None,
 }
 
 /// Books a cancelled search did not look at, per stage.
@@ -481,7 +495,8 @@ mod tests {
                     "gaps": [{ "at": "middle", "a": 1, "b": 0, "pageA": 7, "pageB": 7 }] }] }],
                 "stats": { "books": 2, "hashed": 0, "fingerprinted": 0, "fromCache": 0,
                     "notComparable": 0, "scanned": 0, "scanNotComparable": 0, "truncated": false,
-                    "left": { "hashing": 0, "fingerprinting": 0, "scanning": 0 } },
+                    "left": { "hashing": 0, "fingerprinting": 0, "scanning": 0 },
+                    "cacheKept": "all" },
                 "cancelled": false, "elapsedMs": 4_320_000,
                 "errorList": [{ "relPath": "kaputt.cbz", "code": "archive_error" }] })
         );

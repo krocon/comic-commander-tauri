@@ -25,6 +25,10 @@ const EN = {
   /** Design 011: the ComicInfo pass after the scan. */
   stopInfo: 'Stop reading ComicInfo (goes on with the next scan)',
   readingInfo: (done: number, total: number) => `ComicInfo ${num(done)} / ${num(total)}`,
+  /** Tooltip of the status while ComicInfo is read; `left` = „about 40 min“, `null` = not known yet. */
+  infoHint: (left: string | null) =>
+    'Reading series, number and authors from the books (ComicInfo.xml) – ' +
+    (left === null ? 'the time left is not known yet' : `${left} left`),
   scanning: (books: number, dirs: number) =>
     `Scanning… ${count(books, 'book', 'books')} in ${count(dirs, 'folder', 'folders')}`,
   cancelled: (n: number) => `Scan cancelled – ${count(n, 'book', 'books')} found so far`,

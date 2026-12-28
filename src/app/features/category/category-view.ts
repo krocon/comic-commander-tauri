@@ -31,6 +31,7 @@ import { SettingsStore } from '../../core/settings/settings.store';
 import { BackendStatus } from '../../core/backend/backend-status';
 import { ReaderService } from '../reader/reader.service';
 import { ThumbsJobStore } from '../jobs/thumbs-job.store';
+import { roughMinutes } from '../jobs/job-time';
 import { JOBS_TEXTS } from '../jobs/jobs-texts';
 import { CATEGORY_TEXTS } from './category-texts';
 
@@ -130,6 +131,12 @@ export class CategoryView {
         return e ? describeFsError(e) : '';
       }
     }
+  });
+  /** Tooltip of the status: what the ComicInfo pass does and how long it still takes. */
+  protected readonly statusHint = computed(() => {
+    if (!this.store.metaProgress()) return null;
+    const left = this.store.metaLeft();
+    return this.t.infoHint(left === null ? null : this.dt.about(roughMinutes(left)));
   });
   protected readonly warn = computed(() => this.store.phase() === 'failed');
 

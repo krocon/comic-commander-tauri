@@ -512,7 +512,7 @@ fn pages_cached(
     control: &Control,
 ) -> (Result<PageSeq, FsErrorCode>, bool) {
     if let Some(key) = key
-        && let Some(seq) = lock(cache).get(path, key).and_then(|k| k.seq.clone())
+        && let Some(seq) = lock(cache).seq(path, key).cloned()
     {
         let known = match seq {
             CachedSeq::Read(s) => Ok(s),
@@ -838,11 +838,10 @@ fn search(
             // the whole file is read: weighed in bytes
             let unread = |u: usize| {
                 let unit = &units[u];
-                !unit.key.as_ref().is_some_and(|key| {
-                    lock(cache)
-                        .get(&books[unit.primary].path, key)
-                        .is_some_and(|k| k.seq.is_some())
-                })
+                !unit
+                    .key
+                    .as_ref()
+                    .is_some_and(|key| lock(cache).seq(&books[unit.primary].path, key).is_some())
             };
             let work = to_read
                 .iter()

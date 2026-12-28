@@ -225,7 +225,8 @@ src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib
                               überschreiben, Export/Import, `Effective` (was Rust selbst liest)
   src/duplicates/             Duplikate (010): hash (SHA-256 über Kopf/Ende, Bytevergleich), phash + fingerprint (Seitenzahl + pHash
                               der ersten Seiten, Archiv und PDF), name_key (+ testdata/dup-name.cases.json), cache
-                              (duplicates.json im App-Cache), titles (wie tief ein Buch gelesen wird: Cover,
+                              (duplicates/<Kategorie>/ im App-Cache in Teilen,
+                              cache/store.rs – 020; cache/legacy.rs liest die Datei bis 1.4.3), titles (wie tief ein Buch gelesen wird: Cover,
                               Titelseite, Seiten 2–4 – 018 §6b), mod.rs (Stufen zusammenführen),
                               partners (welche Bücher zu einem neuen passen können – 021)
   src/comic_info.rs           ComicInfo.xml finden/lesen/parsen (011, quick-xml, fail-closed); Phase `meta` in scan_hub

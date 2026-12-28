@@ -279,6 +279,7 @@ describe('FindDuplicatesDialog – scope and name style (design 018)', () => {
     api.emitFind(dupDone([], { scanNotComparable: 3 }));
     await update();
     expect(el.textContent).toContain('3 books could not be compared page by page');
+    expect(el.textContent).not.toContain('The search could not');
     el.querySelector<HTMLButtonElement>('.advanced')!.click();
     await update();
     expect(el.querySelectorAll('input[type=radio]').length).toBe(2);
@@ -286,6 +287,21 @@ describe('FindDuplicatesDialog – scope and name style (design 018)', () => {
     style.value = 'spaces';
     style.dispatchEvent(new Event('change'));
     expect(TestBed.inject(SettingsStore).get('duplicates.nameStyle')).toBe('spaces');
+  });
+
+  it.each([
+    ['partly', 'the next one reads some books again'],
+    ['none', 'the next one starts over'],
+  ] as const)('says when the work of the search could not be saved: %s', async (kept, text) => {
+    const { api, dialogs } = await setup();
+    dialogs.show('duplicates');
+    const { el, update, button } = mount(FindDuplicatesDialog);
+    await update();
+    button('Search')!.click();
+    await update();
+    api.emitFind(dupDone([], { cacheKept: kept }));
+    await update();
+    expect(el.textContent).toContain(text);
   });
 });
 

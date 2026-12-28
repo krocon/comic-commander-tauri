@@ -2,7 +2,9 @@
 //! kept and carried out once, reading positions, and that nothing of it exists without a folder.
 
 use super::super::lock;
-use super::super::tests::{Fixture, category, config, cover, fixture, fixture_with, scan, wait};
+use super::super::tests::{
+    Fixture, cached_duplicates, category, config, cover, fixture, fixture_with, scan, wait,
+};
 use super::*;
 use crate::duplicates::model::Relation;
 use crate::duplicates::tests::{cbz_stored, plates, refs};
@@ -93,6 +95,33 @@ fn without_an_import_folder_there_is_no_import() {
         assert_eq!(code(r), FsErrorCode::InvalidImportDir);
     }
     assert!(f.lib.join("leer").is_dir());
+}
+
+#[test]
+fn what_a_plan_read_of_the_library_is_kept_for_the_next_search() {
+    let (f, cat) = server();
+    book(&f, "c/co/Conan/Conan 03.cbz", 3, 60);
+    book(&f, "_Imports/Conan 03.cbz", 3, 60);
+    assert_eq!(planned(&f, &cat, Source::Imports).groups.len(), 1);
+    let cached = cached_duplicates(&f);
+    assert!(cached.contains("c/co/Conan/Conan 03.cbz"), "{cached}");
+    // a new book has no place yet: what is known of it would be of no use
+    assert!(!cached.contains("_Imports"), "{cached}");
+    // the same again adds nothing
+    planned(&f, &cat, Source::Imports);
+    assert_eq!(cached_duplicates(&f), cached);
+
+    // while a search runs its parts stay as they are, new ones come beside them
+    *lock(&f.core.dup_bus) = Some(("duplicates-9".into(), Broadcast::new()));
+    book(&f, "h/he/Hellboy/Hellboy 04.cbz", 4, 60);
+    book(&f, "_Imports/Hellboy 04.cbz", 4, 60);
+    assert_eq!(planned(&f, &cat, Source::Imports).groups.len(), 2);
+    let more = cached_duplicates(&f);
+    assert!(
+        more.contains(&cached) && more.contains("Hellboy 04.cbz"),
+        "{more}"
+    );
+    *lock(&f.core.dup_bus) = None;
 }
 
 #[test]

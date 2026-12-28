@@ -160,6 +160,7 @@ export function dupStats(overrides: Partial<DupStats> = {}): DupStats {
     scanNotComparable: 0,
     truncated: false,
     left: { hashing: 0, fingerprinting: 0, scanning: 0 },
+    cacheKept: 'all',
     ...overrides,
   };
 }

@@ -7,6 +7,7 @@
 
 use super::{AppCore, Category, cover_suffixes, lock};
 use crate::duplicates::cache::DupCache;
+use crate::duplicates::cache::store::{self, Limits, Store};
 use crate::duplicates::{fingerprint, move_dir};
 use crate::error::{FsError, FsErrorCode};
 use crate::filing::layout::Shape;
@@ -163,7 +164,11 @@ impl AppCore {
                 !me.set_aside().any(|dir| path.starts_with(dir))
             });
             let listed: Vec<String> = library.iter().map(|b| b.path.clone()).collect();
-            let cache = Mutex::new(DupCache::load(&me.dirs.cache, &category.id));
+            let live = me.category_ids();
+            let live = live.iter().map(String::as_str).collect();
+            let (cache, store) =
+                store::load(&me.dirs.cache, &category.id, &live, Limits::default());
+            let cache = Mutex::new(cache);
             let covers = me.covers();
             let title_of = |b: &BookEntry| -> Option<u64> {
                 if let Some(title) = lock(&cache).title(&b.path, b.size) {
@@ -191,7 +196,7 @@ impl AppCore {
             let made = job::plan(
                 &request, &setting, library, &cache, &title_of, control, send,
             );
-            me.save_what_was_read(&category.id, &cache, &listed);
+            me.save_what_was_read(&cache, store, &listed);
             match made {
                 Ok(prepared) => {
                     let plan = prepared.plan.clone();
@@ -207,17 +212,30 @@ impl AppCore {
         })
     }
 
-    /// What was read of the library's books saves the next search time. A search that runs now
-    /// writes the file itself.
-    fn save_what_was_read(&self, category_id: &str, cache: &Mutex<DupCache>, listed: &[String]) {
-        let cache = lock(cache);
-        if cache.changes() == 0 || lock(&self.dup_bus).is_some() {
+    /// What was read of the library's books saves the next search time; new books get another
+    /// path anyway. Beside a search that runs now it is only added: tidying up is for its end.
+    fn save_what_was_read(&self, cache: &Mutex<DupCache>, mut store: Store, listed: &[String]) {
+        let mut cache = lock(cache);
+        let listed: HashSet<&str> = listed.iter().map(String::as_str).collect();
+        let mut changed = cache.take_changed();
+        changed.retain(|(path, ..)| listed.contains(path.as_str()));
+        if changed.is_empty() {
             return;
         }
+        // a cache that cannot be written costs the next run time, nothing else
+        if lock(&self.dup_bus).is_some() {
+            let _ = store.append(&changed);
+        } else {
+            cache.put_back(changed);
+            let live = self.category_ids();
+            let live = live.iter().map(String::as_str).collect();
+            let _ = store.finish(&mut cache, &listed, &live);
+        }
+    }
+
+    fn category_ids(&self) -> Vec<String> {
         let all = self.current_categories().categories;
-        let live: HashSet<&str> = all.iter().map(|c| c.id.as_str()).collect();
-        let listed: HashSet<&str> = listed.iter().map(String::as_str).collect();
-        let _ = cache.save(&self.dirs.cache, category_id, &listed, &live);
+        all.into_iter().map(|c| c.id).collect()
     }
 
     /// The last plan of this category that was not carried out yet.
