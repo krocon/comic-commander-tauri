@@ -196,6 +196,35 @@ pub fn carry_folder(target: &Path, rel: &Path, from: &Path) -> Result<(), FsErro
     carry_what(target, rel, from, |meta| meta.is_dir())
 }
 
+/// A folder on several disks that a file system shows as one (Unraid's shfs, mergerfs) may move
+/// on some of them only: `to` is there then, and `from` still is. Brings the rest along, entry
+/// by entry – renames only, and nothing takes the place of what is there. `true`: nothing is
+/// left at `from`.
+pub fn carry_rest(from: &Path, to: &Path) -> bool {
+    rest(from, to, MAX_DEPTH);
+    matches!(fs::symlink_metadata(from), Err(e) if e.kind() == io::ErrorKind::NotFound)
+}
+
+/// Deeper than any path the systems allow.
+const MAX_DEPTH: usize = 512;
+
+fn rest(from: &Path, to: &Path, depth: usize) {
+    let Ok(entries) = fs::read_dir(from) else {
+        return;
+    };
+    // read to its end first: what moves would disturb the list
+    let names: Vec<_> = entries.flatten().map(|e| e.file_name()).collect();
+    for name in names {
+        let (from, to) = (from.join(&name), to.join(&name));
+        // an error leaves the entry where it is, and with it the folder
+        let _ = rename_noreplace(&from, &to);
+        if depth > 0 && is_real_dir(&from) && is_real_dir(&to) {
+            rest(&from, &to, depth - 1);
+        }
+    }
+    let _ = fs::remove_dir(from);
+}
+
 fn carry_what(
     target: &Path,
     rel: &Path,
@@ -251,6 +280,65 @@ mod tests {
 
     fn code(r: Result<PathBuf, FsError>) -> FsErrorCode {
         r.unwrap_err().code
+    }
+
+    #[test]
+    fn the_rest_of_a_folder_follows_and_replaces_nothing() {
+        let p = place();
+        let (from, to) = (p.lib.join("a/as/Asterix"), p.lib.join("Asterix"));
+        let write = |f: PathBuf, text: &str| {
+            fs::create_dir_all(f.parent().unwrap()).unwrap();
+            fs::write(f, text).unwrap();
+        };
+        write(to.join("01.cbz"), "disk 2");
+        write(to.join("Specials/90.cbz"), "disk 2");
+        write(from.join("02.cbz"), "disk 1");
+        write(from.join("Specials/91.cbz"), "disk 1");
+        write(from.join("Größe 🦸/tief/92.cbz"), "disk 1");
+        assert!(carry_rest(&from, &to));
+        assert!(!from.exists() && from.parent().unwrap().is_dir());
+        for f in [
+            "01.cbz",
+            "02.cbz",
+            "Specials/90.cbz",
+            "Specials/91.cbz",
+            "Größe 🦸/tief/92.cbz",
+        ] {
+            assert!(to.join(f).is_file(), "{f}");
+        }
+        // the same name on both disks: both stay
+        write(from.join("Specials/90.cbz"), "disk 1");
+        write(from.join("03.cbz"), "disk 1");
+        assert!(!carry_rest(&from, &to));
+        assert_eq!(
+            fs::read_to_string(from.join("Specials/90.cbz")).unwrap(),
+            "disk 1"
+        );
+        assert_eq!(
+            fs::read_to_string(to.join("Specials/90.cbz")).unwrap(),
+            "disk 2"
+        );
+        assert!(to.join("03.cbz").is_file() && !from.join("03.cbz").exists());
+    }
+
+    /// What lies behind a link is no part of the folder; the link itself is.
+    #[cfg(unix)]
+    #[test]
+    fn the_rest_of_a_folder_goes_through_no_link() {
+        let p = place();
+        let (from, to) = (p.lib.join("a/X"), p.lib.join("X"));
+        let elsewhere = p.base.join("elsewhere");
+        for dir in [&from, &to, &elsewhere] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        fs::write(elsewhere.join("f"), "").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, from.join("link")).unwrap();
+        fs::create_dir(from.join("sub")).unwrap();
+        fs::write(from.join("sub/f"), "").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, to.join("sub")).unwrap();
+        assert!(!carry_rest(&from, &to));
+        assert!(fs::read_link(to.join("link")).is_ok() && elsewhere.join("f").is_file());
+        assert!(from.join("sub/f").is_file());
     }
 
     #[test]

@@ -344,13 +344,16 @@ fn carry_out(
             .will_move(step)
             .map_err(|e| Refusal::Journal(FsError::new(FsErrorCode::Io, e.to_string(), None)))?;
     }
-    if let Err(e) = move_dir::carry_folder(setting.base, &rel, &from) {
+    // an error, and yet it is there – where nothing was a moment ago: a part of it went, see below
+    if let Err(e) = move_dir::carry_folder(setting.base, &rel, &from)
+        && (e.code == FsErrorCode::AlreadyExists || !is_there(&to))
+    {
         if let Some(journal) = journal {
             journal.did_not();
         }
         return no(e.code);
     }
-    Ok(is_there(&from))
+    Ok(is_there(&from) && !move_dir::carry_rest(&from, &to))
 }
 
 enum Refusal {
