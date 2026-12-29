@@ -977,6 +977,8 @@ const texts: Texts = {
     scriptFrom: 'Kezdet itt',
     scriptTo: 'Kezdet ott',
     scriptPreview: 'Első lépések',
+    scriptPreviewing: 'Előnézet készítése…',
+    scriptMaking: 'Szkript készítése…',
     scriptUnmatched: (count) => `${n(count)} elérési út másképp kezdődik, és változatlan marad.`,
     scriptLeftOut: (count) =>
       `${copies(count)} kimaradt: a vezérlőkaraktert tartalmazó nevek nem szerepelhetnek szkriptben.`,

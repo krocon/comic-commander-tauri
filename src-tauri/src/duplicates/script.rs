@@ -126,6 +126,14 @@ pub fn speakable(s: &str) -> bool {
     })
 }
 
+/// The step for `copy` can stand in a script: every name in it is [`speakable`].
+pub fn can_stand(keep: &Book, copy: &Copy) -> bool {
+    [Some(keep), Some(&copy.book), copy.twin.as_ref()]
+        .into_iter()
+        .flatten()
+        .all(|b| speakable(&b.path))
+}
+
 /// Text for a comment line: whatever could end the line is written as `\n`, `\u{…}`.
 fn comment(s: &str) -> String {
     if speakable(s) {
@@ -351,13 +359,11 @@ pub fn build(
     let mut skipped: Vec<&str> = Vec::new();
     for g in groups {
         let before = copies;
-        let keep_ok = speakable(&g.keep.path);
         let keep = prefix.apply(&g.keep.path);
         // whoever is compared with a twin goes before the twin does
         let (twins, others): (Vec<_>, Vec<_>) = g.copies.iter().partition(|c| c.twin.is_some());
         for c in twins.into_iter().chain(others) {
-            let names = [Some(&c.book), c.twin.as_ref()];
-            if !keep_ok || !names.into_iter().flatten().all(|b| speakable(&b.path)) {
+            if !can_stand(&g.keep, c) {
                 skipped.push(&c.book.path);
                 continue;
             }

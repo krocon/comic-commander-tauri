@@ -1068,6 +1068,8 @@ const texts: Texts = {
     scriptFrom: 'Ufank hei',
     scriptTo: 'Ufank do',
     scriptPreview: 'Éischt Schrëtt',
+    scriptPreviewing: 'Virschau gëtt erstallt …',
+    scriptMaking: 'Skript gëtt erstallt …',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# Pad fänkt anescht un a bleift, wéi en ass.',

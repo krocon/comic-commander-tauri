@@ -1021,13 +1021,16 @@ impl AppCore {
     }
 
     /// The clean-up as a script the user runs (design 018 C.4). Books by id; nothing is changed
-    /// and nothing is run here. `preview`: only its first steps, with the numbers of the whole.
+    /// and nothing is run here. `preview`: only its first steps, with the numbers of the whole –
+    /// only the books of these steps are looked at. `wanted`: somebody still waits for it; with
+    /// thousands of books on a NAS it takes a while.
     pub fn dedupe_script(
         &self,
         category_id: &str,
         groups: &[DedupeGroup],
         options: &script::Options,
         preview: bool,
+        wanted: &dyn Fn() -> bool,
     ) -> Result<script::Script, FsError> {
         let category = self.find_category(category_id)?;
         self.check_library(&category.base_dir)?;
@@ -1043,35 +1046,61 @@ impl AppCore {
         };
         let rel = |p: &Path| p.strip_prefix(&category.base_dir).ok().map(text);
         let unknown = || FsError::new(FsErrorCode::UnknownBook, "a book is not listed", None);
-        let resolve = |id: &str| self.listed(&category, id).ok_or_else(unknown);
-        let mut going = HashSet::new();
-        for r in groups.iter().flat_map(|g| &g.remove) {
-            going.insert(resolve(&r.copy.book_id)?);
+        let groups = || groups.iter().filter(|g| !g.remove.is_empty());
+        // what the scan listed; whether it is (still) a book of the library is asked below, once
+        // for each book and folder
+        let mut paths: HashMap<&str, PathBuf> = HashMap::new();
+        for id in groups().flat_map(DedupeGroup::ids) {
+            if !paths.contains_key(id) {
+                let path = self
+                    .registry
+                    .known(&category.id, id)
+                    .filter(|path| path.starts_with(&category.base_dir))
+                    .ok_or_else(unknown)?;
+                paths.insert(id, path);
+            }
         }
-        // the images of a folder are looked up once, however many copies lie in it
-        let mut folders: HashMap<PathBuf, Option<covers::Folder>> = HashMap::new();
-        let mut out = Vec::with_capacity(groups.len());
-        for g in groups.iter().filter(|g| !g.remove.is_empty()) {
-            let keep = resolve(&g.keep.book_id)?;
+        let path = |id: &str| paths.get(id).ok_or_else(unknown);
+        let going = groups()
+            .flat_map(|g| &g.remove)
+            .map(|r| path(&r.copy.book_id))
+            .collect::<Result<HashSet<_>, _>>()?;
+        let allowed = self.registry.allows_many();
+        // a folder is read once, however many copies lie in it
+        let mut folders: HashMap<&Path, Option<covers::Folder>> = HashMap::new();
+        let mut out = Vec::new();
+        let mut steps = 0;
+        for g in groups() {
+            if !wanted() {
+                return Err(FsError::new(FsErrorCode::Io, "nobody waits for it", None));
+            }
+            // a preview shows the first steps: asking a NAS for the rest can wait for the script
+            let look = !preview || steps < script::SAMPLE_STEPS;
+            if look {
+                for id in g.ids() {
+                    if !allowed(path(id)?) {
+                        return Err(unknown());
+                    }
+                }
+            }
+            let keep = script::Book {
+                path: text(path(&g.keep.book_id)?),
+                size: g.keep.size,
+            };
             let mut copies = Vec::with_capacity(g.remove.len());
             for r in &g.remove {
-                let path = resolve(&r.copy.book_id)?;
+                let path_of_copy = path(&r.copy.book_id)?.as_path();
                 let mut images = Vec::new();
-                // a preview shows the first steps: reading every folder of a NAS can wait
-                let look = !preview || out.is_empty() && copies.len() < script::SAMPLE_STEPS;
-                let found = if look {
-                    covers::images(&path, &suffixes)
-                } else {
-                    Vec::new()
-                };
-                if let Some(dir) = path.parent().filter(|_| !found.is_empty()) {
-                    let folder = folders
-                        .entry(dir.to_path_buf())
-                        .or_insert_with(|| covers::Folder::read(dir, &suffixes).ok());
-                    for image in found {
-                        let Some(others) = folder.as_ref().map(|f| f.others(&image, &path)) else {
-                            continue;
-                        };
+                let dir = path_of_copy.parent();
+                let folder = dir
+                    .filter(|_| look && !suffixes.is_empty())
+                    .and_then(|dir| {
+                        let read = || covers::Folder::read(dir, &suffixes).ok();
+                        folders.entry(dir).or_insert_with(read).as_ref()
+                    });
+                if let Some(folder) = folder {
+                    for image in folder.images(path_of_copy, &suffixes) {
+                        let others = folder.others(&image, path_of_copy);
                         // a book that stays uses it: the image stays
                         if !others.iter().all(|o| going.contains(o)) {
                             continue;
@@ -1085,30 +1114,26 @@ impl AppCore {
                         }
                     }
                 }
-                copies.push(script::Copy {
-                    rel: rel(&path).ok_or_else(unknown)?,
+                let copy = script::Copy {
+                    rel: rel(path_of_copy).ok_or_else(unknown)?,
                     book: script::Book {
-                        path: text(&path),
+                        path: text(path_of_copy),
                         size: r.copy.size,
                     },
                     identical: r.relation == Relation::Identical,
                     twin: match &r.twin {
                         Some(t) => Some(script::Book {
-                            path: text(&resolve(&t.book_id)?),
+                            path: text(path(&t.book_id)?),
                             size: t.size,
                         }),
                         None => None,
                     },
                     covers: images,
-                });
+                };
+                steps += usize::from(script::can_stand(&keep, &copy));
+                copies.push(copy);
             }
-            out.push(script::Group {
-                keep: script::Book {
-                    path: text(&keep),
-                    size: g.keep.size,
-                },
-                copies,
-            });
+            out.push(script::Group { keep, copies });
         }
         let date = exports::date_text(std::time::SystemTime::now());
         script::build(&out, options, &category.title, &date, preview)
@@ -2716,7 +2741,7 @@ mod tests {
         let groups = [group_of(&keep, &[&copy], Relation::Identical)];
         assert_eq!(
             f.core
-                .dedupe_script(&cat, &groups, &options, false)
+                .dedupe_script(&cat, &groups, &options, false, &|| true)
                 .unwrap_err()
                 .code,
             FsErrorCode::UnknownBook,
@@ -2725,14 +2750,17 @@ mod tests {
         scan(&f, &cat);
         let made = f
             .core
-            .dedupe_script(&cat, &groups, &options, false)
+            .dedupe_script(&cat, &groups, &options, false, &|| true)
             .unwrap();
         let step = r"copy same '/mnt/user/Comics/a'\''s.cbz' 12 '/mnt/user/Comics/b.cbz' 12 'b.cbz' &&
   cover '/mnt/user/Comics/b.jpg' 'b.jpg'
 ";
         assert!(made.text.contains(step), "{}", made.text);
         assert_eq!((made.copies, made.unmatched), (1, 0));
-        let p = f.core.dedupe_script(&cat, &groups, &options, true).unwrap();
+        let p = f
+            .core
+            .dedupe_script(&cat, &groups, &options, true, &|| true)
+            .unwrap();
         assert_eq!(p.text, step);
         assert!(copy.is_file() && keep.is_file());
         // no copy at all: refused as by the job
@@ -2742,7 +2770,8 @@ mod tests {
                     &cat,
                     &[group_of(&keep, &[&copy], Relation::Contained)],
                     &options,
-                    false
+                    false,
+                    &|| true
                 )
                 .unwrap_err()
                 .code,
@@ -2751,5 +2780,109 @@ mod tests {
         let stored = f.core.store_script(&made).unwrap();
         assert!(stored.starts_with(f.core.dirs().config.join("exports")));
         assert_eq!(std::fs::read_to_string(stored).unwrap(), made.text);
+    }
+
+    /// A preview of 24,000 copies on a NAS must not ask for each of them: only the books of the
+    /// steps it shows are looked at – those with their images, in whichever group they are. The
+    /// script itself looks at every book.
+    #[test]
+    fn a_preview_looks_only_at_the_books_it_shows() {
+        let f = fixture(true);
+        let mut c = category(&f.lib);
+        c.thumbs_dims = vec![crate::categories::ThumbsDim {
+            width: 100,
+            height: 150,
+            name_extension: String::new(),
+        }];
+        let cat = f.core.save_categories(&config(vec![c])).unwrap().categories[0]
+            .id
+            .clone();
+        let book = |n: usize, which: &str| f.lib.join(format!("{n} {which}.cbz"));
+        for n in 1..=5 {
+            std::fs::write(book(n, "keep"), "same content").unwrap();
+            std::fs::write(book(n, "copy"), "same content").unwrap();
+            std::fs::write(f.lib.join(format!("{n} copy.jpg")), "image").unwrap();
+        }
+        scan(&f, &cat);
+        let groups: Vec<_> = (1..=5)
+            .map(|n| group_of(&book(n, "keep"), &[&book(n, "copy")], Relation::Identical))
+            .collect();
+        let options = script::Options {
+            action: script::Action::Delete,
+            target: String::new(),
+            replace: None,
+        };
+        let make = |preview| {
+            f.core
+                .dedupe_script(&cat, &groups, &options, preview, &|| true)
+        };
+        let whole = make(false).unwrap();
+        // gone since the scan, but no step of the preview
+        std::fs::remove_file(book(5, "copy")).unwrap();
+        let p = make(true).unwrap();
+        assert_eq!((p.copies, p.bytes), (5, 60));
+        assert_eq!(p.text.matches("copy same").count(), script::SAMPLE_STEPS);
+        assert_eq!(p.text.matches("cover ").count(), script::SAMPLE_STEPS);
+        assert!(whole.text.contains(&p.text), "{}", p.text);
+        assert_eq!(make(false).unwrap_err().code, FsErrorCode::UnknownBook);
+        // one of its steps
+        std::fs::remove_file(book(3, "keep")).unwrap();
+        assert_eq!(make(true).unwrap_err().code, FsErrorCode::UnknownBook);
+        // nobody waits any more: it ends at the next group instead of asking for the rest
+        let asked = std::cell::Cell::new(0);
+        let wanted = || asked.replace(asked.get() + 1) < 1;
+        let e = f
+            .core
+            .dedupe_script(&cat, &groups, &options, false, &wanted)
+            .unwrap_err();
+        assert_eq!((e.code, asked.get()), (FsErrorCode::Io, 2));
+    }
+
+    /// Review 016 #1 for the script: a listed book that became a link out of the library is not
+    /// there any more – the copy, the book that stays and the one the search compared.
+    #[cfg(unix)]
+    #[test]
+    fn a_script_names_no_book_behind_a_link() {
+        let f = fixture(true);
+        let names = ["keep.cbz", "copy.cbz", "twin.cbz"];
+        let [keep, copy, twin] = names.map(|n| f.lib.join(n));
+        for file in [&keep, &copy, &twin] {
+            std::fs::write(file, "same content").unwrap();
+        }
+        let cat = f
+            .core
+            .save_categories(&config(vec![category(&f.lib)]))
+            .unwrap()
+            .categories[0]
+            .id
+            .clone();
+        scan(&f, &cat);
+        let mut group = group_of(&keep, &[&copy], Relation::Scan);
+        group.remove[0].twin = Some(dedupe::Twin {
+            book_id: shown(&twin).book_id,
+            size: 12,
+        });
+        let options = script::Options {
+            action: script::Action::Delete,
+            target: String::new(),
+            replace: None,
+        };
+        let groups = [group];
+        let make = |preview| {
+            f.core
+                .dedupe_script(&cat, &groups, &options, preview, &|| true)
+        };
+        assert_eq!(make(false).unwrap().copies, 1);
+        let secret = f.base.join("secret.cbz");
+        std::fs::write(&secret, "same content").unwrap();
+        for file in [&keep, &copy, &twin] {
+            std::fs::remove_file(file).unwrap();
+            std::os::unix::fs::symlink(&secret, file).unwrap();
+            for preview in [true, false] {
+                assert_eq!(make(preview).unwrap_err().code, FsErrorCode::UnknownBook);
+            }
+            std::fs::remove_file(file).unwrap();
+            std::fs::write(file, "same content").unwrap();
+        }
     }
 }

@@ -158,6 +158,26 @@ where
     }
 }
 
+/// [`run`] for work that can take minutes on a NAS: `f` is told whether somebody still waits. A
+/// request the browser gave up – a newer one replaced it, the dialog was closed – is dropped by
+/// hyper, but not the thread that works for it.
+async fn run_while_wanted<T, F>(f: F) -> Response
+where
+    T: Serialize + Send + 'static,
+    F: FnOnce(&dyn Fn() -> bool) -> Result<T, FsError> + Send + 'static,
+{
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    struct Gone(Arc<AtomicBool>);
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            self.0.store(true, Relaxed);
+        }
+    }
+    let gone = Arc::new(AtomicBool::new(false));
+    let _dropped = Gone(gone.clone());
+    run(move || f(&|| !gone.load(Relaxed))).await
+}
+
 /// A command that reports events: `f` gets the queue of its stream. A command that fails
 /// answers like any other (status + `FsError`).
 async fn stream<T, F>(server: &Server, f: F) -> Response
@@ -610,13 +630,17 @@ pub async fn command(
         }
         "dedupe_script" => {
             let a = args!(DedupeScript);
-            run(move || core.dedupe_script(&a.category_id, &a.groups, &a.options, a.preview)).await
+            run_while_wanted(move |wanted| {
+                core.dedupe_script(&a.category_id, &a.groups, &a.options, a.preview, wanted)
+            })
+            .await
         }
         // only with a password: else anybody in the network could put a script there
         "store_dedupe_script" if server.config.password.is_some() => {
             let a = args!(DedupeScript);
-            run(move || {
-                let script = core.dedupe_script(&a.category_id, &a.groups, &a.options, false)?;
+            run_while_wanted(move |wanted| {
+                let script =
+                    core.dedupe_script(&a.category_id, &a.groups, &a.options, false, wanted)?;
                 core.store_script(&script)
             })
             .await
@@ -899,6 +923,32 @@ mod tests {
             let (status, value) = t.call(command, args).await;
             assert_eq!((status, value), (StatusCode::OK, Value::Null), "{command}");
         }
+    }
+
+    /// A preview that a newer one replaced must not keep the disks of a NAS busy.
+    #[tokio::test]
+    async fn work_nobody_waits_for_ends() {
+        let (started, on_start) = std::sync::mpsc::channel();
+        let (ended, on_end) = std::sync::mpsc::channel();
+        let request = tokio::spawn(run_while_wanted(move |wanted| {
+            started.send(wanted()).unwrap();
+            let end = std::time::Instant::now() + Duration::from_secs(20);
+            while wanted() && std::time::Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            ended.send(wanted()).unwrap();
+            Ok(())
+        }));
+        let on_start =
+            tokio::task::spawn_blocking(move || on_start.recv_timeout(Duration::from_secs(10)));
+        assert_eq!(on_start.await.unwrap(), Ok(true));
+        request.abort();
+        let on_end =
+            tokio::task::spawn_blocking(move || on_end.recv_timeout(Duration::from_secs(10)));
+        assert_eq!(on_end.await.unwrap(), Ok(false));
+        // and an answer somebody waits for is one
+        let answer = run_while_wanted(|wanted| Ok(wanted())).await;
+        assert_eq!(answer.status(), StatusCode::OK);
     }
 
     /// Review 016 #3: a body that is announced but never arrives does not hold its place.

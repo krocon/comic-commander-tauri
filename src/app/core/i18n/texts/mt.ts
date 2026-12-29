@@ -1187,6 +1187,8 @@ const texts: Texts = {
     scriptFrom: 'Il-bidu hawn',
     scriptTo: 'Il-bidu hemm',
     scriptPreview: 'L-ewwel passi',
+    scriptPreviewing: 'Qed tinħoloq id-dehra minn qabel…',
+    scriptMaking: 'Qed jinħoloq l-iskript…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: 'Mogħdija waħda tibda b’mod differenti u tibqa’ kif inhi.',

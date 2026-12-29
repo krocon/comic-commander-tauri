@@ -24,14 +24,18 @@ fn key(path: &Path) -> String {
 /// The books of one folder and the images they look at.
 pub struct Folder {
     users: HashMap<String, Vec<PathBuf>>,
+    /// Everything in the folder, as [`key`].
+    entries: HashSet<String>,
 }
 
 impl Folder {
     /// Reads `dir`. `suffixes`: the name extensions of the cover sizes of the category.
     pub fn read(dir: &Path, suffixes: &[String]) -> io::Result<Self> {
         let mut users: HashMap<String, Vec<PathBuf>> = HashMap::new();
+        let mut entries = HashSet::new();
         for entry in fs::read_dir(dir)? {
             let path = entry?.path();
+            entries.insert(key(&path));
             let name = path.to_string_lossy().to_lowercase();
             if !FORMATS.iter().any(|(ext, _)| name.ends_with(ext)) {
                 continue;
@@ -45,7 +49,21 @@ impl Folder {
                 users.entry(image).or_default().push(path.clone());
             }
         }
-        Ok(Self { users })
+        Ok(Self { users, entries })
+    }
+
+    /// The same as [`images`] for a book of this folder, without asking for places that are not
+    /// in it: on a NAS every file asked for in vain is a round trip, and most books have none.
+    pub fn images(&self, book: &Path, suffixes: &[String]) -> Vec<PathBuf> {
+        let Some(dir) = book.parent() else {
+            return Vec::new();
+        };
+        images_where(book, suffixes, |place| {
+            place
+                .ancestors()
+                .find(|a| a.parent() == Some(dir))
+                .is_some_and(|entry| self.entries.contains(&key(entry)))
+        })
     }
 
     /// The other books of the folder that look at `image`.
@@ -59,11 +77,15 @@ impl Folder {
 
 /// The images of `book` that are there: regular files, not too large, no link on the way.
 pub fn images(book: &Path, suffixes: &[String]) -> Vec<PathBuf> {
+    images_where(book, suffixes, |_| true)
+}
+
+fn images_where(book: &Path, suffixes: &[String], may_be: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
     suffixes
         .iter()
         .flat_map(|s| candidates(book, s))
-        .filter(|p| seen.insert(p.clone()))
+        .filter(|p| seen.insert(p.clone()) && may_be(p))
         .filter(|p| {
             fs::symlink_metadata(p).is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES)
                 && no_link_between(book, p)
@@ -162,6 +184,33 @@ mod tests {
         assert!(!taken(d, "Bänd.cbz", &["", "_x"]).contains(&"Bänd_x.jpg".to_owned()));
         // no cover size, no image
         assert!(taken(d, "Bänd.cbz", &[]).is_empty());
+    }
+
+    /// Asking a listed folder gives the same images as asking for every place.
+    #[test]
+    fn a_folder_knows_the_images_of_its_books() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        let suffixes = [String::new(), "_x".to_owned()];
+        for f in ["Bänd.cbz", "Bänd_x.jpg", "Bänd.cbz.jpg", "None.cbz"] {
+            fs::write(d.join(f), "x").unwrap();
+        }
+        fs::create_dir(d.join("Bänd.jpg")).unwrap();
+        let book = d.join("Bänd.cbz");
+        let same = |expected: &[&str]| {
+            let folder = Folder::read(d, &suffixes).unwrap();
+            assert_eq!(names(d, &folder.images(&book, &suffixes)), expected);
+            assert_eq!(images(&book, &suffixes), folder.images(&book, &suffixes));
+            assert!(folder.images(&d.join("None.cbz"), &suffixes).is_empty());
+        };
+        same(&["Bänd.cbz.jpg", "Bänd_x.jpg"]);
+        fs::create_dir_all(d.join(".Panels/thumbnails")).unwrap();
+        fs::write(d.join(".Panels/thumbnails/Bänd.jpg"), "x").unwrap();
+        same(&["Bänd.cbz.jpg", ".Panels/thumbnails/Bänd.jpg", "Bänd_x.jpg"]);
+        // what was not there when the folder was read is not asked for
+        let folder = Folder::read(d, &suffixes).unwrap();
+        fs::write(d.join("None.jpg"), "x").unwrap();
+        assert!(folder.images(&d.join("None.cbz"), &suffixes).is_empty());
     }
 
     #[test]

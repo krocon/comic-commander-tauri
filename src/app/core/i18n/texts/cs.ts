@@ -1168,6 +1168,8 @@ const texts: Texts = {
     scriptFrom: 'Začátek zde',
     scriptTo: 'Začátek tam',
     scriptPreview: 'První kroky',
+    scriptPreviewing: 'Vytváří se náhled…',
+    scriptMaking: 'Vytváří se skript…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# cesta začíná jinak a zůstane beze změny.',

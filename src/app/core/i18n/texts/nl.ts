@@ -1031,6 +1031,8 @@ const texts: Texts = {
     scriptFrom: 'Begin hier',
     scriptTo: 'Begin daar',
     scriptPreview: 'Eerste stappen',
+    scriptPreviewing: 'Voorbeeld wordt gemaakt…',
+    scriptMaking: 'Script wordt gemaakt…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# pad begint anders en blijft zoals het is.',

@@ -1080,6 +1080,8 @@ const texts: Texts = {
     scriptFrom: 'Почеток овде',
     scriptTo: 'Почеток таму',
     scriptPreview: 'Први чекори',
+    scriptPreviewing: 'Се создава преглед…',
+    scriptMaking: 'Се создава скриптата…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# патека почнува поинаку и останува непроменета.',

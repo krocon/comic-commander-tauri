@@ -50,6 +50,20 @@ const tick = () => new Promise((r) => setTimeout(r));
 afterEach(() => vi.unstubAllGlobals());
 
 describe('httpCall', () => {
+  it('can be given up: the request goes away, the call fails', async () => {
+    const giveUp = new AbortController();
+    vi.stubGlobal(
+      'fetch',
+      (_: string, init: RequestInit) =>
+        new Promise((_ok, fail) => {
+          init.signal!.addEventListener('abort', () => fail(new DOMException('', 'AbortError')));
+        }),
+    );
+    const answer = httpCall('dedupe_script', {}, { signal: giveUp.signal });
+    giveUp.abort();
+    await expect(answer).rejects.toMatchObject({ code: 'backend_unavailable' });
+  });
+
   it('posts the arguments as JSON with our header and returns the answer', async () => {
     const calls = stubFetch(() => json({ config: { categories: [] }, warning: null }));
     const loaded = await httpCall('load_categories', { a: 'ä' });
@@ -71,7 +85,7 @@ describe('httpCall', () => {
 
   it('can outlive the page (closing a book on leaving)', async () => {
     const calls = stubFetch(() => json(null));
-    await httpCall('close_book', { token: 't' }, true);
+    await httpCall('close_book', { token: 't' }, { keepalive: true });
     expect(calls[0].init.keepalive).toBe(true);
   });
 

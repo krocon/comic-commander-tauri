@@ -1009,6 +1009,8 @@ const texts: Texts = {
     scriptFrom: 'Början här',
     scriptTo: 'Början där',
     scriptPreview: 'Första stegen',
+    scriptPreviewing: 'Skapar förhandsvisningen…',
+    scriptMaking: 'Skapar skriptet…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# sökväg börjar annorlunda och lämnas som den är.',

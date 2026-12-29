@@ -1155,6 +1155,8 @@ const texts: Texts = {
     scriptFrom: 'Почетак овде',
     scriptTo: 'Почетак тамо',
     scriptPreview: 'Први кораци',
+    scriptPreviewing: 'Израда прегледа…',
+    scriptMaking: 'Израда скрипте…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# путања почиње другачије и остаје непромењена.',

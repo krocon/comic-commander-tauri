@@ -1080,6 +1080,8 @@ const texts: Texts = {
     scriptFrom: 'Αρχή εδώ',
     scriptTo: 'Αρχή εκεί',
     scriptPreview: 'Πρώτα βήματα',
+    scriptPreviewing: 'Δημιουργία προεπισκόπησης…',
+    scriptMaking: 'Δημιουργία σεναρίου…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# διαδρομή αρχίζει διαφορετικά και μένει όπως είναι.',

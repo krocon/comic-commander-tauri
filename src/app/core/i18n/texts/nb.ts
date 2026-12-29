@@ -1023,6 +1023,8 @@ const texts: Texts = {
     scriptFrom: 'Begynnelsen her',
     scriptTo: 'Begynnelsen der',
     scriptPreview: 'De første trinnene',
+    scriptPreviewing: 'Lager forhåndsvisningen…',
+    scriptMaking: 'Lager skriptet…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# bane begynner annerledes og blir som den er.',

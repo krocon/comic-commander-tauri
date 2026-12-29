@@ -13,7 +13,7 @@ import {
   KeptSearch,
   ScriptOptions,
 } from '../app/core/duplicates/duplicates.models';
-import { FsError } from '../app/core/errors/fs-error';
+import { backendUnavailable, FsError } from '../app/core/errors/fs-error';
 
 /**
  * Test double of `DuplicatesApi` (never import in app code): records calls, `emitFind` and
@@ -44,6 +44,10 @@ export class FakeDuplicatesApi extends DuplicatesApi {
     size: 10,
   };
   scriptError: FsError | null = null;
+  /** Set: `script` answers only after this – a big collection on a NAS. */
+  scriptAfter: Promise<void> | null = null;
+  /** What each `script` was given to be given up with. */
+  readonly scriptSignals: (AbortSignal | undefined)[] = [];
   emitFind: (event: DupEvent) => void = () => undefined;
   emitDedupe: (event: DedupeEvent) => void = () => undefined;
   failWith: FsError | null = null;
@@ -119,9 +123,18 @@ export class FakeDuplicatesApi extends DuplicatesApi {
     groups: DedupeGroup[],
     options: ScriptOptions,
     preview: boolean,
+    signal?: AbortSignal,
   ): Promise<DupScript> {
     this.scripts.push({ groups, options, preview });
-    return this.scriptError ? Promise.reject(this.scriptError) : Promise.resolve(this.scriptAnswer);
+    this.scriptSignals.push(signal);
+    const answer = () => {
+      // as the transport of the browser
+      if (signal?.aborted) return Promise.reject(backendUnavailable());
+      return this.scriptError
+        ? Promise.reject(this.scriptError)
+        : Promise.resolve(this.scriptAnswer);
+    };
+    return this.scriptAfter ? this.scriptAfter.then(answer) : answer();
   }
 
   saveScript(): Promise<string | null> {

@@ -1010,6 +1010,8 @@ const texts: Texts = {
     scriptFrom: 'Begyndelse her',
     scriptTo: 'Begyndelse der',
     scriptPreview: 'Første trin',
+    scriptPreviewing: 'Laver forhåndsvisningen…',
+    scriptMaking: 'Laver scriptet…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# sti begynder anderledes og bliver, som den er.',

@@ -1115,6 +1115,8 @@ const texts: Texts = {
     scriptFrom: 'Y dechrau yma',
     scriptTo: 'Y dechrau yno',
     scriptPreview: 'Camau cyntaf',
+    scriptPreviewing: 'Yn creu’r rhagolwg…',
+    scriptMaking: 'Yn creu’r sgript…',
     scriptUnmatched: (count) =>
       pick(count, {
         zero: 'Mae # llwybr yn dechrau’n wahanol ac yn aros fel y maen nhw.',

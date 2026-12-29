@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import {
   dupDone,
@@ -750,6 +751,62 @@ describe('DedupeScriptDialog (design 018 C.4)', () => {
       target: '/mnt/dup',
       replace: { from: baseDir, to: '/mnt/user/comics' },
     });
+  });
+
+  it('says that it works while the button waits, and gives up what was replaced', async () => {
+    const link = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const { api, el, button, type, update, fixture } = await script(false);
+    const status = () => el.querySelector('[role=status]')!.textContent!.trim();
+    const waits = () => button('Download')!.getAttribute('aria-disabled');
+    const hold = () => {
+      let go!: () => void;
+      api.scriptAfter = new Promise((r) => (go = r));
+      return async () => {
+        go();
+        await update();
+        await update();
+      };
+    };
+    // something is still missing: nothing works on it
+    expect([status(), waits()]).toEqual(['', 'true']);
+    const first = hold();
+    el.querySelectorAll<HTMLInputElement>('input[type=radio]')[1].click();
+    await type('.to', '/mnt/user');
+    expect([status(), waits()]).toEqual(['Making the preview…', 'true']);
+    const second = hold();
+    await type('.to', '/mnt/user/Comics');
+    expect(api.scriptSignals.map((s) => s?.aborted)).toEqual([true, false]);
+    await first();
+    expect([status(), waits()]).toEqual(['Making the preview…', 'true']);
+    await second();
+    expect([status(), waits()]).toEqual(['', 'false']);
+    // the whole script takes longer still
+    const whole = hold();
+    button('Download')!.click();
+    await update();
+    expect([status(), waits()]).toEqual(['Making the script…', 'true']);
+    await whole();
+    expect(status()).toContain('Saved: comic-commander-cleanup.sh');
+    expect(link).toHaveBeenCalledTimes(1);
+    // closed before it was there: no download out of nowhere, nobody works for it
+    const never = hold();
+    button('Download')!.click();
+    await update();
+    fixture.destroy();
+    expect(api.scriptSignals.at(-1)?.aborted).toBe(true);
+    await never();
+    expect(link).toHaveBeenCalledTimes(1);
+    link.mockRestore();
+  });
+
+  it('what went wrong is said, not that it still works', async () => {
+    const { api, el, type } = await script(false);
+    api.scriptError = { code: 'invalid_export', message: 'internal' };
+    await type('.target', 'dup');
+    await type('.to', '/mnt/user/Comics');
+    const status = el.querySelector('[role=status]')!;
+    expect(status.textContent).toContain('Please enter absolute paths');
+    expect(status.textContent).not.toContain('Making');
   });
 
   it('deleting is chosen on purpose', async () => {

@@ -1157,6 +1157,8 @@ const texts: Texts = {
     scriptFrom: 'Початок тут',
     scriptTo: 'Початок там',
     scriptPreview: 'Перші кроки',
+    scriptPreviewing: 'Створення попереднього перегляду…',
+    scriptMaking: 'Створення скрипту…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# шлях починається інакше й залишиться без змін.',

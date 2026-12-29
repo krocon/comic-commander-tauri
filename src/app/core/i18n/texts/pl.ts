@@ -1173,6 +1173,8 @@ const texts: Texts = {
     scriptFrom: 'Początek tutaj',
     scriptTo: 'Początek tam',
     scriptPreview: 'Pierwsze kroki',
+    scriptPreviewing: 'Tworzenie podglądu…',
+    scriptMaking: 'Tworzenie skryptu…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# ścieżka zaczyna się inaczej i pozostaje bez zmian.',

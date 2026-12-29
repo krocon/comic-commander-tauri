@@ -73,12 +73,16 @@ export abstract class DuplicatesApi {
   abstract attachDedupe(onEvent: (event: DedupeEvent) => void): Promise<string | null>;
   /** Browser: the folder this server moves copies to; `null` = it does not. */
   abstract serverMoveDir(): Promise<string | null>;
-  /** The clean-up as a shell script; `preview`: its first steps. Nothing runs it. */
+  /**
+   * The clean-up as a shell script; `preview`: its first steps. Nothing runs it. `signal`: nobody
+   * needs the answer any more – a server then stops working for it.
+   */
   abstract script(
     categoryId: string,
     groups: DedupeGroup[],
     options: ScriptOptions,
     preview: boolean,
+    signal?: AbortSignal,
   ): Promise<DupScript>;
   /** Desktop app: save dialog; the name of the file, `null` = closed. */
   abstract saveScript(
@@ -192,8 +196,9 @@ export class BackendDuplicatesApi extends DuplicatesApi {
     groups: DedupeGroup[],
     options: ScriptOptions,
     preview: boolean,
+    signal?: AbortSignal,
   ): Promise<DupScript> {
-    return call<DupScript>('dedupe_script', { categoryId, groups, options, preview });
+    return call<DupScript>('dedupe_script', { categoryId, groups, options, preview }, signal);
   }
 
   saveScript(

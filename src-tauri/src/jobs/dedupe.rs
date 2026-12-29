@@ -87,6 +87,17 @@ pub struct DedupeGroup {
     pub remove: Vec<RemoveCopy>,
 }
 
+impl DedupeGroup {
+    /// Every book it names: the one that stays, the copies and those the search read for them.
+    pub fn ids(&self) -> impl Iterator<Item = &str> {
+        let copies = self.remove.iter().flat_map(|r| {
+            let twin = r.twin.as_ref().map(|t| t.book_id.as_str());
+            std::iter::once(r.copy.book_id.as_str()).chain(twin)
+        });
+        std::iter::once(self.keep.book_id.as_str()).chain(copies)
+    }
+}
+
 /// A copy that was left where it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

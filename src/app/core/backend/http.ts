@@ -17,14 +17,22 @@ import { SseFrame, SseParser } from './sse';
  */
 const HEADERS = { 'content-type': 'application/json', 'x-cc-request': '1' };
 
-function post(command: string, args: unknown, keepalive = false): Promise<Response> {
+export interface HttpOptions {
+  /** The request survives the page (closing a book on leaving). */
+  keepalive?: boolean;
+  /** Gives the request up: nobody needs its answer any more. The call then rejects. */
+  signal?: AbortSignal;
+}
+
+function post(command: string, args: unknown, options: HttpOptions = {}): Promise<Response> {
   return fetch(`api/${command}`, {
     method: 'POST',
     headers: HEADERS,
     body: JSON.stringify(args ?? {}),
     credentials: 'same-origin',
     cache: 'no-store',
-    keepalive,
+    keepalive: false,
+    ...options,
   });
 }
 
@@ -41,15 +49,15 @@ async function errorOf(response: Response): Promise<FsError> {
   return { code: 'unknown', message: `HTTP ${response.status}` };
 }
 
-/** A command with a plain answer. `keepalive`: the request survives the page (closing a book on leaving). */
+/** A command with a plain answer. */
 export async function httpCall<T>(
   command: string,
   args?: Record<string, unknown>,
-  keepalive = false,
+  options?: HttpOptions,
 ): Promise<T> {
   let response: Response;
   try {
-    response = await post(command, args, keepalive);
+    response = await post(command, args, options);
   } catch {
     throw unavailable();
   }

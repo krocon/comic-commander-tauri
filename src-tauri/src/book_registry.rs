@@ -71,14 +71,19 @@ impl BookRegistry {
     }
 
     pub fn path(&self, category_id: &str, book_id: &str) -> Option<PathBuf> {
-        let path = self
-            .map
+        let path = self.known(category_id, book_id)?;
+        self.guard.allows(&path).then_some(path)
+    }
+
+    /// The path the scan listed, **not** checked: for work that names thousands of books. It
+    /// asks [`Self::allows_many`] itself before it uses one.
+    pub fn known(&self, category_id: &str, book_id: &str) -> Option<PathBuf> {
+        self.map
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(category_id)?
             .get(book_id)
-            .cloned()?;
-        self.guard.allows(&path).then_some(path)
+            .cloned()
     }
 
     /// The guard of [`Self::path`] for a path of the scan cache (a job that reads "all books of

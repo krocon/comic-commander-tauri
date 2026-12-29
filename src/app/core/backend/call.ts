@@ -7,10 +7,15 @@ import { httpCall, httpStream } from './http';
  * The way to the backend for the facades in `core/` – never used by components or stores. Two
  * transports behind the same commands (design 016 E6): `invoke()` in the desktop app, HTTP in a
  * browser (`http.ts`). **The only place that calls `invoke()` and creates a `Channel`.** Every
- * rejection is an `FsError`.
+ * rejection is an `FsError`. `signal` gives a request up whose answer nobody needs any more;
+ * `invoke()` has no such thing – the caller must not count on the rejection.
  */
-export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  if (detectHost() === 'web') return httpCall<T>(command, args);
+export async function call<T>(
+  command: string,
+  args?: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (detectHost() === 'web') return httpCall<T>(command, args, { signal });
   try {
     return await invoke<T>(command, args);
   } catch (e) {
@@ -37,5 +42,6 @@ export function callStream<T, E>(
 
 /** A command the page sends while it is being left (closing a book): it must outlive the page. */
 export function callOnLeave(command: string, args: Record<string, unknown>): void {
-  if (detectHost() === 'web') void httpCall<void>(command, args, true).catch(() => undefined);
+  if (detectHost() === 'web')
+    void httpCall<void>(command, args, { keepalive: true }).catch(() => undefined);
 }

@@ -1102,6 +1102,8 @@ const texts: Texts = {
     scriptFrom: 'Hasiera hemen',
     scriptTo: 'Hasiera han',
     scriptPreview: 'Lehen urratsak',
+    scriptPreviewing: 'Aurrebista sortzen…',
+    scriptMaking: 'Scripta sortzen…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: 'Bide-izen # beste era batera hasten da, eta dagoen bezala geratuko da.',

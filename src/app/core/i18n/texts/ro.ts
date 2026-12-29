@@ -1194,6 +1194,8 @@ const texts: Texts = {
     scriptFrom: 'Începutul aici',
     scriptTo: 'Începutul acolo',
     scriptPreview: 'Primii pași',
+    scriptPreviewing: 'Se creează previzualizarea…',
+    scriptMaking: 'Se creează scriptul…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# cale începe altfel și rămâne așa cum este.',

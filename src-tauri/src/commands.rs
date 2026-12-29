@@ -540,7 +540,8 @@ pub async fn dedupe_script(
     options: script::Options,
     preview: bool,
 ) -> Result<script::Script, FsError> {
-    blocking(move || core(&app)?.dedupe_script(&category_id, &groups, &options, preview)).await
+    blocking(move || core(&app)?.dedupe_script(&category_id, &groups, &options, preview, &|| true))
+        .await
 }
 
 /// Save dialog, then the script is written there (not executable). `None` = closed; else the
@@ -553,7 +554,7 @@ pub async fn save_dedupe_script(
     options: script::Options,
 ) -> Result<Option<String>, FsError> {
     blocking(move || {
-        let script = core(&app)?.dedupe_script(&category_id, &groups, &options, false)?;
+        let script = core(&app)?.dedupe_script(&category_id, &groups, &options, false, &|| true)?;
         let Some(picked) = app
             .dialog()
             .file()

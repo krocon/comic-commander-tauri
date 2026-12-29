@@ -1164,6 +1164,8 @@ const texts: Texts = {
     scriptFrom: 'Sākums šeit',
     scriptTo: 'Sākums tur',
     scriptPreview: 'Pirmie soļi',
+    scriptPreviewing: 'Veido priekšskatījumu…',
+    scriptMaking: 'Veido skriptu…',
     scriptUnmatched: (count) =>
       pick(count, {
         zero: '# ceļi sākas citādi un paliek nemainīti.',

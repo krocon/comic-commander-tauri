@@ -1222,6 +1222,8 @@ const texts: Texts = {
     scriptFrom: 'Pradžia čia',
     scriptTo: 'Pradžia ten',
     scriptPreview: 'Pirmieji žingsniai',
+    scriptPreviewing: 'Kuriama peržiūra…',
+    scriptMaking: 'Kuriamas scenarijus…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# kelias prasideda kitaip ir lieka nepakeistas.',

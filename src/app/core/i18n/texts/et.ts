@@ -1084,6 +1084,8 @@ const texts: Texts = {
     scriptFrom: 'Algus siin',
     scriptTo: 'Algus seal',
     scriptPreview: 'Esimesed sammud',
+    scriptPreviewing: 'Eelvaate loomine…',
+    scriptMaking: 'Skripti loomine…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# tee algab teisiti ja jääb samaks.',

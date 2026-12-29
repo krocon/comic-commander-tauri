@@ -1204,6 +1204,8 @@ const texts: Texts = {
     scriptFrom: 'Début ici',
     scriptTo: 'Début là-bas',
     scriptPreview: 'Premières étapes',
+    scriptPreviewing: 'Création de l’aperçu…',
+    scriptMaking: 'Création du script…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# chemin commence autrement et reste tel quel.',

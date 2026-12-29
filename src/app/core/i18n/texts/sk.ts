@@ -1183,6 +1183,8 @@ const texts: Texts = {
     scriptFrom: 'Začiatok tu',
     scriptTo: 'Začiatok tam',
     scriptPreview: 'Prvé kroky',
+    scriptPreviewing: 'Vytvára sa náhľad…',
+    scriptMaking: 'Vytvára sa skript…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# cesta sa začína inak a zostane bez zmeny.',

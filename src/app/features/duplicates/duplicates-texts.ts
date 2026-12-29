@@ -249,6 +249,8 @@ const EN = {
   scriptFrom: 'Beginning here',
   scriptTo: 'Beginning there',
   scriptPreview: 'First steps',
+  scriptPreviewing: 'Making the preview…',
+  scriptMaking: 'Making the script…',
   scriptUnmatched: (n: number) =>
     `${num(n)} ${n === 1 ? 'path begins' : 'paths begin'} differently and ${n === 1 ? 'stays as it is' : 'stay as they are'}.`,
   scriptLeftOut: (n: number) =>

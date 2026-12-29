@@ -123,7 +123,9 @@ const PREVIEW_PAUSE = 250;
           <p>{{ t.scriptLeftOut(p.skipped) }}</p>
         }
       }
-      <p class="message" [class.error]="message()?.error" role="status">{{ message()?.text }}</p>
+      <p class="message" [class.error]="message()?.error" role="status">
+        {{ message()?.text ?? working() }}
+      </p>
       <div class="footer">
         <button type="button" class="btn" (click)="close()">{{ t.cancel }}</button>
         <span class="grow"></span>
@@ -251,11 +253,19 @@ export class DedupeScriptDialog {
   });
   /** The preview belongs to what is entered – no file of what nobody has seen. */
   protected readonly ready = computed(() => this.preview() !== null && !this.busy());
+  /** Why the buttons wait: with thousands of copies on a NAS that is no moment. */
+  protected readonly working = computed(() => {
+    if (this.busy()) return this.t.scriptMaking;
+    return this.options() && !this.preview() ? this.t.scriptPreviewing : '';
+  });
   protected readonly copyable = computed(() => {
     const p = this.preview();
     return p !== null && p.size <= MAX_COPY && canCopy();
   });
   private seq = 0;
+  /** Of the preview asked for last: what is entered now replaces it. */
+  private asked = new AbortController();
+  private readonly closed = new AbortController();
 
   constructor() {
     if (this.web) {
@@ -270,6 +280,7 @@ export class DedupeScriptDialog {
       const options = this.options();
       untracked(() => {
         clearTimeout(timer);
+        this.asked.abort();
         const seq = ++this.seq;
         this.preview.set(null);
         this.message.set(null);
@@ -278,6 +289,8 @@ export class DedupeScriptDialog {
     });
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(timer);
+      this.asked.abort();
+      this.closed.abort();
       this.seq++;
     });
   }
@@ -292,12 +305,19 @@ export class DedupeScriptDialog {
   }
 
   private async ask(options: ScriptOptions, seq: number): Promise<void> {
+    this.asked = new AbortController();
+    const { signal } = this.asked;
     try {
-      const p = await this.api.script(this.categoryId, this.plan, options, true);
+      const p = await this.api.script(this.categoryId, this.plan, options, true, signal);
       if (seq === this.seq) this.preview.set(p);
     } catch (e) {
       if (seq === this.seq) this.fail(e);
     }
+  }
+
+  /** The whole script; a dialog that was closed does not need it any more. */
+  private whole(options: ScriptOptions): Promise<DupScript> {
+    return this.api.script(this.categoryId, this.plan, options, false, this.closed.signal);
   }
 
   protected save(): Promise<void> {
@@ -306,7 +326,7 @@ export class DedupeScriptDialog {
         const name = await this.api.saveScript(this.categoryId, this.plan, options);
         return name === null ? null : this.t.scriptSaved(name);
       }
-      const { text } = await this.api.script(this.categoryId, this.plan, options, false);
+      const { text } = await this.whole(options);
       downloadText(this.doc, SCRIPT_NAME, text, 'application/x-sh');
       return this.t.scriptSaved(SCRIPT_NAME);
     });
@@ -320,7 +340,7 @@ export class DedupeScriptDialog {
 
   protected copy(): Promise<void> {
     return this.make(async (options) => {
-      const { text } = await this.api.script(this.categoryId, this.plan, options, false);
+      const { text } = await this.whole(options);
       if (await copyText(text)) return this.t.scriptCopied;
       this.message.set({ text: this.t.scriptNotCopied, error: true });
       return null;

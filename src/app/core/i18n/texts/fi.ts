@@ -1082,6 +1082,8 @@ const texts: Texts = {
     scriptFrom: 'Alku täällä',
     scriptTo: 'Alku siellä',
     scriptPreview: 'Ensimmäiset vaiheet',
+    scriptPreviewing: 'Luodaan esikatselua…',
+    scriptMaking: 'Luodaan skriptiä…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# polku alkaa eri tavalla ja jää ennalleen.',

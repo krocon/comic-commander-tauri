@@ -1063,6 +1063,8 @@ const texts: Texts = {
     scriptFrom: 'Upphaf hér',
     scriptTo: 'Upphaf þar',
     scriptPreview: 'Fyrstu skrefin',
+    scriptPreviewing: 'Bý til forskoðun…',
+    scriptMaking: 'Bý til skriftu…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# slóð byrjar öðruvísi og helst óbreytt.',

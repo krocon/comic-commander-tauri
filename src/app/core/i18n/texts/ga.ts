@@ -1116,6 +1116,8 @@ const texts: Texts = {
     scriptFrom: 'An tús anseo',
     scriptTo: 'An tús ansin',
     scriptPreview: 'Na chéad chéimeanna',
+    scriptPreviewing: 'An réamhamharc á chruthú…',
+    scriptMaking: 'An script á cruthú…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: 'Tosaíonn # chonair ar bhealach eile agus fanann sí mar atá.',

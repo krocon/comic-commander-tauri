@@ -1050,6 +1050,8 @@ const texts: Texts = {
     scriptFrom: 'Fillimi këtu',
     scriptTo: 'Fillimi atje',
     scriptPreview: 'Hapat e parë',
+    scriptPreviewing: 'Po krijohet pamja paraprake…',
+    scriptMaking: 'Po krijohet skripti…',
     scriptUnmatched: (count) =>
       pick(count, {
         one: '# shteg fillon ndryshe dhe mbetet siç është.',

@@ -243,6 +243,8 @@ export const DUPLICATES_TEXTS_DE: Translation<DuplicatesTextsEn> = {
   scriptFrom: 'Anfang hier',
   scriptTo: 'Anfang dort',
   scriptPreview: 'Erste Schritte',
+  scriptPreviewing: 'Vorschau wird erstellt …',
+  scriptMaking: 'Skript wird erstellt …',
   scriptUnmatched: (n: number) =>
     `${n === 1 ? '1 Pfad beginnt' : `${num(n)} Pfade beginnen`} anders und ${n === 1 ? 'bleibt' : 'bleiben'} unverändert.`,
   scriptLeftOut: (n: number) =>

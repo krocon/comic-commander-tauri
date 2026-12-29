@@ -974,6 +974,8 @@ const texts: Texts = {
     scriptFrom: 'Buradaki başlangıç',
     scriptTo: 'Oradaki başlangıç',
     scriptPreview: 'İlk adımlar',
+    scriptPreviewing: 'Önizleme hazırlanıyor…',
+    scriptMaking: 'Betik hazırlanıyor…',
     scriptUnmatched: (count) => `${n(count)} yol farklı başlıyor ve olduğu gibi kalıyor.`,
     scriptLeftOut: (count) =>
       `${copies(count)} dışarıda bırakıldı: denetim karakteri içeren adlar betikte yer alamaz.`,
