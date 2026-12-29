@@ -43,7 +43,7 @@ Den Ablageort der Vorlagen (`templates-user`) nennen die Community-Anleitungen; 
 | Feld | Im Container | Vorgabe | Bedeutung |
 |---|---|---|---|
 | WebUI (Port) | `8080` | `8080` | Port der Oberfläche; bei Konflikt nur den Host-Port ändern |
-| Comics (Pfad) | `/comics` | – | der Share mit den Comics, **Read Only** genügt; nur Comic-Ordner mappen – was dort liegt, kann jeder im Netz herunterladen |
+| Comics (Pfad) | `/comics` | – | der Share mit den Comics, **Read Only** genügt – „Read/Write“ nur für einen Dubletten- oder Import-Ordner; nur Comic-Ordner mappen – was dort liegt, kann jeder im Netz herunterladen |
 | Appdata (Pfad) | `/config` | `/mnt/user/appdata/comic-commander` | Kategorien, Lesestand, Einstellungen und der Cache (`cache/`, bis etwa 3 GB) |
 | Password | `CC_PASSWORD` | leer | optional; dann fragt der Browser danach (Benutzername beliebig) |
 | Duplicates folder (advanced) | `CC_DUPLICATES_MOVE_DIR` | leer | optional; dann darf der Server überzählige Exemplare dorthin verschieben, siehe [unten](#duplikate-aufräumen) |
@@ -103,6 +103,13 @@ Einmal einrichten, zusätzlich zu den Schritten 1 bis 3 oben (ein Ordner, der al
    braucht dort Schreibrechte – und in der ganzen Sammlung, denn die Bücher wandern hinein.
 2. Dem Container eine **Variable** geben: Key `CC_IMPORT_DIR`, Wert `/comics/_Imports`.
 3. Die Kategorie sollte der Ordner über beiden sein, z. B. `/comics`.
+
+**Der Container startet nicht**, und im Log steht
+
+- `CC_IMPORT_DIR (/comics/_Imports): Read-only file system (os error 30)`: Der Pfad **Comics** ist noch „Read Only“
+  eingehängt (so steht es in der Vorlage). Container bearbeiten, beim Pfad auf „Edit“ klicken, Access Mode auf
+  „Read/Write“ stellen. Mit den Rechten des Ordners hat das nichts zu tun.
+- `… Permission denied (os error 13)`: PUID/PGID darf dort nicht schreiben, siehe Schritt 1.
 
 Ab dann: Comics nach `_Imports` kopieren und im Browser **Datei → Neue Comics importieren …** wählen. Ein Plan zeigt, wohin
 jedes Buch kommt und welche du schon hast; vor „Ausführen“ ändert sich nichts. Was in `_Imports/<Ordner>/` liegt, kommt in

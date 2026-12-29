@@ -62,7 +62,7 @@ fn refused(message: &str, path: &Path) -> FsError {
 }
 
 /// The code of a failed move or a folder that could not be made.
-fn code_of(e: &io::Error) -> FsErrorCode {
+pub fn code_of(e: &io::Error) -> FsErrorCode {
     match e.kind() {
         io::ErrorKind::AlreadyExists => FsErrorCode::AlreadyExists,
         io::ErrorKind::CrossesDevices => FsErrorCode::OtherDrive,

@@ -9,6 +9,7 @@ use axum::http::HeaderValue;
 use axum::routing::{get, post};
 use cc_lib::app::{AppCore, Dirs, Options};
 use cc_lib::duplicates::move_dir;
+use cc_lib::error::FsErrorCode;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use std::collections::HashSet;
 use std::future::Future;
@@ -52,7 +53,26 @@ fn can_be_written(dir: &std::path::Path) -> Result<(), String> {
     let probe = dir.join(format!(".write-test-{}", std::process::id()));
     std::fs::write(&probe, b"")
         .and_then(|()| std::fs::remove_file(&probe))
-        .map_err(|e| format!("cannot be written ({e})"))
+        .map_err(|e| with_advice(move_dir::code_of(&e), &format!("cannot be written ({e})")))
+}
+
+/// Why a folder cannot be used, and which setting changes that. A library that is mapped
+/// read-only and one the user of the server may not write to look the same from outside, but
+/// the permissions of a folder do nothing for the first.
+pub(crate) fn with_advice(code: FsErrorCode, why: &str) -> String {
+    let what_to_do = match code {
+        FsErrorCode::ReadOnly => {
+            "the comics are mapped read-only, whatever the permissions of the folder are. Map them \
+             with write access: on Unraid edit the container and set the Access Mode of the path \
+             \"Comics\" to Read/Write; with Docker leave out \":ro\""
+        }
+        FsErrorCode::PermissionDenied => {
+            "the user this server runs as (PUID/PGID, on Unraid 99:100) may not write there. It \
+             needs that in the whole collection, not only in this folder"
+        }
+        _ => return why.to_owned(),
+    };
+    format!("{why} – {what_to_do}")
 }
 
 impl Server {
@@ -106,7 +126,8 @@ impl Server {
             self.core.dirs().config.as_path(),
             self.core.dirs().cache.as_path(),
         ];
-        move_dir::prepare(dir, false, &[], &own).map_err(|e| wrong(e.message))?;
+        move_dir::prepare(dir, false, &[], &own)
+            .map_err(|e| wrong(with_advice(e.code, &e.message)))?;
         if let Err(e) = self.core.check_duplicates_folder(dir, false) {
             println!("{} – moving duplicates is refused", wrong(e.message));
         }
@@ -124,7 +145,7 @@ impl Server {
         let mut own = vec![dirs.config.as_path(), dirs.cache.as_path()];
         own.extend(self.config.duplicates_move_dir.as_deref());
         move_dir::prepare_as(&move_dir::IMPORTS, dir, true, &[], &own)
-            .map_err(|e| wrong(e.message))?;
+            .map_err(|e| wrong(with_advice(e.code, &e.message)))?;
         if let Err(e) = self.core.check_import_folder() {
             println!("{} – importing is refused", wrong(e.message));
         }

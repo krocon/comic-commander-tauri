@@ -42,7 +42,7 @@ repository `ghcr.io/krocon/comic-commander:latest`, and the entries of the table
 | Field | In the container | Default | Meaning |
 |---|---|---|---|
 | WebUI (port) | `8080` | `8080` | port of the interface; on a conflict change only the host port |
-| Comics (path) | `/comics` | – | the share with the comics, **Read Only** is enough; map only comic folders – what lies there can be downloaded by everybody in the network |
+| Comics (path) | `/comics` | – | the share with the comics, **Read Only** is enough – “Read/Write” only for a duplicates or an import folder; map only comic folders – what lies there can be downloaded by everybody in the network |
 | Appdata (path) | `/config` | `/mnt/user/appdata/comic-commander` | categories, reading positions, settings and the cache (`cache/`, up to about 3 GB) |
 | Password | `CC_PASSWORD` | empty | optional; then the browser asks for it (any user name) |
 | Duplicates folder (advanced) | `CC_DUPLICATES_MOVE_DIR` | empty | optional; the server may then move spare copies there, see [below](#cleaning-up-duplicates) |
@@ -101,6 +101,13 @@ Set it up once, on top of the steps 1 to 3 above (one folder that holds everythi
    the right to write in it – and in the whole collection, since books move into it.
 2. Add a **Variable** to the container: key `CC_IMPORT_DIR`, value `/comics/_Imports`.
 3. The category should be the folder above both, e.g. `/comics`.
+
+**The container does not start** and its log says
+
+- `CC_IMPORT_DIR (/comics/_Imports): Read-only file system (os error 30)`: the path **Comics** is still mapped “Read
+  Only” (the default of the template). Edit the container, click “Edit” at the path, set Access Mode to “Read/Write”.
+  The permissions of the folder have nothing to do with it.
+- `… Permission denied (os error 13)`: PUID/PGID may not write there, see step 1.
 
 From then on: copy comics into `_Imports`, then **File → Import new comics…** in the browser. A plan shows where each
 book goes and which ones you already have; nothing changes before “Carry out”. Whatever lies in `_Imports/<folder>/`

@@ -13,13 +13,14 @@ PORT="${CC_TEST_PORT:-18081}"
 NAME="cc-smoke-$$"
 PW_NAME="$NAME-pw"
 IMPORT_NAME="$NAME-import"
+RO_NAME="$NAME-ro"
 BASE="http://127.0.0.1:$PORT"
 WORK="$(mktemp -d)"
 # a 32 × 48 JPEG – the only page of the test book
 JPEG='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAwACADASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAUH/8QAFhAAAwAAAAAAAAAAAAAAAAAAABRh/8QAGAEBAAMBAAAAAAAAAAAAAAAAAAIEBgX/xAAXEQEAAwAAAAAAAAAAAAAAAAAAEhRh/9oADAMBAAIRAxEAPwDMFYFYWVYFYdy7qMEZWBWFlWBWC7pBaVgVhZVgVhj7ursEZWBWFlWBWC7pBaVgVhZVgVhjrursEZWBWFlWBWC7pB//2Q=='
 
 cleanup() {
-  docker rm -f "$NAME" "$PW_NAME" "$IMPORT_NAME" >/dev/null 2>&1 || true
+  docker rm -f "$NAME" "$PW_NAME" "$IMPORT_NAME" "$RO_NAME" >/dev/null 2>&1 || true
   rm -rf "$WORK" 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -150,6 +151,22 @@ wait_for_server
 [ "$(status -u 'anyone:s3cret pass' "$BASE/")" = "200" ] || fail "the right password"
 [ "$(status "$BASE/api/health")" = "200" ] || fail "the health check needs no password"
 docker rm -f "$PW_NAME" >/dev/null
+
+step "an import folder in a read-only library: the log names the setting"
+for option in CC_IMPORT_DIR CC_DUPLICATES_MOVE_DIR; do
+  mkdir -p "$WORK/locked/_Aside"
+  docker run -d --name "$RO_NAME" -e CC_PASSWORD='s3cret pass' -e "$option=/comics/_Aside" \
+    -v "$WORK/locked:/comics:ro" "$IMAGE" >/dev/null
+  i=0
+  while [ "$(docker inspect -f '{{.State.Running}}' "$RO_NAME")" = "true" ]; do
+    i=$((i + 1))
+    [ "$i" -lt 40 ] || fail "$option: the server started with a read-only library"
+    sleep 0.25
+  done
+  docker logs "$RO_NAME" 2>&1 | grep "$option" | grep -q 'Access Mode.*Read/Write' \
+    || fail "$option: $(docker logs "$RO_NAME" 2>&1)"
+  docker rm -f "$RO_NAME" >/dev/null
+done
 
 step "import: new books are filed, a copy goes, empty folders too"
 python3 - "$WORK/lib" <<'PY'

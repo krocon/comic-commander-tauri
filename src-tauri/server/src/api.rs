@@ -1857,6 +1857,47 @@ mod tests {
         assert!(t.server.core.check_duplicates_folder(&dir, false).is_err());
     }
 
+    /// What the container log says must lead to the setting that is wrong: „Read-only file
+    /// system“ alone sends people to the permissions of the folder.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_written_says_what_to_do() {
+        use cc_lib::error::FsErrorCode;
+        use std::os::unix::fs::PermissionsExt;
+        let text = crate::server::with_advice(
+            FsErrorCode::ReadOnly,
+            "Read-only file system (os error 30)",
+        );
+        assert!(text.starts_with("Read-only file system (os error 30) – "));
+        for part in ["Comics", "Read/Write", ":ro"] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+        assert_eq!(
+            crate::server::with_advice(FsErrorCode::InvalidMoveDir, "the folder is not empty"),
+            "the folder is not empty"
+        );
+        // a library the user of the server may not write to (root writes anywhere)
+        for import in [true, false] {
+            let t = server_with(|c| {
+                let dir = c.library_roots.as_ref().unwrap()[0].join("_Imports");
+                if import {
+                    c.import_dir = Some(dir);
+                } else {
+                    std::fs::create_dir(&dir).unwrap();
+                    std::fs::set_permissions(&dir, PermissionsExt::from_mode(0o555)).unwrap();
+                    c.duplicates_move_dir = Some(dir);
+                }
+            });
+            std::fs::set_permissions(&t.lib, PermissionsExt::from_mode(0o555)).unwrap();
+            let checked = t.server.check_move_dir().and(t.server.check_import_dir());
+            std::fs::set_permissions(&t.lib, PermissionsExt::from_mode(0o755)).unwrap();
+            if std::env::var("USER").as_deref() != Ok("root") {
+                let e = checked.unwrap_err();
+                assert!(e.contains("PUID") && !e.contains(":ro"), "{e}");
+            }
+        }
+    }
+
     /// A folder that cannot work stops the start (design 018 C.3).
     #[test]
     fn a_wrong_duplicates_folder_is_found_at_the_start() {
