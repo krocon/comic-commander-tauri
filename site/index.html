@@ -3,7 +3,7 @@
   Comic Commander – single page for https://krocon.de/products/comiccommander/ (prompt 044).
   One static file: CSS inline, no JavaScript, no web fonts, no trackers, no external requests.
   Dark only. Logo inline (= docs/logo-5farbig.svg), favicon.svg next to this file.
-  Pictures: img/<name>.png next to this file (macOS window shots with transparent shadow – no frame needed).
+  Pictures: img/<name>.webp next to this file; grid.png stays for the link preview (og:image). See site/README.md.
   Upload index.html, favicon.svg and img/ to /products/comiccommander. See site/README.md.
   IMG_BASE: img/
 -->
@@ -11,13 +11,13 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Comic Commander – your comic collection as a wall of covers, for macOS, Windows and Linux</title>
-    <meta name="description" content="A comic browser for macOS, Windows and Linux: shows your CBZ, CBR, CB7, CBT and PDF collection as a wall of covers or on a wooden shelf and reads the books in a built-in reader. Free and open source (MIT).">
+    <title>Comic Commander – your comic collection as a wall of covers, for macOS, Windows, Linux and your NAS</title>
+    <meta name="description" content="A comic browser for macOS, Windows, Linux and your NAS (Docker, Unraid): shows your CBZ, CBR, CB7, CBT and PDF collection as a wall of covers or on a wooden shelf and reads the books in a built-in reader. Free and open source (MIT).">
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="#0e0a16">
     <meta property="og:type" content="website">
     <meta property="og:title" content="Comic Commander">
-    <meta property="og:description" content="Your comic collection as a wall of covers – with a built-in reader. For macOS, Windows and Linux. Free and open source.">
+    <meta property="og:description" content="Your comic collection as a wall of covers – with a built-in reader. For macOS, Windows, Linux and your NAS (Docker, Unraid). Free and open source.">
     <meta property="og:url" content="https://krocon.de/products/comiccommander/">
     <meta property="og:image" content="https://krocon.de/products/comiccommander/img/grid.png">
     <meta property="og:image:width" content="1217">
@@ -105,18 +105,6 @@
       }
       .hero-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(20px, 4vw, 48px); align-items: center; }
       .logo { width: clamp(96px, 16vw, 188px); height: auto; filter: drop-shadow(0 10px 30px rgb(210 31 194 / 0.45)); }
-      .kicker {
-        display: inline-block;
-        margin: 0 0 14px;
-        padding: 4px 12px;
-        font: 800 0.8rem/1.4 var(--sans);
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: var(--ink);
-        background: var(--rose);
-        transform: rotate(-2deg);
-        border-radius: 3px;
-      }
       .hero h1 {
         margin: 0;
         font-size: clamp(2.6rem, 8.4vw, 6.2rem);
@@ -125,7 +113,7 @@
         color: #fff;
         text-shadow: var(--print);
       }
-      .pitch { font-size: clamp(1.1rem, 2.2vw, 1.45rem); line-height: 1.45; margin: 26px 0 0; max-width: 34ch; color: var(--text); }
+      .pitch { font-size: clamp(1.1rem, 2.2vw, 1.45rem); line-height: 1.45; margin: 26px 0 0; max-width: 44ch; color: var(--text); }
       .actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 30px; }
       .btn {
         font: 800 1rem/1 var(--sans);
@@ -249,19 +237,54 @@
         .feature.flip .text { order: 0; }
       }
 
+      .shot.framed img { border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 24px 60px rgb(0 0 0 / 0.55); }
+
+      /* ---- the server: a band in the purple of the logo ------------------------------------- */
+      .nas { padding: clamp(56px, 8vw, 112px) 0; background: linear-gradient(180deg, #3b0a78, #25064d); }
+      .nas h2 { font-size: clamp(2rem, 5vw, 3.6rem); margin: 0; max-width: 18ch; color: #fff; }
+      .nas h3 { font-size: clamp(1.3rem, 2.4vw, 1.7rem); margin: 0 0 0.6em; }
+      .nas a { color: #ffb3da; }
+      .nas code { background: rgb(8 5 13 / 0.45); }
+      .nas-pitch { font-size: 1.15rem; margin: 1.2em 0 0; }
+      .devices { position: relative; margin: clamp(32px, 5vw, 60px) 0 0; padding: 0 9% 5% 0; }
+      .devices figure { margin: 0; overflow: hidden; background: #14171f; }
+      .devices img { width: 100%; }
+      .browser { border-radius: 12px; border: 2px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); }
+      .browser .bar { padding: 9px 14px; background: var(--text); }
+      .browser .bar span { display: block; max-width: 340px; padding: 5px 14px; border-radius: 999px; background: #fff; color: var(--ink); font: 0.85rem/1.3 var(--mono); }
+      .tablet { position: absolute; right: 0; bottom: 0; width: 29%; border: clamp(5px, 0.9vw, 11px) solid var(--ink); border-radius: clamp(10px, 1.6vw, 20px); box-shadow: 6px 6px 0 var(--pink); }
+      .setup { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px clamp(28px, 5vw, 64px); margin-top: clamp(48px, 7vw, 88px); }
+      .way { min-width: 0; scroll-margin-top: 90px; }
+      .way ol { margin: 1.2em 0; padding-left: 1.3em; }
+      .way li { margin: 0.6em 0; padding-left: 0.3em; }
+      .way li::marker { font-weight: 900; color: var(--rose); }
+      .way pre { margin: 1.2em 0; padding: 18px 20px; overflow-x: auto; background: var(--ink); border-radius: 10px; font: 0.9rem/1.65 var(--mono); }
+      .way pre code { padding: 0; background: none; font: inherit; }
+      .tidy { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px clamp(20px, 4vw, 56px); align-items: center; margin: clamp(48px, 7vw, 88px) 0; }
+      .aside, .legal, .nas .safe dd { color: #d5c6ec; }
+      .aside { font-size: 0.95rem; }
+      .safe { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 24px clamp(28px, 5vw, 64px); }
+      .legal { margin: 48px 0 0; font-size: 0.85rem; max-width: none; }
+      @media (max-width: 860px) {
+        .setup, .tidy { grid-template-columns: 1fr; }
+        .devices { padding: 0 4% 14% 0; }
+        .tablet { width: 38%; }
+      }
+
       /* ---- blocks --------------------------------------------------------------------------- */
       .block { padding: clamp(48px, 7vw, 96px) 0; border-top: 1px solid var(--line); }
       .block > .wrap > p { color: var(--muted); }
-      .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin: 2em 0 0; padding: 0; list-style: none; }
-      .cards li {
-        padding: 20px 22px;
-        background: var(--bg-2);
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        color: var(--muted);
-        font-size: 0.97rem;
-      }
-      .cards b { display: block; margin-bottom: 6px; color: var(--text); font-size: 1.04rem; }
+      .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 40px clamp(28px, 5vw, 64px); margin-top: 3em; }
+      .groups h3 { margin: 0 0 1em; font-size: 1.35rem; color: var(--rose); }
+      .groups dl, .news dl, .safe { margin: 0; }
+      .groups dl div + div { margin-top: 1.3em; }
+      .groups dt, .news dt, .safe dt { font-weight: 700; }
+      .groups dd, .news dd, .safe dd { margin: 0.2em 0 0; color: var(--muted); }
+
+      .news { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 32px clamp(20px, 4vw, 56px); }
+      .news p { color: var(--muted); }
+      .news dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 28px 40px; }
+      @media (max-width: 860px) { .news { grid-template-columns: 1fr; } }
       .formats { display: flex; flex-wrap: wrap; gap: 8px; margin: 1.6em 0 0; padding: 0; list-style: none; }
       .formats li {
         font: 800 0.95rem/1 var(--mono);
@@ -289,6 +312,11 @@
       .platforms th { color: var(--muted); font-weight: 700; }
       .platforms td:first-child { font-weight: 700; }
       .table-scroll { overflow-x: auto; }
+      @media (max-width: 640px) {
+        .platforms thead { display: none; }
+        .platforms tr { display: block; padding: 14px 0; border-bottom: 1px solid var(--line); }
+        .platforms td { display: block; padding: 2px 0; border: 0; }
+      }
 
       details { border-bottom: 1px solid var(--line); padding: 16px 0; max-width: 80ch; }
       summary { cursor: pointer; font: 700 1.1rem/1.4 var(--sans); }
@@ -323,18 +351,17 @@
             <path fill="#7414DC" stroke="#7414DC" stroke-width=".5" stroke-linejoin="round" d="M163 64 232 64 180 96ZM128 192 163 192 180 160ZM128 256 232 192 163 192Z"/>
           </svg>
           <div>
-            <p class="kicker">Comic browser · macOS · Windows · Linux</p>
             <h1>Comic Commander</h1>
           </div>
         </div>
-        <p class="pitch">Your whole comic collection as a wall of covers – or on a wooden shelf. Pick a book and read it right there.</p>
+        <p class="pitch">Your whole comic collection as a wall of covers – or on a wooden shelf. Pick a book and read it right there: as an app on your computer, or in the browser from your NAS.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/krocon/comic-commander-tauri/releases">Releases on GitHub</a>
-          <a class="btn btn-secondary" href="https://github.com/krocon/comic-commander-tauri">Source on GitHub</a>
+          <a class="btn btn-primary" href="https://github.com/krocon/comic-commander-tauri/releases/latest">Download the app</a>
+          <a class="btn btn-secondary" href="#nas">Run it on your NAS</a>
         </div>
-        <p class="note">Free and open source (MIT). Download packages for macOS, Windows and Linux on <a href="https://github.com/krocon/comic-commander-tauri/releases">GitHub</a> or <a href="https://github.com/krocon/comic-commander-tauri#development">build from source</a>.</p>
+        <p class="note">Free and open source (MIT). Version 1.6.1 for macOS, Windows and Linux, as a Docker image, and in Unraid’s Community Apps.</p>
         <figure class="hero-shot">
-          <img src="img/grid.png" width="1217" height="744" fetchpriority="high"
+          <img src="img/grid.webp" width="1217" height="744" fetchpriority="high"
                alt="Comic Commander showing the category Comics as a borderless wall of covers grouped by series – 2001 Nights, Africa Dreams, Amazonia, Angor and more, each series with the number of volumes in a blue badge">
         </figure>
       </div>
@@ -343,9 +370,11 @@
     <nav class="nav" aria-label="Sections">
       <ol>
         <li><a href="#features">Features</a></li>
+        <li><a href="#nas">Docker and Unraid</a></li>
+        <li><a href="#new">New in 1.6</a></li>
         <li><a href="#more">Details</a></li>
         <li><a href="#keys">Keys</a></li>
-        <li><a href="#platforms">Platforms</a></li>
+        <li><a href="#platforms">Download</a></li>
         <li><a href="#faq">FAQ</a></li>
         <li><a href="https://github.com/krocon/comic-commander-tauri">GitHub</a></li>
       </ol>
@@ -356,7 +385,7 @@
         <h2 id="intro-title">Thousands of comics, one look</h2>
         <blockquote class="bubble">
           <p>My comics live in folders – CBZ, CBR, PDF, sorted by series, some with odd names. For years a small server of mine showed them as covers in the browser.</p>
-          <p>Comic Commander is its successor as a real desktop app: it opens instantly, reads every common format and never touches your comic folders.</p>
+          <p>Comic Commander is its successor as a real desktop app: it opens instantly, reads every common format and leaves your comic folders alone unless you ask it to tidy up. And if you liked the server: that is back, too.</p>
         </blockquote>
         <p class="signature">Marc Kronberg</p>
       </section>
@@ -375,7 +404,7 @@
             </ul>
             <dl class="keys"><dt>Views</dt><dd><kbd>Ctrl/⌘ ⇧ L</kbd> <kbd>S</kbd> <kbd>D</kbd></dd><dt>Read</dt><dd><kbd>Enter</kbd></dd></dl>
           </div>
-          <figure class="shot detail"><img src="img/grid.png" width="1217" height="744" loading="lazy" decoding="async" alt="Close-up of the toolbar with the filter field, view buttons, cover size and sort order, below the covers of 2001 Nights, Africa Dreams, Amazonia and Amorostasia with their series badges"></figure>
+          <figure class="shot detail"><img src="img/grid.webp" width="1217" height="744" loading="lazy" decoding="async" alt="Close-up of the toolbar with the filter field, view buttons, cover size and sort order, below the covers of 2001 Nights, Africa Dreams, Amazonia and Amorostasia with their series badges"></figure>
         </article>
 
         <article class="feature flip" id="shelf">
@@ -386,7 +415,7 @@
             <p>One key turns the wall into wooden shelves: covers stand in their real proportions, with spine, pages and shadow. A series shows up as a small stack. Filter, views and keys work just the same.</p>
             <dl class="keys"><dt>Wall ⇄ shelf</dt><dd><kbd>Ctrl/⌘ ⇧ B</kbd></dd></dl>
           </div>
-          <figure class="shot"><img src="img/shelf.png" width="1217" height="744" loading="lazy" decoding="async" alt="The shelf look: covers of Amazonia, Angor, Arcanes and others stand on two wooden shelves, series as stacks"></figure>
+          <figure class="shot"><img src="img/shelf.webp" width="1217" height="744" loading="lazy" decoding="async" alt="The shelf look: covers of Amazonia, Angor, Arcanes and others stand on two wooden shelves, series as stacks"></figure>
         </article>
 
         <article class="feature" id="reader">
@@ -401,9 +430,100 @@
             </ul>
             <dl class="keys"><dt>Zoom modes</dt><dd><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></dd><dt>Rotate, manga</dt><dd><kbd>R</kbd> <kbd>L</kbd> <kbd>M</kbd></dd></dl>
           </div>
-          <figure class="shot"><img src="img/view.png" width="1216" height="736" loading="lazy" decoding="async" alt="The reader at full window width: the cover of Amazonia, episode 2, without any toolbar"></figure>
+          <figure class="shot"><img src="img/view.webp" width="1216" height="736" loading="lazy" decoding="async" alt="The reader at full window width: the cover of Amazonia, episode 2, without any toolbar"></figure>
+        </article>
+
+        <article class="feature flip" id="duplicates">
+          <div class="text">
+            <span class="num" aria-hidden="true">4</span>
+            <h3>Find duplicates</h3>
+            <p class="lead">Same book, other file? It notices.</p>
+            <p>It finds identical files, the same book as CBR and CBZ or PDF, the same volume in another scan, and <i>Band 01</i> next to <i>Band 1</i>. You compare the copies side by side.</p>
+            <ul>
+              <li>Rules suggest which copy stays, and say why</li>
+              <li>Spare copies go to the trash or into a folder you choose</li>
+              <li>Every file is checked again right before it moves</li>
+            </ul>
+          </div>
+          <figure class="shot framed"><img src="img/duplicates.webp" width="1600" height="1117" loading="lazy" decoding="async" alt="Two copies of Night Tram 03 side by side with format, size, pages and resolution. The first is marked: stays, because of the larger pages. The second offers the buttons Keep this one and Remove"></figure>
         </article>
       </div>
+
+      <section class="nas dots" id="nas" aria-labelledby="nas-title">
+        <div class="wrap">
+          <h2 id="nas-title">Your NAS keeps the comics. Read them in any room.</h2>
+          <p class="nas-pitch">Comic Commander also runs as a small server in a Docker container. Open its address in the browser of your PC or tablet and you get the same covers, shelf and reader. Stop on one device and go on at the same page on another.</p>
+
+          <div class="devices">
+            <figure class="browser">
+              <div class="bar" aria-hidden="true"><span>http://tower:8080</span></div>
+              <img src="img/nas-browser.webp" width="1600" height="960" loading="lazy" decoding="async" alt="Comic Commander in a browser window: a wall of covers with the series Captain Cumulus, Glass Desert, Inspector Lark, Kite Season, Moon Harbour and Night Tram">
+            </figure>
+            <figure class="tablet">
+              <img src="img/nas-tablet.webp" width="900" height="1200" loading="lazy" decoding="async" alt="The same collection in tablet format: the series stand as stacks on wooden shelves">
+            </figure>
+          </div>
+
+          <div class="setup">
+            <div class="way" id="unraid">
+              <h3>On Unraid</h3>
+              <p>Comic Commander is in Community Apps, no terminal needed.</p>
+              <ol>
+                <li>Open <b>Apps</b> and search for <code>comic-commander</code>.</li>
+                <li>Install it and set <b>Comics</b> to the share with your collection. Read-only is enough.</li>
+                <li>Click <b>Apply</b>, then open the <b>WebUI</b> from the container’s icon.</li>
+              </ol>
+              <p><a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/unraid.md">Unraid guide</a> (<a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/unraid-de.md" hreflang="de" lang="de">auf Deutsch</a>)</p>
+            </div>
+            <div class="way" id="docker">
+              <h3>With Docker anywhere else</h3>
+              <p>One command on any machine with an amd64 or arm64 processor. Put in your two folders, then open <code>http://&lt;server&gt;:8080</code>.</p>
+              <pre tabindex="0" aria-label="Docker command"><code>docker run -d --name comic-commander \
+  -p 8080:8080 \
+  -e PUID=1000 -e PGID=1000 \
+  -v /path/to/comics:/comics:ro \
+  -v /path/to/appdata:/config \
+  ghcr.io/krocon/comic-commander:latest</code></pre>
+              <p><a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">Server guide</a> (<a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server-de.md" hreflang="de" lang="de">auf Deutsch</a>), <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docker/docker-compose.yml">Compose file</a></p>
+            </div>
+          </div>
+
+          <div class="tidy">
+            <figure class="shot framed"><img src="img/import.webp" width="1500" height="873" loading="lazy" decoding="async" alt="The dialog Import new comics: Moon Harbour 07, Night_Tram_04 and Ottos Orbit #5 each go to the folder of their series, Tin Lighthouse 01 gets a new folder, one book is in the library already"></figure>
+            <div>
+              <h3>Drop new comics in, let the server file them</h3>
+              <p>Copy new books into an import folder. The server learns the order of your collection from your own folders, finds the series of each book and spots the ones you already have. You see the whole plan first, and nothing moves before you press “Carry out”.</p>
+              <p>It can also group loose books, bring whole series folders into another order, and clear out empty folders.</p>
+              <p class="aside">This is off until you switch it on with an import folder, a password and a writable collection. It has been tested in containers, but not yet on a real Unraid array, so try it with a few books first.</p>
+            </div>
+          </div>
+
+          <h3 class="safe-title">What the server does with your files</h3>
+          <dl class="safe">
+            <div><dt>Out of the box, it only reads</dt><dd>The collection can be mounted read-only. Settings, reading positions and covers live in <code>/config</code>.</dd></div>
+            <div><dt>It never deletes a book of your collection</dt><dd>Duplicates move to a folder if you allow it, or you export a script and run it yourself. The one thing it deletes is a new copy in the import folder that you already have. You can have it moved instead.</dd></div>
+            <div><dt>It belongs in your own network</dt><dd>Without a password, everyone who reaches the server can read. From outside, use a password and a reverse proxy with HTTPS.</dd></div>
+          </dl>
+          <p class="legal">Unraid® is a registered trademark of Lime Technology, Inc. This application is not affiliated with, endorsed, or sponsored by Lime Technology, Inc.</p>
+        </div>
+      </section>
+
+      <section class="block" id="new" aria-labelledby="new-title">
+        <div class="wrap news">
+          <div>
+            <h2 id="new-title">New in 1.6</h2>
+            <p>Released in December 2026. Everything else is in the <a href="https://github.com/krocon/comic-commander-tauri/releases">release notes</a>.</p>
+          </div>
+          <dl>
+            <div><dt>41 languages</dt><dd>From Albanian to Welsh. Switch while the app runs; menus, numbers and dates follow.</dd></div>
+            <div><dt>Search that knows umlauts</dt><dd><i>göttin</i> finds <i>goettin</i>, and the other way round.</dd></div>
+            <div><dt>Regroup series folders</dt><dd>On the server: move whole series between <code>a/ab/Series</code>, <code>a/Series</code> and <code>Series</code>. The last run can be undone.</dd></div>
+            <div><dt>Open folder</dt><dd>Jump from any book to the folder it lies in.</dd></div>
+            <div><dt>Faster covers</dt><dd>Up to 16 threads make thumbnails, and ZIP books are no longer read whole.</dd></div>
+            <div><dt>Clearer start messages</dt><dd>If a folder of the container is mapped the wrong way, the log names the setting to change (1.6.1).</dd></div>
+          </dl>
+        </div>
+      </section>
 
       <section class="block" id="more" aria-labelledby="more-title">
         <div class="wrap">
@@ -412,25 +532,36 @@
           <ul class="formats" aria-label="Supported formats">
             <li>CBZ</li><li>CBR</li><li>CB7</li><li>CBT</li><li>PDF</li><li>ZIP</li><li>RAR 4/5</li><li>7z</li><li>TAR</li>
           </ul>
-          <ul class="cards">
-            <li><b>Your folders stay untouched</b>Covers and caches live in the app's own cache, nothing is written into your comic folders.</li>
-            <li><b>Instant start</b>The last scan shows up at once and is refreshed in the background. An unreachable drive keeps its last state.</li>
-            <li><b>Series from ComicInfo.xml</b>Series, number, year, writer and manga direction from ComicRack metadata – or from the file name.</li>
-            <li><b>Categories</b>Comics, manga, magazines: each with its own folder, formats and cover sizes. Choose with <kbd>Ctrl/⌘ 1…9</kbd>.</li>
-            <li><b>All covers at once</b>Generate missing thumbnails in the background with progress, time left, pause and cancel.</li>
-            <li><b>PDF in Rust</b>Covers and pages without external programs; scanned PDFs show their embedded images directly.</li>
-            <li><b>Hostile files stay harmless</b>Archives and images are read with limits – no zip bombs, no zip slip, broken books just show their format.</li>
-            <li><b>Keyboard first</b>Every function is an action with a shortcut, in the menu and in the command palette. Your own keys in <code>keymap.json</code>.</li>
-            <li><b>Natural order</b><i>Volume 2</i> comes before <i>Volume 10</i>; <i>göttin</i> finds <i>goettin</i>, too, and the other way round.</li>
-            <li><b>Coming from comiccommander?</b>Import your old <code>config.json</code> with a preview; existing thumbnails are used.</li>
-            <li><b>Find duplicates</b>The same file twice, the same book as CBR and CBZ, the same volume in another scan, <i>Band 01</i> next to <i>Band 1</i>: rules suggest which copy stays, the spare ones go to the trash or into a folder of your choice – every file is checked again right before.</li>
-            <li><b>Settings, your way</b>Cover size, titles under the covers, reader defaults, cache limits – every change works at once. Five colour schemes, two of them made for comics: Paper and Ink.</li>
-            <li><b>41 languages</b>From Albanian to Welsh. Switch while the app runs – texts, menus, numbers and dates follow.</li>
-            <li><b>On your NAS</b>The same app as a small server in a Docker container, also on Unraid: the collection stays on the NAS, you read in the browser of any device.</li>
-            <li><b>Order on the NAS</b>If you allow it, the server files new books into the folders of their series and brings those folders into another order. You see a plan before anything moves, and the last regrouping can be undone.</li>
-            <li><b>Open with Comic Commander</b>Double-click a CBZ, CBR, CB7 or CBT in your file manager and it opens right in the reader.</li>
-          </ul>
-          <p class="note">Unraid® is a registered trademark of Lime Technology, Inc. This application is not affiliated with, endorsed, or sponsored by Lime Technology, Inc.</p>
+          <div class="groups">
+            <section>
+              <h3>Your collection</h3>
+              <dl>
+                <div><dt>Your folders stay untouched</dt><dd>Covers and caches live in the app’s own cache, not next to your comics.</dd></div>
+                <div><dt>Instant start</dt><dd>The last scan shows up at once and is refreshed in the background. An unreachable drive keeps its last state.</dd></div>
+                <div><dt>Series from ComicInfo.xml</dt><dd>Series, number, year, writer and manga direction from ComicRack metadata, or from the file name.</dd></div>
+                <div><dt>Categories</dt><dd>Comics, manga, magazines: each with its own folder, formats and cover sizes.</dd></div>
+                <div><dt>Coming from comiccommander?</dt><dd>Import your old <code>config.json</code> with a preview; existing thumbnails are used.</dd></div>
+              </dl>
+            </section>
+            <section>
+              <h3>Your books</h3>
+              <dl>
+                <div><dt>Open with Comic Commander</dt><dd>Double-click a CBZ, CBR, CB7 or CBT in your file manager and it opens right in the reader.</dd></div>
+                <div><dt>PDF without extra programs</dt><dd>Covers and pages are drawn by the app itself; scanned PDFs show their embedded images directly.</dd></div>
+                <div><dt>All covers at once</dt><dd>Generate missing thumbnails in the background with progress, time left, pause and cancel.</dd></div>
+                <div><dt>Broken files stay harmless</dt><dd>Archives and images are read with limits. A damaged book just shows its format.</dd></div>
+              </dl>
+            </section>
+            <section>
+              <h3>Your way</h3>
+              <dl>
+                <div><dt>Five colour schemes</dt><dd>Dark, light, like the system, and two made for comics: Paper and Ink.</dd></div>
+                <div><dt>Settings that act at once</dt><dd>Cover size, titles under the covers, reader defaults, cache limits, all in one searchable dialog.</dd></div>
+                <div><dt>Your own keys</dt><dd>Every function has a place in the menu and the command palette. Change shortcuts in <code>keymap.json</code>.</dd></div>
+                <div><dt>Natural order</dt><dd><i>Volume 2</i> comes before <i>Volume 10</i>.</dd></div>
+              </dl>
+            </section>
+          </div>
         </div>
       </section>
 
@@ -472,8 +603,8 @@
 
       <section class="block" id="platforms" aria-labelledby="platforms-title">
         <div class="wrap">
-          <h2 id="platforms-title">macOS, Windows and Linux</h2>
-          <p>One app, built with Tauri and Rust, with a native menu on macOS and a menu bar in the window elsewhere. Ready-to-run packages are available on <a href="https://github.com/krocon/comic-commander-tauri/releases">GitHub</a>.</p>
+          <h2 id="platforms-title">Download</h2>
+          <p>Get the packages from the <a href="https://github.com/krocon/comic-commander-tauri/releases/latest">latest release on GitHub</a>. They are not signed yet: on macOS, open the app the first time with right-click, Open; on Windows, choose More info, Run anyway.</p>
           <div class="table-scroll">
             <table class="platforms">
               <thead><tr><th scope="col">System</th><th scope="col">Needs</th><th scope="col">Package</th></tr></thead>
@@ -481,11 +612,12 @@
                 <tr><td>macOS</td><td>12 Monterey or later, Apple Silicon and Intel</td><td>.dmg</td></tr>
                 <tr><td>Windows</td><td>10 or 11, x64</td><td>Installer or .msi</td></tr>
                 <tr><td>Linux</td><td>WebKitGTK 4.1 – Ubuntu 22.04, Debian 12, Fedora 36 or later</td><td>.deb, .rpm, AppImage</td></tr>
-                <tr><td>NAS, Unraid</td><td>Docker on amd64 or arm64; read in any current browser</td><td>Container image <code>ghcr.io/krocon/comic-commander</code></td></tr>
+                <tr><td><a href="#unraid">Unraid</a></td><td>The Docker service switched on</td><td><code>comic-commander</code> in Community Apps</td></tr>
+                <tr><td><a href="#docker">Docker</a></td><td>amd64 or arm64; read in a current browser</td><td><code>ghcr.io/krocon/comic-commander</code></td></tr>
               </tbody>
             </table>
           </div>
-          <p>On a NAS Comic Commander runs without a window: the server reads the collection from a read-only folder, keeps its settings and covers in one folder of its own and can be protected with a password. How to set it up is in the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">server guide</a> and the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/unraid.md">Unraid guide</a> – both also <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/unraid-de.md">in German</a>.</p>
+          <p>Rather build it yourself? The steps are in the <a href="https://github.com/krocon/comic-commander-tauri#development">README</a>.</p>
         </div>
       </section>
 
@@ -502,7 +634,7 @@
           </details>
           <details>
             <summary>Does it change my comic files?</summary>
-            <p>No. Comic Commander only reads your books. Covers, scan results and unpacked pages are kept in the app's own cache folder, reading positions in its settings folder. Two things happen only when you ask for them: moving duplicate copies to the trash or into a folder, and – a setting that is off by default – saving new covers next to their books.</p>
+            <p>No. Comic Commander only reads your books. Covers, scan results and unpacked pages are kept in the app’s own cache folder, reading positions in its settings folder. It touches your folders only when you ask for it: when you clean up duplicates, when you switch on saving new covers next to their books (off by default), and on a server that you allow to file new comics or regroup folders.</p>
           </details>
           <details>
             <summary>Which formats can it read?</summary>
@@ -514,7 +646,7 @@
           </details>
           <details>
             <summary>Where do the comics come from?</summary>
-            <p>From your own collection: comics you scanned yourself from books you own, DRM-free purchases or freely licensed comics. Comic Commander only shows and reads what is already on your disk – it is not meant for pirated copies and has no download function.</p>
+            <p>From your own collection: comics you scanned yourself from books you own, DRM-free purchases or freely licensed comics. Comic Commander only shows and reads what is already on your disk – it is not meant for pirated copies and does not fetch comics from the internet.</p>
           </details>
           <details>
             <summary>Are the packages signed?</summary>
@@ -526,7 +658,15 @@
           </details>
           <details>
             <summary>Can it run on my NAS?</summary>
-            <p>Yes – as a server in a Docker container, for example on Unraid. The collection can be mounted read-only, you browse and read in the browser of a PC, tablet or phone. The server never changes a book and never deletes one of your collection. For duplicates it writes a script you run yourself; if you allow it with a password and a writable collection, it moves the spare copies into a folder and files new books from an import folder – there, and only there, a copy you already have is deleted. The ready-made image is <code>ghcr.io/krocon/comic-commander</code>; one command starts it (see the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">server guide</a>).</p>
+            <p>Yes, if it runs Docker on an amd64 or arm64 processor. On Unraid you install it from Community Apps, elsewhere <a href="#docker">one command</a> starts it. The desktop app and the server are the same program inside; in the browser you get “Download” instead of “Show in Finder”, and double-clicking a comic in your file manager works only with the desktop app.</p>
+          </details>
+          <details>
+            <summary>How do I update the container?</summary>
+            <p>On Unraid: Docker tab, “Check for Updates”, “apply update”. Elsewhere pull the image again and recreate the container. Categories, reading positions and covers stay, because they live in <code>/config</code>.</p>
+          </details>
+          <details>
+            <summary>The container stops with “Read-only file system”. Why?</summary>
+            <p>You set an import or duplicates folder while <b>Comics</b> is still mapped read-only. Switch that path to “Read/Write” on Unraid, or remove <code>:ro</code> from the Docker command. More cases are in the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/unraid.md#when-something-does-not-work">Unraid guide</a>.</p>
           </details>
           <details>
             <summary>How does it find duplicates?</summary>
@@ -557,8 +697,8 @@
             <li><a href="https://krocon.de">Imprint and privacy (krocon.de)</a></li>
           </ul>
         </div>
-        <p class="fair">Please use Comic Commander only with comics you are allowed to have: books you scanned yourself from your own copies, DRM-free purchases and freely licensed comics. The app is a reader for your own collection – it does not support or encourage pirated copies, and it does not download anything.</p>
-        <p>© Marc Kronberg. The covers in the screenshots belong to their publishers and artists; they only show the app at work. The shelf look was inspired by a tutorial of <a href="https://naldzgraphics.net/how-to-create-an-ibook/">Naldz Graphics</a> – thank you!</p>
+        <p class="fair">Please use Comic Commander only with comics you are allowed to have: books you scanned yourself from your own copies, DRM-free purchases and freely licensed comics. The app is a reader for your own collection – it does not support or encourage pirated copies, and it does not fetch comics from anywhere.</p>
+        <p>© Marc Kronberg. The covers in the screenshots belong to their publishers and artists; they only show the app at work. The series in the pictures of the server and the duplicates are made up. The shelf look was inspired by a tutorial of <a href="https://naldzgraphics.net/how-to-create-an-ibook/">Naldz Graphics</a> – thank you!</p>
       </div>
     </footer>
   </body>

@@ -13,15 +13,19 @@ kopieren (z. B. per FTP mit FnF: `Ctrl+K` / `⌘K`). Danach ist die Seite unter
 ```
 /products/comiccommander/index.html
 /products/comiccommander/favicon.svg
-/products/comiccommander/img/grid.png, shelf.png, view.png   (zusammen ~4,6 MB)
+/products/comiccommander/img/*.webp   (sieben Bilder, zusammen ~1 MB)
+/products/comiccommander/img/grid.png   (nur Vorschaubild beim Teilen, og:image)
 ```
 
 ## Hinweise
 
-- **Bilder:** macOS-Fensteraufnahmen mit transparentem Schatten (1217 × 744 bzw. 1216 × 736) – sie brauchen keinen
-  Rahmen. `grid.png` steht zweimal auf der Seite: oben ganz, bei Feature 1 als vergrößerter Ausschnitt per CSS
-  (`.shot.detail`, Werte im Kommentar). Neue Aufnahmen mit anderem Maß: `width`/`height` der `<img>` und den
-  Ausschnitt anpassen.
+- **Bilder der App** (`grid`, `shelf`, `view`): macOS-Fensteraufnahmen mit transparentem Schatten (1217 × 744 bzw.
+  1216 × 736) – sie brauchen keinen Rahmen. `grid.webp` steht zweimal auf der Seite: oben ganz, bei Feature 1 als
+  vergrößerter Ausschnitt per CSS (`.shot.detail`, Werte im Kommentar). Neue Aufnahmen mit `cwebp -q 90` umwandeln;
+  bei anderem Maß `width`/`height` der `<img>` und den Ausschnitt anpassen.
+- **Bilder des Servers** (`nas-browser`, `nas-tablet`, `import`, `duplicates`): echte Aufnahmen aus dem Container
+  (1.6.0, 29.12.2026) mit selbst gezeichneten Covern erfundener Serien – keine fremden Rechte. Adressleiste und
+  Tablet-Rahmen sind CSS.
 - **Open-Graph-Bild** (Vorschau beim Teilen): `https://krocon.de/products/comiccommander/img/grid.png` – passt nur,
   wenn die Seite wirklich dort liegt; sonst `og:url`/`og:image` im Kopf anpassen.
 - **Rechtliches:** Fuß und FAQ sagen, dass die App nur für selbst gescannte, DRM-freie oder frei lizenzierte Comics
@@ -32,6 +36,7 @@ kopieren (z. B. per FTP mit FnF: `Ctrl+K` / `⌘K`). Danach ist die Seite unter
   englisch, die deutschen Fassungen heißen `…-de.md`; der Abschnitt zum Selberbauen ist `#development`.
 - **Texte ändern:** direkt in `index.html`. Was die Seite verspricht, muss der Stand halten (Formate, Plattformen,
   Sprachen, Signierung) – gleiche Aussagen wie in der README der App.
-- **Stand 28.12.2026:** Die Seite beschreibt Release 1.6.0; Duplikate (auch andere Scans), Einstellungen, 41 Sprachen,
-  Farbschemata, „Öffnen mit“, das Image `ghcr.io/krocon/comic-commander` und das Einsortieren im Server sind enthalten.
+- **Stand 29.12.2026:** Die Seite beschreibt Release 1.6.1. Bei einem neuen Release anpassen: die Version unter den
+  Knöpfen oben, den Abschnitt „New in 1.6“ (`#new`, auch in der Navigation) und den Hinweis im Abschnitt `#nas`, dass
+  das Einsortieren noch nicht auf einem echten Unraid geprüft ist (Checkliste in `docs/unraid.md`).
 - Lokal ansehen: `site/index.html` im Browser öffnen.
