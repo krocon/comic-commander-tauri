@@ -297,7 +297,6 @@ fn a_place_that_is_taken_keeps_what_is_there() {
     );
 }
 
-#[cfg(unix)]
 /// A new order leaves no empty folders (design 023 E10): they are named in the plan and go
 /// first, so that one in the way is none.
 #[test]
@@ -324,6 +323,7 @@ fn empty_folders_go_with_a_new_order() {
     assert_eq!(go(&lib, &p, &orders(Vec::new()), 9).folders_removed, 1);
 }
 
+#[cfg(unix)]
 #[test]
 fn every_folder_is_looked_at_again_right_before_it_moves() {
     use std::os::unix::fs::symlink;

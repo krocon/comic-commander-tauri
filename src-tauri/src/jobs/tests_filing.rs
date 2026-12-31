@@ -100,8 +100,22 @@ impl Lib {
         Writer::new(&self.config(), head)
     }
 
+    fn books(&self) -> Vec<BookEntry> {
+        scan::scan(&self.base, &self.extensions).unwrap().0
+    }
+
     fn plan_for(&self, source: Source, shape: Option<Shape>, undo: bool) -> Prepared {
-        let library = scan::scan(&self.base, &self.extensions).unwrap().0;
+        self.plan_of(self.books(), source, shape, undo)
+    }
+
+    /// The plan for a list of books that may be older than what is on the disk.
+    fn plan_of(
+        &self,
+        library: Vec<BookEntry>,
+        source: Source,
+        shape: Option<Shape>,
+        undo: bool,
+    ) -> Prepared {
         let last = journal::read(&self.config(), "cat", &self.base);
         plan(
             &Request {
@@ -1487,7 +1501,8 @@ fn links_are_neither_imported_nor_followed() {
 }
 
 /// macOS on a disk that takes names apart lists a folder in another form than it was made in
-/// (review 023 #4).
+/// (review 023 #4). Elsewhere, two forms are two folders.
+#[cfg(target_os = "macos")]
 #[test]
 fn a_run_is_taken_back_whatever_form_the_names_are_listed_in() {
     let lib = Lib::new();
@@ -1506,6 +1521,35 @@ fn a_run_is_taken_back_whatever_form_the_names_are_listed_in() {
     write_down(&mut lib.writer(), &step).ok().unwrap();
     let undo = lib.plan_for(Source::Loose, None, true);
     assert_eq!(undo.plan.items.len(), 1, "{:?}", undo.plan.items);
+}
+
+/// The book of the run is gone; one whose name only looks the same is another one – Linux and
+/// Windows know both.
+#[test]
+fn a_book_in_another_form_is_no_stand_in_for_one_that_is_gone() {
+    let lib = Lib::new();
+    let nfd = "Ra\u{308}cher";
+    lib.write(&format!("_deu/r/ra/{nfd}/{nfd} 01.cbz"), b"1");
+    lib.write("_deu/a/as/Asterix/Asterix 01.cbz", b"2");
+    let step = |[one, two]: [&str; 2], from: &str, to: &str, name: &str| {
+        let place = |f: &str| ["_deu", one, two, f, name].map(str::to_owned).into();
+        Moved {
+            from: place(from),
+            to: place(to),
+        }
+    };
+    let mut writer = lib.writer();
+    for moved in [
+        step(["r", "ra"], "Raecher", "Rächer", "Rächer 01.cbz"),
+        step(["a", "as"], "Asterics", "Asterix", "Asterix 01.cbz"),
+    ] {
+        write_down(&mut writer, &moved).ok().unwrap();
+    }
+    let books = lib.books();
+    fs::remove_dir_all(lib.base.join(format!("_deu/r/ra/{nfd}"))).unwrap();
+    let undo = lib.plan_of(books, Source::Loose, None, true);
+    let names: Vec<&str> = undo.plan.items.iter().map(|i| &*i.book.name).collect();
+    assert_eq!(names, ["Asterix 01.cbz"]);
 }
 
 /// The share says no, and yet the book is where it should be: the answer was lost (review 023

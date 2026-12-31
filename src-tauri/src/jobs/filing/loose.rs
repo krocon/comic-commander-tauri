@@ -238,7 +238,11 @@ pub(super) fn back(
             continue;
         };
         // it was moved on, or removed, since
-        let other_form = || forms.get(&nfc(&step.to));
+        let other_form = || {
+            // only where both are one place: on Linux and Windows, that is another book
+            let is_one = is_there(setting.base, &step.to);
+            forms.get(&nfc(&step.to)).filter(|_| is_one)
+        };
         let found = listed.remove(&step.to);
         let Some(book) = found.or_else(|| listed.remove(other_form()?)) else {
             continue;
