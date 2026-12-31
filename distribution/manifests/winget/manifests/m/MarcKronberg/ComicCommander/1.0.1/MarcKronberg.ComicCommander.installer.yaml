@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 # Comic Commander 1.0.1 – installers from the GitHub release v1.0.1 (sha256 from the release API, re-checked locally).
 # Both installers are unsigned. The winget validation pipeline may flag that – then report, do not change anything.
 
@@ -33,4 +33,4 @@ Installers:
         ProductCode: '{FA2852D9-42C5-40A1-9E4B-99010BD847D9}'
         UpgradeCode: '{7F69796D-3EDA-5EA5-879F-E390896FF088}'
 ManifestType: installer
-ManifestVersion: 1.10.0
+ManifestVersion: 1.28.0

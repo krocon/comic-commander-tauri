@@ -1,0 +1,162 @@
+<!doctype html>
+<!--
+  Comic Commander – privacy policy, https://krocon.de/products/comiccommander/privacy.html
+  This address is the PrivacyUrl of the winget package: keep it stable. One static file like index.html
+  (CSS inline, no JavaScript, no external requests). What it says must match the code – see site/README.md.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Privacy policy – Comic Commander</title>
+    <meta name="description" content="What Comic Commander stores on your computer or server, for how long, how to delete it, and who can reach it in server mode. No telemetry, no account, no cloud.">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#0e0a16">
+    <link rel="canonical" href="https://krocon.de/products/comiccommander/privacy.html">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <style>
+      :root {
+        --rose: #f768c9;
+        --magenta: #d21fc2;
+        --bg: #0e0a16;
+        --bg-2: #161022;
+        --surface: #1d152c;
+        --line: #33264a;
+        --text: #f1ecf8;
+        --muted: #b9adcc;
+        --link: #ff8cc6;
+        --ink: #08050d;
+        --sans: system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, Cantarell, 'Noto Sans', sans-serif;
+        --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 var(--sans); -webkit-text-size-adjust: 100%; }
+      a { color: var(--link); text-underline-offset: 0.18em; }
+      :focus-visible { outline: 3px solid var(--rose); outline-offset: 3px; border-radius: 4px; }
+      .skip { position: absolute; left: -999px; top: 0; background: var(--rose); color: var(--ink); padding: 8px 12px; font-weight: 700; }
+      .skip:focus { left: 8px; top: 8px; }
+      .wrap { max-width: 860px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 40px); }
+      header { background: var(--bg-2); border-bottom: 1px solid var(--line); padding: 14px 0; }
+      .mark { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; color: var(--text); text-decoration: none; }
+      .mark svg { width: 28px; height: 28px; }
+      main.wrap { padding-block: 40px 56px; }
+      h1, h2 { line-height: 1.15; font-weight: 900; letter-spacing: -0.02em; text-wrap: balance; }
+      h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: 0 0 0.3em; }
+      h2 { font-size: 1.55rem; margin: 2em 0 0.5em; }
+      .meta { color: var(--muted); margin-top: 0; }
+      .short { background: var(--surface); border-left: 4px solid var(--magenta); border-radius: 0 10px 10px 0; padding: 16px 20px; }
+      .short p { margin: 0; }
+      li { margin: 0.35em 0; }
+      code { font: 0.88em var(--mono); background: var(--surface); padding: 0.1em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+      .scroll { overflow-x: auto; }
+      table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 0.95rem; }
+      th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+      .files code { white-space: nowrap; }
+      thead th { color: var(--muted); }
+      footer { background: var(--bg-2); border-top: 1px solid var(--line); padding: 28px 0; font-size: 0.95rem; }
+      footer ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header>
+      <div class="wrap">
+        <a class="mark" href="./">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" aria-hidden="true" focusable="false">
+              <path fill="#FF2E8E" d="M24 64 96 64 80 96ZM80 160 24 192 61 128ZM24 192 128 256 96 192Z"/>
+              <path fill="#F768C9" d="M128 0 128 64 96 64ZM24 64 80 96 61 128ZM24 192 96 192 80 160ZM128 256 128 192 96 192Z"/>
+              <path fill="#D21FC2" d="M24 64 128 0 96 64ZM128 0 163 64 128 64ZM96 64 128 64 80 96ZM80 96 80 160 61 128ZM24 192 24 64 61 128ZM96 192 128 192 80 160Z"/>
+              <path fill="#A436E8" d="M128 0 232 64 163 64ZM128 64 163 64 180 96ZM163 192 232 192 180 160ZM128 256 163 192 128 192Z"/>
+              <path fill="#7414DC" d="M163 64 232 64 180 96ZM128 192 163 192 180 160ZM128 256 232 192 163 192Z"/>
+            </svg>
+          Comic Commander
+        </a>
+      </div>
+    </header>
+
+    <main id="content" class="wrap">
+      <h1>Privacy policy</h1>
+      <p class="meta">For the Comic Commander desktop app (macOS, Windows, Linux) and the Comic Commander server (Docker, Unraid). Last changed: 31 December 2026.</p>
+
+      <div class="short">
+        <p><strong>In short:</strong> Comic Commander has no account, no telemetry, no advertising and no cloud. What it knows about your comics stays on your computer or your own server. The author receives none of it. If you run the server, you decide who can reach it, and without a password that is everybody on your network.</p>
+      </div>
+
+      <h2 id="local">What is stored</h2>
+      <p>To show your library, Comic Commander scans the folders you add as categories and reads the comic files in them. It keeps the results in its own two folders:</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Stored data">
+        <table class="files">
+          <thead><tr><th scope="col">Data</th><th scope="col">Where</th><th scope="col">Kept until</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Categories: names, folder paths, file types</th><td>config folder, <code>categories.json</code></td><td>you remove the category</td></tr>
+            <tr><th scope="row">Settings, your own keyboard shortcuts</th><td>config folder, <code>settings.json</code>, <code>keymap.json</code></td><td>you change or delete them</td></tr>
+            <tr><th scope="row">Reading history: last page, number of pages, time and rotation per book. Books are listed by a code calculated from their path, not by name</th><td>config folder, <code>reading-state.json</code></td><td>you delete the file; at most 5,000 books, the longest unread go first</td></tr>
+            <tr><th scope="row">Library index: paths, sizes, dates, and details from <code>ComicInfo.xml</code> such as series and writer</th><td>cache folder, <code>scans</code></td><td>the category is removed or its folder changes</td></tr>
+            <tr><th scope="row">Cover thumbnails</th><td>cache folder, <code>covers</code></td><td>the limit is reached (2 GB by default), oldest first, or you clear them</td></tr>
+            <tr><th scope="row">Unpacked pages of some books (7z and some RAR files)</th><td>cache folder, <code>pages</code></td><td>the limit is reached (1 GB by default), longest unread first, or you clear them</td></tr>
+            <tr><th scope="row">Fingerprints for the duplicate search, only if you use it</th><td>cache folder, <code>duplicates</code></td><td>the limit is reached (1 GB), categories unused for longest first, or you delete the folder</td></tr>
+            <tr><th scope="row">View per category: filter text, sorting, position; language and colour scheme</th><td>storage of the app window, or of your browser in server mode</td><td>you delete the app data or the site data of the browser</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>None of these files is encrypted by Comic Commander. Whoever can open your user account or the server's folders can read them.</p>
+      <p>Your comic folders are not used for any of this, unless you switch on the setting that writes new covers next to the books (desktop app only). Books are moved or deleted only when you start such an action yourself, for example when you clean up duplicates.</p>
+
+      <h2 id="folders">Where the folders are</h2>
+      <div class="scroll" tabindex="0" role="region" aria-label="Folders per system">
+        <table>
+          <thead><tr><th scope="col">System</th><th scope="col">Config folder</th><th scope="col">Cache folder</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Windows</th><td><code>%APPDATA%\io.github.krocon.comiccommander</code></td><td><code>%LOCALAPPDATA%\io.github.krocon.comiccommander</code></td></tr>
+            <tr><th scope="row">macOS</th><td><code>~/Library/Application Support/io.github.krocon.comiccommander</code></td><td><code>~/Library/Caches/io.github.krocon.comiccommander</code></td></tr>
+            <tr><th scope="row">Linux</th><td><code>~/.config/io.github.krocon.comiccommander</code></td><td><code>~/.cache/io.github.krocon.comiccommander</code></td></tr>
+            <tr><th scope="row">Server</th><td><code>/config</code> (<code>CC_CONFIG_DIR</code>)</td><td><code>/config/cache</code> (<code>CC_CACHE_DIR</code>)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="delete">How to delete it</h2>
+      <ul>
+        <li><strong>Covers and unpacked pages:</strong> Settings, “Clear cover cache” and “Clear unpacked pages”. Early versions such as 1.0.1 have no such button; delete the cache folder instead.</li>
+        <li><strong>Reading history:</strong> quit the app or stop the server, then delete <code>reading-state.json</code> in the config folder.</li>
+        <li><strong>Everything:</strong> quit the app or stop the server, then delete the config folder and the cache folder. On macOS and Linux the storage of the app window lies apart: also delete <code>~/Library/WebKit/io.github.krocon.comiccommander</code> or <code>~/.local/share/io.github.krocon.comiccommander</code>. Your comics are in none of these folders.</li>
+        <li><strong>Uninstalling</strong> does not necessarily remove these folders. The Windows setup program (<code>.exe</code>) offers to delete the app data; after any other way of uninstalling, delete the folders yourself.</li>
+        <li><strong>Server mode:</strong> also delete the site data in every browser you used. Browsers may keep covers for up to a year.</li>
+      </ul>
+
+      <h2 id="network">Network connections</h2>
+      <p>The desktop app does not open a port, does not look for updates and sends nothing about you, your computer or your library to the author or to anybody else. These connections can happen around it:</p>
+      <ul>
+        <li><strong>Installing on Windows:</strong> the app needs Microsoft Edge WebView2. If it is missing, the installer downloads it from Microsoft. WebView2 is maintained by Microsoft; the <a href="https://privacy.microsoft.com/privacystatement">Microsoft privacy statement</a> applies to it.</li>
+        <li><strong>Downloading Comic Commander:</strong> releases and the container image come from GitHub, whose <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a> applies.</li>
+        <li><strong>Folders on a network drive:</strong> if you add one as a category, your system reads the files over your network.</li>
+      </ul>
+
+      <h2 id="server">Server mode</h2>
+      <p>The server is a separate program for a NAS or home server and is not part of the desktop packages. You run it yourself, and you are responsible for who can reach it. The author has no access to it.</p>
+      <ul>
+        <li><strong>Without a password</strong> (<code>CC_PASSWORD</code> not set, the default) everybody who can reach the server can see the library and the reading history, download the books and change categories. Use this only in a network you trust.</li>
+        <li><strong>With a password</strong> the browser asks for it (HTTP Basic). There is one password for everybody and there are no user accounts, so everybody shares one reading history. Only a health check, which shows the version, answers without it. The server reads the password from its environment variable.</li>
+        <li><strong>No encryption of its own:</strong> the server speaks plain HTTP, so the password and the pages can be read on the way. For access from outside your network put a reverse proxy with HTTPS in front of it and set a long, random password.</li>
+        <li><strong>What it serves:</strong> only books inside the library folders you allow. It answers only to local names and addresses and the host names you add, and refuses requests from other websites.</li>
+        <li><strong>Log:</strong> the server does not log who opens which book. Its log holds start messages with the configured folders, refused host names, and totals for jobs that move books. A reverse proxy may keep logs of its own.</li>
+        <li><strong>More files in the config folder:</strong> a record of the last regrouping, with folder names, so that it can be undone, and clean-up scripts with file paths if you store them on the server.</li>
+      </ul>
+      <p>More in the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">server guide</a>.</p>
+
+      <h2 id="contact">Changes and contact</h2>
+      <p>If Comic Commander starts to handle data differently, this page changes with that version; the date is at the top. <a href="https://github.com/krocon/comic-commander-tauri/commits/main/site/privacy.html">Earlier versions</a> are on GitHub, like the source code.</p>
+      <p>Responsible: Marc Kronberg. For contact details see the <a href="https://krocon.de/#imprint">imprint of krocon.de</a>; the privacy policy for the website itself is there too. You can also <a href="https://github.com/krocon/comic-commander-tauri/issues">open an issue on GitHub</a>. Issues are public, so leave out personal data.</p>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <ul>
+          <li><a href="./">Comic Commander</a></li>
+          <li><a href="https://github.com/krocon/comic-commander-tauri">Source on GitHub</a></li>
+          <li><a href="https://krocon.de/#imprint">Imprint (krocon.de)</a></li>
+        </ul>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -6,12 +6,13 @@ fünf Tönen des Logos (`docs/logo-5farbig.svg`, in der Seite inline; `favicon.s
 
 ## Hochladen
 
-Kein Build-Schritt: `index.html`, `favicon.svg` und `img/` in den Ordner `/products/comiccommander` des Webspaces
+Kein Build-Schritt: `index.html`, `privacy.html`, `favicon.svg` und `img/` in den Ordner `/products/comiccommander` des Webspaces
 kopieren (z. B. per FTP mit FnF: `Ctrl+K` / `⌘K`). Danach ist die Seite unter
 `https://krocon.de/products/comiccommander/` erreichbar. Serverlogik gibt es keine.
 
 ```
 /products/comiccommander/index.html
+/products/comiccommander/privacy.html   (Datenschutz der App, PrivacyUrl bei winget)
 /products/comiccommander/favicon.svg
 /products/comiccommander/img/*.webp   (sieben Bilder, zusammen ~1 MB)
 /products/comiccommander/img/grid.png   (nur Vorschaubild beim Teilen, og:image)
@@ -29,9 +30,11 @@ kopieren (z. B. per FTP mit FnF: `Ctrl+K` / `⌘K`). Danach ist die Seite unter
 - **Open-Graph-Bild** (Vorschau beim Teilen): `https://krocon.de/products/comiccommander/img/grid.png` – passt nur,
   wenn die Seite wirklich dort liegt; sonst `og:url`/`og:image` im Kopf anpassen.
 - **Rechtliches:** Fuß und FAQ sagen, dass die App nur für selbst gescannte, DRM-freie oder frei lizenzierte Comics
-  gedacht ist und keine Raubkopien unterstützt; die Cover in den Screenshots gehören den Verlagen. Impressum und
-  Datenschutz: Link im Fuß auf `https://krocon.de`.
-- **Datenschutz:** keine Cookies, kein JavaScript, keine fremden Server – nur die Zugriffsprotokolle des Webservers.
+  gedacht ist und keine Raubkopien unterstützt; die Cover in den Screenshots gehören den Verlagen. Impressum:
+  Link im Fuß auf `https://krocon.de/#imprint`.
+- **Datenschutz der App:** `privacy.html` – die Adresse steht als `PrivacyUrl` im winget-Manifest und muss stabil
+  bleiben. Ändert sich, was App oder Server speichern, löschen oder im Netz tun, die Seite samt Datum mitziehen.
+- **Datenschutz der Webseite:** keine Cookies, kein JavaScript, keine fremden Server – nur die Zugriffsprotokolle des Webservers.
 - **Links ins Repo:** die README und die Anleitungen (`docs/server.md`, `docs/unraid.md`) sind seit 07.12.2026
   englisch, die deutschen Fassungen heißen `…-de.md`; der Abschnitt zum Selberbauen ist `#development`.
 - **Texte ändern:** direkt in `index.html`. Was die Seite verspricht, muss der Stand halten (Formate, Plattformen,
