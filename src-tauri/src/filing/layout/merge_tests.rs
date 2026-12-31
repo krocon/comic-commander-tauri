@@ -177,6 +177,66 @@ fn names_that_differ_by_a_blank_need_other_volumes() {
     );
 }
 
+/// `Die Abenteuer der 3 A 01`, `Die Abenteuer der 3A 06`: the 3 is no volume, it belongs to the
+/// name – the volumes are 1 and 6.
+#[test]
+fn a_number_in_the_name_of_the_series_is_no_volume() {
+    let of = |second: &str| {
+        let books = [
+            "a/ab/Die Abenteuer der 3 A/Die Abenteuer der 3 A 01 - Der Magier (OK).cbr".to_owned(),
+            "a/ab/Die Abenteuer der 3 A/Die Abenteuer der 3 A 02 - Die Höhle (OK).cbr".to_owned(),
+            format!("a/ab/Die Abenteuer der 3A/{second}.cbr"),
+        ];
+        found(&books.each_ref().map(String::as_str))
+    };
+    let sure = ["a/ab/Die Abenteuer der 3A → a/ab/Die Abenteuer der 3 A (1)"];
+    assert_eq!(of("Die Abenteuer der 3A 06 - Das Geheimnis (OK)"), sure);
+    assert_eq!(of("Die_Abenteuer_der_3A_07-_Signale"), sure);
+    // both have a volume 2: perhaps another series, as ever
+    let perhaps = ["a/ab/Die Abenteuer der 3A → a/ab/Die Abenteuer der 3 A (1)?"];
+    assert_eq!(of("Die Abenteuer der 3A 02 - Die Eule"), perhaps);
+    // … unless it is the same book
+    assert_eq!(
+        of("Die Abenteuer der 3A 02 - Die Höhle der Geister"),
+        perhaps
+    );
+    assert_eq!(of("Die_Abenteuer_der_3A_1_Der_Magier_(2017)"), sure);
+}
+
+/// `Barfuss durch Hiroshima_Bd 1` once made a folder `Barfuss durch Hiroshima Bd`.
+#[test]
+fn a_word_for_the_volume_ends_no_name() {
+    assert_eq!(
+        found(&[
+            // the same volume twice, and the title says so
+            "b/ba/Barfuss durch Hiroshima/Barfuss durch Hiroshima - 01 - Kinder des Krieges.cbr",
+            "b/ba/Barfuss durch Hiroshima/Barfuss durch Hiroshima - 02 - Der Tag danach.cbr",
+            "b/ba/Barfuss durch Hiroshima Bd/Barfuss durch Hiroshima_Bd 1 Kinder des Krieges (2004).cbr",
+            // the name without that word stays, however many books the other one has
+            "l/lt/LTB/LTB 001 - Der Kolumbusfalter.cbr",
+            "l/lt/LTB Nr/LTB_Nr.460_-_Gold_in_Gefahr.cbr",
+            "l/lt/LTB Nr/LTB_Nr.461_-_Sturmflut.cbr",
+            // a number in the name, and other volumes
+            "j/ja/James Bond 007/James Bond 007 02 - Eidolon.cbr",
+            "j/ja/James Bond 007 - v/James_Bond_007_-_v1_-_VARGR.cbr",
+            // volume 1 is another book: perhaps another series
+            "x/x_/X-Men/X-Men 01 - Die Zuflucht.cbr",
+            "x/x_/X-Men/X-Men 02 - Die Rückkehr.cbr",
+            "x/x_/X-Men Nr/X-Men Nr.01 - Die Nacht der Sentinels.cbr",
+            // here it is the name
+            "d/do/Doktor/Doktor 1.cbr",
+            "d/do/Doktor/Doktor 2.cbr",
+            "d/do/Doktor No/Doktor No (Ian Fleming).cbr",
+        ]),
+        [
+            "b/ba/Barfuss durch Hiroshima Bd → b/ba/Barfuss durch Hiroshima (1)",
+            "j/ja/James Bond 007 - v → j/ja/James Bond 007 (1)",
+            "l/lt/LTB Nr → l/lt/LTB (2)",
+            "x/x_/X-Men Nr → x/x_/X-Men (1)?",
+        ]
+    );
+}
+
 #[test]
 fn a_joining_word_makes_another_name() {
     assert_eq!(

@@ -460,6 +460,35 @@ pub fn is_only_numbered(folder: &str, file_name: &str) -> bool {
     number.is_some() && number == of(file_name)
 }
 
+/// What follows the name of its series in the name of a book; `None`: it does not begin with it.
+/// A number in the name of the series is no volume: `Die Abenteuer der 3A 06` is volume 6 of
+/// `Die Abenteuer der 3A`, not 3.
+fn behind_series(series: &str, file_name: &str) -> Option<Named> {
+    let (series, book) = (words(series), words(&parse(file_name).text));
+    let behind = book.strip_prefix(series.as_slice())?;
+    (!series.is_empty()).then(|| parse(&format!("x {}.cbz", behind.join(" "))))
+}
+
+/// The volume of a book in the folder of `series`, and the key of its title.
+pub fn volume_in(series: &str, file_name: &str) -> Option<(String, String)> {
+    let named = behind_series(series, file_name).unwrap_or_else(|| parse(file_name));
+    Some((named.number?, key(&named.behind)))
+}
+
+/// `Barfuss durch Hiroshima Bd` with `Barfuss durch Hiroshima_Bd 1` in it: the last word belongs
+/// to the volumes, not to the series. `Doktor No` is a name: no number follows in `books`.
+pub fn without_marker<'f>(folder: &'f str, books: &[&str]) -> Option<&'f str> {
+    let end = folder.trim_end_matches(['.', ' ']);
+    let at = end.rfind([' ', '_', '-', '.', ','])?;
+    let (series, marker) = (&end[..at], &end[at + 1..]);
+    let series = series.trim_end_matches([' ', '_', '-', '.', ',', '(']);
+    let is_volume = |b: &&&str| behind_series(series, b).is_some_and(|n| n.number.is_some());
+    (is_marker(marker)
+        && series.chars().any(char::is_alphabetic)
+        && books.iter().filter(is_volume).count() * 2 > books.len())
+    .then_some(series)
+}
+
 impl Named {
     /// As if a file said nothing but its series.
     pub fn of_series(series: &str) -> Named {

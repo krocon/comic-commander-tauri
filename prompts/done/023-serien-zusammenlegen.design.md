@@ -83,6 +83,22 @@ Kein Befund verlor oder überschrieb eine Datei. Geändert, jeweils mit einem Te
 getrennter Ordner (`Bat Man`) würde also `Batman` umbenennen; dann das Häkchen wegnehmen. In der Serienansicht stehen
 `Miracleman` und `Miracle Man` in einer Kachel.
 
+### Nach 1.7.0 (31.12.2026)
+
+An Marcs Sammlung gefunden, jeweils mit einem Test, der vorher rot war:
+
+- **E7, Zahl im Seriennamen:** `Die Abenteuer der 3 A` (Bände 1–5) und `Die Abenteuer der 3A` (6–9) galten als Ordner mit
+  demselben Band, weil die 3 als Bandnummer gelesen wurde. Jetzt zählt die Zahl hinter dem Ordnernamen (`name::volume_in`).
+- **E7, Bandwort am Ende:** `Barfuss durch Hiroshima Bd` ist der Ordner zu `Barfuss durch Hiroshima_Bd 1`. Ein Wort wie `Bd`,
+  `Band`, `Nr`, `Vol` am Ende zählt nicht zum Namen, wenn in der Mehrzahl der Bücher eine Nummer darauf folgt
+  (`name::without_marker`); `Doktor No` bleibt also ein Name. Es bleibt der Ordner ohne dieses Wort.
+- **Dasselbe Buch:** Haben beide Ordner denselben Band **mit demselben Titel** (ab 8 Zeichen), sprechen die gleichen Nummern
+  nicht mehr gegen dieselbe Serie.
+- „Comics neu gruppieren“ sagt im Dialog, dass „Lose Comics gruppieren“ die Bücher einer Serie zusammenlegt.
+
+Gemessen an 54 863 Namen aus `_deu`, alter gegen neuen Stand: 21 sichere Paare mehr (245 → 266), 14 Vorschläge mehr
+(58 → 72), kein Paar fällt weg.
+
 ## 7. Nicht geprüft
 
 - echtes NAS, shfs (Unraid), Docker (auf dem Mac lief beim Abschluss kein Docker-Dienst),
