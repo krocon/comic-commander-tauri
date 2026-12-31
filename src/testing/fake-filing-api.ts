@@ -9,6 +9,7 @@ import {
   FilingPlan,
   FilingShape,
   FilingSource,
+  PlanMerge,
   RegroupAsk,
   RegroupPlan,
 } from '../app/core/filing/filing.models';
@@ -120,6 +121,9 @@ export function filingPlan(overrides: Partial<FilingPlan> = {}): FilingPlan {
     partners: [],
     groups: [],
     folders: [],
+    merges: [],
+    last: null,
+    undo: false,
     more: 0,
     unseen: 0,
     canReplace: true,
@@ -127,6 +131,34 @@ export function filingPlan(overrides: Partial<FilingPlan> = {}): FilingPlan {
     ...overrides,
   };
 }
+
+/** Two folders that go into another one, one of them only perhaps, and one that cannot. */
+export const MERGES: PlanMerge[] = [
+  {
+    id: 'm1',
+    from: '_deu/b/be/Betty & Dodge',
+    to: '_deu/b/be/Betty und Dodge',
+    books: 4,
+    taken: 1,
+    sure: true,
+  },
+  {
+    id: 'm2',
+    from: '_deu/a/at/Atlantic',
+    to: '_deu/a/at/Atlantis',
+    books: 2,
+    taken: 0,
+    sure: false,
+  },
+  {
+    id: 'm3',
+    from: '_deu/o/on/OnkelDagobert',
+    to: '_deu/o/on/Onkel Dagobert',
+    books: 1,
+    taken: 1,
+    sure: true,
+  },
+];
 
 /** Two folders that move, one whose place is taken. */
 export function regroupPlan(overrides: Partial<RegroupPlan> = {}): FilingPlan {

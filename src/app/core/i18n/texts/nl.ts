@@ -701,6 +701,20 @@ const texts: Texts = {
     mountPoints:
       'Ook de map van een schijf die nu niet gekoppeld is, lijkt leeg: kijk de lijst daarop na.',
     folderCount: (count) => `Leeg, met de lege mappen erin: ${folders(count)}`,
+    emptyToo: 'Lege mappen worden ook verwijderd.',
+    intoSeries: 'Naar de map van hun serie',
+    merges: 'Mappen van dezelfde serie',
+    mergesHint:
+      'Hun boeken gaan naar één map; een boek waarvan de bestandsnaam daar al bestaat, blijft staan.',
+    nearly: 'Misschien dezelfde serie',
+    seriesHint:
+      'Kies de boeken van één serie en typ de naam ervan: ze gaan naar de map van die serie – de bestaande of een nieuwe.',
+    seriesName: 'Naam van de serie',
+    giveSeries: 'Toewijzen',
+    clearSeries: 'Toewijzing opheffen',
+    filterBooks: 'Boeken filteren',
+    lastBooks: (count, when) => `Laatste keer: ${books(count)}, ${when}.`,
+    undoingBooks: 'De boeken gaan terug naar waar ze de laatste keer vandaan kwamen.',
     areaLabel: 'Deel van de bibliotheek',
     wholeCategory: 'De hele categorie',
     area: (name, count) => `${name} (${books(count)})`,
@@ -730,11 +744,7 @@ const texts: Texts = {
       `${pick(count, { one: '# andere map', other: '# andere mappen' })} met ${books(bookCount)}`,
     regrouped: (count) =>
       pick(count, { one: '# seriemap verplaatst.', other: '# seriemappen verplaatst.' }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# lettermap was daarna leeg en is verwijderd.',
-        other: '# lettermappen waren daarna leeg en zijn verwijderd.',
-      }),
+    emptyGone: (count) => `Lege mappen verwijderd: ${n(count)}.`,
     skippedFolders: (count) => `Blijven staan: ${folders(count)}`,
     unknownFolder: 'Een map',
     folderBecause: {

@@ -682,6 +682,20 @@ const texts: Texts = {
     mountPoints:
       'Az éppen nem csatlakoztatott meghajtó mappája is üresnek látszik: nézze át, nincs-e ilyen a listában.',
     folderCount: (count) => `Üres, a bennük lévő üres mappákkal együtt: ${folders(count)}`,
+    emptyToo: 'Az üres mappák is törlődnek.',
+    intoSeries: 'A sorozatuk mappájába',
+    merges: 'Ugyanannak a sorozatnak a mappái',
+    mergesHint:
+      'Könyveik egy mappába kerülnek; az a könyv, amelynek a fájlneve ott már foglalt, a helyén marad.',
+    nearly: 'Talán ugyanaz a sorozat',
+    seriesHint:
+      'Válassza ki egy sorozat könyveit, és írja be a nevét: a sorozat mappájába kerülnek – a meglévőbe vagy egy újba.',
+    seriesName: 'A sorozat neve',
+    giveSeries: 'Hozzárendelés',
+    clearSeries: 'Hozzárendelés törlése',
+    filterBooks: 'Könyvek szűrése',
+    lastBooks: (count, when) => `Legutóbb: ${books(count)}, ${when}.`,
+    undoingBooks: 'A könyvek visszakerülnek oda, ahonnan legutóbb átkerültek.',
     areaLabel: 'A gyűjtemény része',
     wholeCategory: 'A teljes kategória',
     area: (name, count) => `${name} (${books(count)})`,
@@ -709,7 +723,7 @@ const texts: Texts = {
     loose: (count) => `${n(count)} különálló könyv`,
     others: (count, bookCount) => `${n(count)} másik mappa, benne ${books(bookCount)}`,
     regrouped: (count) => `${n(count)} sorozatmappa áthelyezve.`,
-    lettersRemoved: (count) => `${n(count)} betűmappa ezután üres volt, ezért törlődött.`,
+    emptyGone: (count) => `Törölt üres mappák: ${n(count)}.`,
     skippedFolders: (count) => `A helyén maradt: ${folders(count)}`,
     unknownFolder: 'Egy mappa',
     folderBecause: {

@@ -717,6 +717,20 @@ const texts: Texts = {
       'O lugar dunha unidade que agora non está montada tamén parece baleiro: comproba que non haxa ningún na lista.',
     folderCount: (count) =>
       `Baleiros, contando os cartafoles baleiros que conteñen: ${folders(count)}`,
+    emptyToo: 'Tamén se eliminan os cartafoles baleiros.',
+    intoSeries: 'Ao cartafol da súa serie',
+    merges: 'Cartafoles da mesma serie',
+    mergesHint:
+      'Os seus libros van a un só cartafol; un libro cuxo nome de ficheiro xa está ocupado alí queda onde está.',
+    nearly: 'Quizais a mesma serie',
+    seriesHint:
+      'Escolla os libros dunha serie e escriba o seu nome: van ao seu cartafol, o que xa existe ou un novo.',
+    seriesName: 'Nome da serie',
+    giveSeries: 'Asignar',
+    clearSeries: 'Quitar a asignación',
+    filterBooks: 'Filtrar os libros',
+    lastBooks: (count, when) => `Última execución: ${books(count)}, ${when}.`,
+    undoingBooks: 'Os libros volven ao lugar de onde os sacou a última execución.',
     areaLabel: 'Parte da biblioteca',
     wholeCategory: 'Toda a categoría',
     area: (name, count) => `${name} (${books(count)})`,
@@ -753,11 +767,7 @@ const texts: Texts = {
         one: 'Moveuse # cartafol de serie.',
         other: 'Movéronse # cartafoles de series.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# cartafol de letra quedou baleiro e eliminouse.',
-        other: '# cartafoles de letras quedaron baleiros e elimináronse.',
-      }),
+    emptyGone: (count) => `Cartafoles baleiros eliminados: ${n(count)}.`,
     skippedFolders: (count) => `Quedaron onde estaban: ${folders(count)}`,
     unknownFolder: 'Un cartafol',
     folderBecause: {

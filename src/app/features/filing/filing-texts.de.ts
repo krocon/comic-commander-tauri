@@ -106,6 +106,20 @@ export const FILING_TEXTS_DE: Translation<FilingTextsEn> = {
   mountPoints:
     'Auch der Ordner eines Laufwerks, das gerade nicht eingehängt ist, sieht leer aus: Sieh die Liste darauf durch.',
   folderCount: (count: number) => `Leer, samt ihren leeren Unterordnern: ${folders(count)}`,
+  emptyToo: 'Leere Ordner werden auch gelöscht.',
+  intoSeries: 'In den Ordner ihrer Serie',
+  merges: 'Ordner derselben Serie',
+  mergesHint:
+    'Ihre Bücher kommen in einen Ordner; ein Buch, dessen Dateiname dort schon vergeben ist, bleibt.',
+  nearly: 'Vielleicht dieselbe Serie',
+  seriesHint:
+    'Wähle die Bücher einer Serie und gib ihren Namen ein: Sie kommen in deren Ordner – den vorhandenen oder einen neuen.',
+  seriesName: 'Name der Serie',
+  giveSeries: 'Zuordnen',
+  clearSeries: 'Zuordnung aufheben',
+  filterBooks: 'Bücher filtern',
+  lastBooks: (count: number, when: string) => `Letzter Lauf: ${books(count)}, ${when}.`,
+  undoingBooks: 'Die Bücher gehen dorthin zurück, wo der letzte Lauf sie geholt hat.',
   areaLabel: 'Teil der Sammlung',
   wholeCategory: 'Die ganze Kategorie',
   area: (name: string, count: number) => `${name} (${books(count)})`,
@@ -135,10 +149,7 @@ export const FILING_TEXTS_DE: Translation<FilingTextsEn> = {
     `${count === 1 ? '1 anderer Ordner' : `${n(count)} andere Ordner`} mit ${withBooks(bookCount)}`,
   regrouped: (count: number) =>
     count === 1 ? '1 Serienordner verschoben.' : `${n(count)} Serienordner verschoben.`,
-  lettersRemoved: (count: number) =>
-    count === 1
-      ? '1 Buchstabenordner war danach leer und ist weg.'
-      : `${n(count)} Buchstabenordner waren danach leer und sind weg.`,
+  emptyGone: (count: number) => `Leere Ordner gelöscht: ${n(count)}.`,
   skippedFolders: (count: number) => `Liegen geblieben: ${folders(count)}`,
   unknownFolder: 'Ein Ordner',
   folderBecause: {

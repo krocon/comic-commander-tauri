@@ -754,6 +754,20 @@ const texts: Texts = {
     mountPoints:
       'Mae lle gyriant nad yw wedi’i gysylltu ar hyn o bryd yn edrych yn wag hefyd: gwiriwch y rhestr rhag ofn.',
     folderCount: (count) => `Gwag, gyda’r ffolderi gwag sydd ynddynt: ${folders(count)}`,
+    emptyToo: 'Mae ffolderi gwag yn cael eu dileu hefyd.',
+    intoSeries: 'I ffolder eu cyfres',
+    merges: 'Ffolderi’r un gyfres',
+    mergesHint:
+      'Mae eu llyfrau’n mynd i un ffolder; mae llyfr y mae enw ei ffeil eisoes yn bod yno yn aros.',
+    nearly: 'Yr un gyfres, efallai',
+    seriesHint:
+      'Dewiswch lyfrau un gyfres a theipiwch ei henw: maen nhw’n mynd i’w ffolder – yr un sydd yno neu un newydd.',
+    seriesName: 'Enw’r gyfres',
+    giveSeries: 'Neilltuo',
+    clearSeries: 'Dad-wneud y neilltuo',
+    filterBooks: 'Hidlo’r llyfrau',
+    lastBooks: (count, when) => `Rhediad diwethaf: ${books(count)}, ${when}.`,
+    undoingBooks: 'Mae’r llyfrau’n mynd yn ôl i’r lle roedden nhw cyn y rhediad diwethaf.',
     areaLabel: 'Rhan o’r llyfrgell',
     wholeCategory: 'Y categori cyfan',
     area: (name, count) => `${name} (${books(count)})`,
@@ -789,11 +803,7 @@ const texts: Texts = {
     others: (count, bookCount) =>
       `${pick(count, { other: '# ffolder arall' })} gyda ${books(bookCount)}`,
     regrouped: (count) => pick(count, { other: 'Symudwyd # ffolder cyfres.' }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: 'Roedd # ffolder llythyren yn wag wedyn ac fe’i dilëwyd.',
-        other: 'Roedd # ffolder llythyren yn wag wedyn ac fe’u dilëwyd.',
-      }),
+    emptyGone: (count) => `Ffolderi gwag a ddilëwyd: ${n(count)}.`,
     skippedFolders: (count) => `Gadawyd yn eu lle: ${folders(count)}`,
     unknownFolder: 'Ffolder',
     folderBecause: {

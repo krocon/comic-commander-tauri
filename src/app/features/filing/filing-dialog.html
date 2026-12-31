@@ -2,7 +2,13 @@
 <app-modal [heading]="t.title[source]" width="58rem" (closed)="close()">
   @switch (store.phase()) {
     @case ('idle') {
-      <p class="intro">{{ t.intro[source] }} {{ t.nothingChanges }}</p>
+      <p class="intro">
+        {{ t.intro[source] }}
+        @if (source === 'loose' || source === 'regroup') {
+          {{ t.emptyToo }}
+        }
+        {{ t.nothingChanges }}
+      </p>
       @if (store.cancelled()) {
         <p role="status">{{ t.lookCancelled }}</p>
       }
@@ -31,12 +37,20 @@
       @if (store.kept()) {
         <p role="status">{{ t.keptPlan }}</p>
       }
+      <app-last-run />
       @if (source === 'regroup' && order()) {
         <p class="intro">{{ t.order(order()) }}</p>
       }
       @if (plan.regroup) {
         <app-regroup-plan />
-      } @else if (source !== 'empty') {
+        @if (empties().length) {
+          <details class="plan" data-empty>
+            <summary>{{ t.folderCount(empties().length) }}</summary>
+            <p class="intro">{{ t.emptyToo }} {{ t.mountPoints }}</p>
+            <app-pick-list [entries]="empties()" />
+          </details>
+        }
+      } @else if (source !== 'empty' && !plan.undo) {
         <div class="settings">
           <label>
             <span>{{ t.layoutLabel }}</span>
@@ -72,21 +86,23 @@
       @if (plan.regroup) {
         <!-- its own words, see regroup-plan.html -->
       } @else if (nothing()) {
-        <p role="status">{{ t.nothing[source] }}</p>
+        <p role="status">{{ plan.undo ? t.nothingBack : t.nothing[source] }}</p>
       } @else {
         <div class="plan">
-          @if (plan.folders.length) {
-            <h3>{{ t.folderCount(plan.folders.length) }}</h3>
-            <p class="intro">{{ t.mountPoints }}</p>
-            <ul class="folders">
-              @for (f of plan.folders; track f) {
-                <li>{{ f }}</li>
-              }
-            </ul>
+          @for (group of merges(); track group.kind) {
+            <details open [attr.data-merges]="group.kind">
+              <summary>{{ group.title }} ({{ group.entries.length }})</summary>
+              <p class="intro">{{ group.hint }}</p>
+              <app-pick-list
+                [entries]="group.entries"
+                [checked]="store.folders()"
+                (toggled)="store.toggleFolders($event.ids, $event.on)"
+              />
+            </details>
           }
           @for (section of sections(); track section.why) {
             <details [attr.data-why]="section.why" [open]="section.why !== 'copy'">
-              <summary>{{ t.why[section.why] }} ({{ section.rows.length }})</summary>
+              <summary>{{ heading(section.why) }} ({{ section.rows.length }})</summary>
               @if (hint(section.why); as hint) {
                 <p class="intro">{{ hint }}</p>
               }
@@ -101,46 +117,62 @@
                   </select>
                 </label>
               }
-              <ul class="rows">
-                @for (row of section.shown; track row.item.book.id) {
-                  @let options = optionsOf(row);
-                  <li>
-                    <span class="book">
-                      <span class="name">{{ row.item.book.relPath }}</span>
-                      @if (row.other; as other) {
-                        <span class="note">
-                          {{ facts(row.item.book) }} –
-                          {{
-                            row.why === 'askCopy'
-                              ? t.maybeSameAs(other.relPath)
-                              : t.sameAs(other.relPath)
-                          }}
-                          ({{ facts(other) }})
-                        </span>
-                      }
-                      @if (row.item.problem; as code) {
-                        <span class="note">{{ describe({ code, message: '' }) }}</span>
-                      }
-                    </span>
-                    @if (options.length > 1) {
-                      <select
-                        class="input"
-                        [attr.aria-label]="t.whatWith(row.item.book.name)"
-                        (change)="onChoice(row, $event)"
-                      >
-                        @for (o of options; track o.value) {
-                          <option [value]="o.value" [selected]="o.selected">{{ o.label }}</option>
+              @if (section.why === 'noSeries' && source === 'loose') {
+                <app-series-by-hand [rows]="section.rows" />
+              } @else {
+                <ul class="rows">
+                  @for (row of section.shown; track row.item.book.id) {
+                    @let options = optionsOf(row);
+                    <li>
+                      <span class="book">
+                        <span class="name">{{ row.item.book.relPath }}</span>
+                        @if (row.other; as other) {
+                          <span class="note">
+                            {{ facts(row.item.book) }} –
+                            {{
+                              row.why === 'askCopy'
+                                ? t.maybeSameAs(other.relPath)
+                                : t.sameAs(other.relPath)
+                            }}
+                            ({{ facts(other) }})
+                          </span>
                         }
-                      </select>
-                    }
-                  </li>
+                        @if (row.item.problem; as code) {
+                          <span class="note">{{ describe({ code, message: '' }) }}</span>
+                        }
+                      </span>
+                      @if (options.length > 1) {
+                        <select
+                          class="input"
+                          [attr.aria-label]="t.whatWith(row.item.book.name)"
+                          (change)="onChoice(row, $event)"
+                        >
+                          @for (o of options; track o.value) {
+                            <option [value]="o.value" [selected]="o.selected">{{ o.label }}</option>
+                          }
+                        </select>
+                      }
+                    </li>
+                  }
+                </ul>
+                @if (section.rows.length > section.shown.length) {
+                  <button type="button" class="btn" (click)="showMore(section.why)">
+                    {{ t.showMore(section.rows.length - section.shown.length) }}
+                  </button>
                 }
-              </ul>
-              @if (section.rows.length > section.shown.length) {
-                <button type="button" class="btn" (click)="showMore(section.why)">
-                  {{ t.showMore(section.rows.length - section.shown.length) }}
-                </button>
               }
+            </details>
+          }
+          @if (empties().length) {
+            <details data-empty [open]="source === 'empty'">
+              <summary>{{ t.folderCount(empties().length) }}</summary>
+              <p class="intro">
+                @if (source !== 'empty') {
+                  {{ t.emptyToo }}
+                }
+                {{ t.mountPoints }}
+              </p>
+              <app-pick-list [entries]="empties()" />
             </details>
           }
         </div>
@@ -152,7 +184,12 @@
         }
         @if (source !== 'empty') {
           <p class="summary" role="status">
-            {{ t.summary(s.file, s.newFolders, s.replace, s.stay) }}
+            <span>{{
+              t.summary(store.filed(), s.newFolders, s.replace, s.stay - store.series().size)
+            }}</span>
+            @if (together(); as text) {
+              <span>{{ text }}</span>
+            }
             @if (s.discard) {
               <strong [class.warn]="store.discard() === 'delete'">{{
                 store.discard() === 'delete' ? t.deletes(s.discard) : t.moves(s.discard)
@@ -191,9 +228,9 @@
         @if (r.foldersRemoved || source === 'empty') {
           <p>
             {{
-              source === 'regroup'
-                ? t.lettersRemoved(r.foldersRemoved)
-                : t.foldersRemoved(r.foldersRemoved)
+              source === 'empty'
+                ? t.foldersRemoved(r.foldersRemoved)
+                : t.emptyGone(r.foldersRemoved)
             }}
           </p>
         }
@@ -204,18 +241,11 @@
           <p>{{ t.coversLeft(r.coversLeft) }}</p>
         }
       </div>
-      @if (r.skipped.length) {
-        <p>
-          {{
-            source === 'regroup' ? t.skippedFolders(r.skipped.length) : t.skipped(r.skipped.length)
-          }}
-        </p>
+      @for (part of skipped(); track part.title) {
+        <p>{{ part.title }}</p>
         <ul class="folders">
-          @for (x of r.skipped; track $index) {
-            <li>
-              {{ store.nameOf(x) ?? (source === 'regroup' ? t.unknownFolder : t.unknownBook) }} –
-              {{ because(x) }}
-            </li>
+          @for (line of part.lines; track $index) {
+            <li>{{ line }}</li>
           }
         </ul>
       }

@@ -765,6 +765,20 @@ const texts: Texts = {
     mountPoints:
       'Prazno je videti tudi mesto diska, ki trenutno ni priklopljen: preverite, ali je katero na seznamu.',
     folderCount: (count) => `Prazne, skupaj s praznimi podmapami: ${folders(count)}`,
+    emptyToo: 'Odstranijo se tudi prazne mape.',
+    intoSeries: 'V mapo svoje serije',
+    merges: 'Mape iste serije',
+    mergesHint:
+      'Njihove knjige gredo v eno mapo; knjiga, katere ime datoteke je tam že zasedeno, ostane na mestu.',
+    nearly: 'Morda ista serija',
+    seriesHint:
+      'Izberite knjige ene serije in vpišite njeno ime: gredo v njeno mapo – obstoječo ali novo.',
+    seriesName: 'Ime serije',
+    giveSeries: 'Dodeli',
+    clearSeries: 'Prekliči dodelitev',
+    filterBooks: 'Filtriraj knjige',
+    lastBooks: (count, when) => `Nazadnje premaknjeno: ${books(count)}, ${when}.`,
+    undoingBooks: 'Knjige se vrnejo tja, od koder so bile nazadnje premaknjene.',
     areaLabel: 'Del knjižnice',
     wholeCategory: 'Celotna kategorija',
     area: (name, count) => `${name} (${books(count)})`,
@@ -815,13 +829,7 @@ const texts: Texts = {
         few: 'Premaknjene # mape s serijami.',
         other: 'Premaknjenih # map s serijami.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# črkovna mapa je ostala prazna in je bila odstranjena.',
-        two: '# črkovni mapi sta ostali prazni in sta bili odstranjeni.',
-        few: '# črkovne mape so ostale prazne in so bile odstranjene.',
-        other: '# črkovnih map je ostalo praznih in je bilo odstranjenih.',
-      }),
+    emptyGone: (count) => `Odstranjenih praznih map: ${n(count)}.`,
     skippedFolders: (count) => `Ostale na mestu: ${folders(count)}`,
     unknownFolder: 'Mapa',
     folderBecause: {

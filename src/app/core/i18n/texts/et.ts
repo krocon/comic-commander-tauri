@@ -701,6 +701,20 @@ const texts: Texts = {
     mountPoints:
       'Tühjana paistab ka sellise ketta kaust, mis pole praegu ühendatud: kontrollige, ega loendis mõnda sellist pole.',
     folderCount: (count) => `Tühjad, koos neis olevate tühjade kaustadega: ${folders(count)}`,
+    emptyToo: 'Eemaldatakse ka tühjad kaustad.',
+    intoSeries: 'Oma sarja kausta',
+    merges: 'Sama sarja kaustad',
+    mergesHint:
+      'Nende raamatud lähevad ühte kausta; raamat, mille failinimi on seal juba olemas, jääb paigale.',
+    nearly: 'Võib-olla sama sari',
+    seriesHint:
+      'Vali ühe sarja raamatud ja sisesta sarja nimi: need lähevad sarja kausta – olemasolevasse või uude.',
+    seriesName: 'Sarja nimi',
+    giveSeries: 'Määra',
+    clearSeries: 'Tühista määramine',
+    filterBooks: 'Filtreeri raamatuid',
+    lastBooks: (count, when) => `Viimane kord: ${books(count)}, ${when}.`,
+    undoingBooks: 'Raamatud lähevad tagasi sinna, kust need viimasel korral võeti.',
     areaLabel: 'Teegi osa',
     wholeCategory: 'Kogu kategooria',
     area: (name, count) => `${name} (${books(count)})`,
@@ -740,11 +754,7 @@ const texts: Texts = {
       })} ${books(bookCount)}`,
     regrouped: (count) =>
       pick(count, { one: 'Teisaldati # sarjakaust.', other: 'Teisaldati # sarjakausta.' }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# tähekaust jäi tühjaks ja eemaldati.',
-        other: '# tähekausta jäi tühjaks ja eemaldati.',
-      }),
+    emptyGone: (count) => `Eemaldatud tühje kaustu: ${n(count)}.`,
     skippedFolders: (count) => `Jäi oma kohale: ${folders(count)}`,
     unknownFolder: 'Kaust',
     folderBecause: {

@@ -682,6 +682,20 @@ const texts: Texts = {
     mountPoints:
       'O anda bağlı olmayan bir sürücünün klasörü de boş görünür: listede böyle bir klasör olup olmadığına bakın.',
     folderCount: (count) => `Boş, içlerindeki boş klasörlerle birlikte: ${folders(count)}`,
+    emptyToo: 'Boş klasörler de silinir.',
+    intoSeries: 'Serilerinin klasörüne',
+    merges: 'Aynı serinin klasörleri',
+    mergesHint:
+      'Kitapları tek bir klasöre taşınır; dosya adı orada zaten kullanılan kitap yerinde kalır.',
+    nearly: 'Belki aynı seri',
+    seriesHint:
+      'Bir serinin kitaplarını seçip adını yazın: serinin klasörüne taşınırlar – var olana ya da yeni birine.',
+    seriesName: 'Serinin adı',
+    giveSeries: 'Ata',
+    clearSeries: 'Atamayı kaldır',
+    filterBooks: 'Kitapları filtrele',
+    lastBooks: (count, when) => `Son işlem: ${books(count)}, ${when}.`,
+    undoingBooks: 'Kitaplar, son işlemde alındıkları yere geri döner.',
     areaLabel: 'Kitaplığın bölümü',
     wholeCategory: 'Tüm kategori',
     area: (name, count) => `${name} (${books(count)})`,
@@ -708,7 +722,7 @@ const texts: Texts = {
     loose: (count) => `${n(count)} dağınık kitap`,
     others: (count, bookCount) => `${n(count)} başka klasör, içinde ${books(bookCount)}`,
     regrouped: (count) => `${n(count)} seri klasörü taşındı.`,
-    lettersRemoved: (count) => `${n(count)} harf klasörü boş kaldığı için silindi.`,
+    emptyGone: (count) => `Silinen boş klasör: ${n(count)}.`,
     skippedFolders: (count) => `Yerinde kaldı: ${folders(count)}`,
     unknownFolder: 'Bir klasör',
     folderBecause: {

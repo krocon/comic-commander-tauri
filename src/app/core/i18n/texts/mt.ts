@@ -794,6 +794,20 @@ const texts: Texts = {
     mountPoints:
       'Il-post ta’ drive li bħalissa mhuwiex immuntat jidher vojt ukoll: iċċekkja l-lista għal każ bħal dan.',
     folderCount: (count) => `Vojta, bil-folders vojta ta’ ġo fihom: ${folders(count)}`,
+    emptyToo: 'Jitneħħew ukoll il-folders vojta.',
+    intoSeries: 'Fil-folder tas-serje tagħhom',
+    merges: 'Folders tal-istess serje',
+    mergesHint:
+      'Il-kotba tagħhom imorru f’folder wieħed; ktieb li l-isem tal-fajl tiegħu diġà jeżisti hemm jibqa’ fejn hu.',
+    nearly: 'Forsi l-istess serje',
+    seriesHint:
+      'Agħżel il-kotba ta’ serje waħda u ikteb isimha: imorru fil-folder tagħha – dak li hemm jew wieħed ġdid.',
+    seriesName: 'Isem is-serje',
+    giveSeries: 'Assenja',
+    clearSeries: 'Neħħi l-assenjazzjoni',
+    filterBooks: 'Iffiltra l-kotba',
+    lastBooks: (count, when) => `L-aħħar darba: ${books(count)}, ${when}.`,
+    undoingBooks: 'Il-kotba jmorru lura fejn kienu qabel l-aħħar darba.',
     areaLabel: 'Parti mil-librerija',
     wholeCategory: 'Il-kategorija kollha',
     area: (name, count) => `${name} (${books(count)})`,
@@ -849,14 +863,7 @@ const texts: Texts = {
         many: 'Tmexxew #-il folder ta’ serjiet.',
         other: 'Tmexxew # folder ta’ serjiet.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: 'Folder wieħed ta’ ittra spiċċa vojt u tneħħa.',
-        two: '# folders tal-ittri spiċċaw vojta u tneħħew.',
-        few: '# folders tal-ittri spiċċaw vojta u tneħħew.',
-        many: '#-il folder tal-ittri spiċċaw vojta u tneħħew.',
-        other: '# folder tal-ittri spiċċaw vojta u tneħħew.',
-      }),
+    emptyGone: (count) => `Folders vojta mneħħija: ${n(count)}.`,
     skippedFolders: (count) => `Mhux imċaqalqa: ${folders(count)}`,
     unknownFolder: 'Folder',
     folderBecause: {

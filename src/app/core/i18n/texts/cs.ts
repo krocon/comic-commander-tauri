@@ -771,6 +771,20 @@ const texts: Texts = {
     mountPoints:
       'Prázdně vypadá i místo disku, který právě není připojený: zkontrolujte, jestli v seznamu některé není.',
     folderCount: (count) => `Prázdné, i s prázdnými podsložkami: ${folders(count)}`,
+    emptyToo: 'Odstraní se i prázdné složky.',
+    intoSeries: 'Do složky své série',
+    merges: 'Složky stejné série',
+    mergesHint:
+      'Jejich knihy přijdou do jedné složky; kniha, jejíž název souboru je tam už obsazený, zůstane na místě.',
+    nearly: 'Možná stejná série',
+    seriesHint:
+      'Vyberte knihy jedné série a zadejte její název: přijdou do její složky – té, která tu už je, nebo do nové.',
+    seriesName: 'Název série',
+    giveSeries: 'Přiřadit',
+    clearSeries: 'Zrušit přiřazení',
+    filterBooks: 'Filtrovat knihy',
+    lastBooks: (count, when) => `Naposledy přesunuto: ${books(count)}, ${when}.`,
+    undoingBooks: 'Knihy se vrátí tam, odkud byly naposledy přesunuty.',
     areaLabel: 'Část knihovny',
     wholeCategory: 'Celá kategorie',
     area: (name, count) => `${name} (${books(count)})`,
@@ -821,13 +835,7 @@ const texts: Texts = {
         many: 'Přesunuto # složky se sériemi.',
         other: 'Přesunuto # složek se sériemi.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# písmenná složka zůstala prázdná a byla odstraněna.',
-        few: '# písmenné složky zůstaly prázdné a byly odstraněny.',
-        many: '# písmenné složky zůstalo prázdných a bylo odstraněno.',
-        other: '# písmenných složek zůstalo prázdných a bylo odstraněno.',
-      }),
+    emptyGone: (count) => `Odstraněno prázdných složek: ${n(count)}.`,
     skippedFolders: (count) => `Ponecháno na místě: ${folders(count)}`,
     unknownFolder: 'Složka',
     folderBecause: {

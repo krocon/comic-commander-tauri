@@ -750,6 +750,20 @@ const texts: Texts = {
     mountPoints:
       'Anche la posizione di un disco non montato in questo momento sembra vuota: controlla che nell’elenco non ce ne sia una.',
     folderCount: (count) => `Vuote, comprese le sottocartelle vuote: ${folders(count)}`,
+    emptyToo: 'Vengono eliminate anche le cartelle vuote.',
+    intoSeries: 'Nella cartella della loro serie',
+    merges: 'Cartelle della stessa serie',
+    mergesHint:
+      'I loro libri vanno in un’unica cartella; un libro il cui nome di file è già occupato lì resta dov’è.',
+    nearly: 'Forse la stessa serie',
+    seriesHint:
+      'Scegli i libri di una serie e scrivine il nome: vanno nella sua cartella, quella esistente o una nuova.',
+    seriesName: 'Nome della serie',
+    giveSeries: 'Assegna',
+    clearSeries: 'Annulla assegnazione',
+    filterBooks: 'Filtra i libri',
+    lastBooks: (count, when) => `Ultima esecuzione: ${books(count)}, ${when}.`,
+    undoingBooks: 'I libri tornano dove l’ultima esecuzione li ha presi.',
     areaLabel: 'Parte della libreria',
     wholeCategory: 'Tutta la categoria',
     area: (name, count) => `${name} (${books(count)})`,
@@ -797,12 +811,7 @@ const texts: Texts = {
         many: '# di cartelle di serie spostate.',
         other: '# cartelle di serie spostate.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# cartella alfabetica è rimasta vuota ed è stata eliminata.',
-        many: '# di cartelle alfabetiche sono rimaste vuote e sono state eliminate.',
-        other: '# cartelle alfabetiche sono rimaste vuote e sono state eliminate.',
-      }),
+    emptyGone: (count) => `Cartelle vuote eliminate: ${n(count)}.`,
     skippedFolders: (count) => `Lasciate dove sono: ${folders(count)}`,
     unknownFolder: 'Una cartella',
     folderBecause: {

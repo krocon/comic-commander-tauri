@@ -693,6 +693,20 @@ const texts: Texts = {
     mountPoints:
       'Mappen til en stasjon som ikke er tilkoblet akkurat nå, ser også tom ut: Se etter slike i listen.',
     folderCount: (count) => `Tomme, medregnet de tomme mappene i dem: ${folders(count)}`,
+    emptyToo: 'Tomme mapper fjernes også.',
+    intoSeries: 'Til mappen for serien',
+    merges: 'Mapper for samme serie',
+    mergesHint:
+      'Bøkene i dem samles i én mappe; en bok blir liggende hvis filnavnet er opptatt der.',
+    nearly: 'Kanskje samme serie',
+    seriesHint:
+      'Velg bøkene i én serie og skriv inn navnet: De flyttes til seriens mappe – den som finnes, eller en ny.',
+    seriesName: 'Navn på serien',
+    giveSeries: 'Tilordne',
+    clearSeries: 'Fjern tilordningen',
+    filterBooks: 'Filtrer bøkene',
+    lastBooks: (count, when) => `Siste kjøring: ${books(count)}, ${when}.`,
+    undoingBooks: 'Bøkene flyttes tilbake dit den siste kjøringen hentet dem.',
     areaLabel: 'Del av biblioteket',
     wholeCategory: 'Hele kategorien',
     area: (name, count) => `${name} (${books(count)})`,
@@ -725,11 +739,7 @@ const texts: Texts = {
       `${pick(count, { one: '# annen mappe', other: '# andre mapper' })} med ${books(bookCount)}`,
     regrouped: (count) =>
       pick(count, { one: '# seriemappe er flyttet.', other: '# seriemapper er flyttet.' }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# bokstavmappe ble tom og er fjernet.',
-        other: '# bokstavmapper ble tomme og er fjernet.',
-      }),
+    emptyGone: (count) => `Tomme mapper fjernet: ${n(count)}.`,
     skippedFolders: (count) => `Ble liggende der de er: ${folders(count)}`,
     unknownFolder: 'En mappe',
     folderBecause: {

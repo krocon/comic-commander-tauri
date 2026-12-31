@@ -11,7 +11,7 @@ import { translatable } from '../../core/i18n/i18n';
 import type { Why } from './filing-rules';
 import { FILING_TEXTS_DE } from './filing-texts.de';
 
-/** Texts of filing books (design 021; English = source, German in `filing-texts.de.ts`). */
+/** Texts of filing books (design 021–023; English = source, German in `filing-texts.de.ts`). */
 const books = (count: number) => (count === 1 ? '1 book' : `${n(count)} books`);
 const folders = (count: number) => (count === 1 ? '1 folder' : `${n(count)} folders`);
 
@@ -117,6 +117,20 @@ const EN = {
   mountPoints:
     'The place of a drive that is not mounted at the moment looks empty, too: check the list for one.',
   folderCount: (count: number) => `Empty, with the empty folders in them: ${folders(count)}`,
+  emptyToo: 'Empty folders are removed, too.',
+  // --- loose books, more than one at a time (design 023) ---
+  intoSeries: 'Into the folder of their series',
+  merges: 'Folders of the same series',
+  mergesHint: 'Their books go into one folder; a book whose file name is taken there stays.',
+  nearly: 'Perhaps the same series',
+  seriesHint:
+    'Choose the books of one series and type its name: they go into its folder – the one that is there, or a new one.',
+  seriesName: 'Name of the series',
+  giveSeries: 'Assign',
+  clearSeries: 'Clear',
+  filterBooks: 'Filter the books',
+  lastBooks: (count: number, when: string) => `Last run: ${books(count)}, ${when}.`,
+  undoingBooks: 'The books go back to where the last run took them from.',
   // --- series folders in another order (design 022) ---
   areaLabel: 'Part of the library',
   wholeCategory: 'The whole category',
@@ -145,10 +159,7 @@ const EN = {
     `${count === 1 ? '1 other folder' : `${n(count)} other folders`} with ${books(bookCount)}`,
   regrouped: (count: number) =>
     count === 1 ? '1 series folder moved.' : `${n(count)} series folders moved.`,
-  lettersRemoved: (count: number) =>
-    count === 1
-      ? '1 letter folder was empty then and is gone.'
-      : `${n(count)} letter folders were empty then and are gone.`,
+  emptyGone: (count: number) => `Empty folders removed: ${n(count)}.`,
   skippedFolders: (count: number) => `Left where they are: ${folders(count)}`,
   unknownFolder: 'A folder',
   folderBecause: {

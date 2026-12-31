@@ -8,6 +8,7 @@ import {
   filingDone,
   filingItem,
   filingPlan,
+  MERGES,
   regroupPlan,
 } from '../../../testing/fake-filing-api';
 import { book, category, config } from '../../../testing/fixtures';
@@ -151,11 +152,11 @@ describe('FilingDialog (design 021 E6)', () => {
   it('lists the empty folders before it removes them', async () => {
     const empty = filingPlan({ source: 'empty', folders: ['_deu2', 'x <i>y'] });
     const { el, api, update, button } = await render('empty', empty);
-    expect([...el.querySelectorAll('.folders li')].map((l) => l.textContent)).toEqual([
+    expect([...el.querySelectorAll('.moves li')].map((l) => l.textContent!.trim())).toEqual([
       '_deu2',
       'x <i>y',
     ]);
-    expect(el.querySelector('select')).toBeNull();
+    expect(el.querySelector('select, [type=checkbox]')).toBeNull();
     button('Remove 2 folders').click();
     await update();
     expect(api.starts).toHaveLength(1);
@@ -234,7 +235,7 @@ describe('FilingDialog (design 021 E6)', () => {
       );
       await update();
       expect(el.querySelector('[role=status]')!.textContent).toContain('1 series folder moved.');
-      expect(el.textContent).toContain('1 letter folder was empty then and is gone.');
+      expect(el.textContent).toContain('Empty folders removed: 1.');
       expect(el.textContent).toContain('Left where they are: 1 folder');
       expect(el.textContent).toContain('_deu/b/be/Bessy – Something with this name is there');
     });
@@ -254,6 +255,21 @@ describe('FilingDialog (design 021 E6)', () => {
       button('Not back').click();
       await update();
       expect(api.plans.at(-1)).toMatchObject({ layout: null, regroup: { undo: false } });
+    });
+
+    it('names the empty folders that go, too, and needs no other reason (023 E10)', async () => {
+      const both = { ...regroupPlan(), folders: ['_deu/x/leer'] };
+      const { el, api, update, button } = await render('regroup', both);
+      const empties = el.querySelector('[data-empty]')!;
+      expect(empties.textContent).toContain('_deu/x/leer');
+      expect(empties.textContent).toContain('Empty folders are removed, too.');
+      expect(empties.textContent).toContain('a drive that is not mounted');
+      const only = { ...regroupPlan({ folders: [] }), folders: ['_deu/x/leer'] };
+      api.emit({ kind: 'planned', plan: only });
+      await update();
+      button('Remove 1 folder').click();
+      await update();
+      expect(api.starts[0].orders.folders).toEqual([]);
     });
 
     it('nothing to move', async () => {
@@ -277,6 +293,141 @@ describe('FilingDialog (design 021 E6)', () => {
       button('Show 150 more').click();
       await update();
       expect(el.querySelectorAll('.moves li')).toHaveLength(250);
+    });
+  });
+
+  describe('loose books, more than one at a time (design 023)', () => {
+    const nameless = (path: string, branch: number | null = 0) =>
+      filingItem(book(path), branch, { targets: [null, null] });
+    const loose = filingPlan({
+      source: 'loose',
+      items: [filingItem(lost, 0), nameless('_/024 - Licht.cbz'), nameless('_/025 - Nacht.cbz')],
+      merges: MERGES,
+      folders: ['_deu/leer'],
+    });
+    const rows = (el: Element, part: string) => [...el.querySelectorAll<HTMLElement>(part)];
+    const type = async (input: Element | null, text: string, update: () => Promise<void>) => {
+      (input as HTMLInputElement).value = text;
+      input!.dispatchEvent(new Event('input'));
+      await update();
+    };
+
+    it('shows which folders go together, and which only perhaps', async () => {
+      const { el, api, update, button } = await render('loose', loose);
+      const boxes = (part: string) =>
+        rows(el, `${part} .moves li`).map((r) => [
+          r.querySelector('.places')!.textContent!.trim(),
+          r.querySelector('.note')!.textContent!.trim(),
+          r.querySelector('input')!.checked,
+          r.querySelector('input')!.disabled,
+        ]);
+      expect(boxes('[data-merges=sure]')).toEqual([
+        [
+          '_deu/b/be/Betty & Dodge → _deu/b/be/Betty und Dodge',
+          '4 books – 1 book stays',
+          true,
+          false,
+        ],
+        [
+          '_deu/o/on/OnkelDagobert → _deu/o/on/Onkel Dagobert',
+          '1 book – 1 book stays',
+          false,
+          true,
+        ],
+      ]);
+      expect(boxes('[data-merges=perhaps]')).toEqual([
+        ['_deu/a/at/Atlantic → _deu/a/at/Atlantis', '2 books', false, false],
+      ]);
+      expect(el.querySelector('[data-why=new] summary')!.textContent).toContain(
+        'Into the folder of their series (1)',
+      );
+      const summary = () => el.querySelector('.summary')!.textContent;
+      expect(summary()).toContain('1 book to file');
+      expect(summary()).toContain('1 folder with 4 books to move');
+      el.querySelector<HTMLInputElement>('[data-merges=perhaps] .moves input')!.click();
+      await update();
+      expect(summary()).toContain('2 folders with 6 books to move');
+      button('Carry out').click();
+      await update();
+      expect(api.starts[0].orders.folders).toEqual(['m1', 'm2']);
+      const skipped = [
+        { bookId: 'm1', code: 'already_exists' as const },
+        { bookId: lost.id, code: 'not_found' as const },
+      ];
+      api.emit(filingDone({ filed: ['x', 'y'], skipped, foldersRemoved: 3 }));
+      await update();
+      expect(el.textContent).toContain('2 books filed.');
+      expect(el.textContent).toContain('Empty folders removed: 3.');
+      expect(el.textContent).toContain('Left where they are: 1 folder');
+      expect(el.textContent).toContain('_deu/b/be/Betty & Dodge – There is a file with this name');
+      expect(el.textContent).toContain('Left where they are: 1 book');
+    });
+
+    it('gives the chosen books a series, and takes it away again', async () => {
+      const { el, store, update, button } = await render('loose', loose);
+      const part = el.querySelector('[data-why=noSeries]')!;
+      const boxes = () => rows(part, '.moves input') as HTMLInputElement[];
+      expect(boxes().map((b) => b.checked)).toEqual([false, false]);
+      expect(button('Assign').disabled).toBe(true);
+      // the filter, then all of it
+      await type(part.querySelector('[data-filter]'), 'licht', update);
+      expect(boxes()).toHaveLength(1);
+      part.querySelector<HTMLInputElement>('[data-all]')!.click();
+      await update();
+      await type(part.querySelector('[data-series]'), ' ?! ', update);
+      expect(button('Assign').disabled).toBe(true);
+      await type(part.querySelector('[data-series]'), 'Donald <b>Duck', update);
+      button('Assign').click();
+      await update();
+      expect(part.querySelector('.places')!.textContent).toContain(
+        '_/024 - Licht.cbz → Donald <b>Duck',
+      );
+      expect(boxes()[0].checked).toBe(false);
+      expect(el.querySelector('.summary')!.textContent).toContain('2 books to file');
+      expect(el.querySelector('.summary')!.textContent).toContain('1 book stays');
+      boxes()[0].click();
+      await update();
+      button('Clear').click();
+      await update();
+      expect(store.series().size).toBe(0);
+    });
+
+    it('asks for the part of the library where a book lies in none', async () => {
+      const { el, store, update, pick, button } = await render(
+        'loose',
+        filingPlan({ source: 'loose', items: [nameless('026.cbz', null), nameless('_/1 a.cbz')] }),
+      );
+      const part = el.querySelector('[data-why=noSeries]')!;
+      expect(part.querySelector('select')).toBeNull();
+      part.querySelector<HTMLInputElement>('.moves input')!.click();
+      await update();
+      await pick(part.querySelector('select'), '1');
+      await type(part.querySelector('[data-series]'), 'Saga', update);
+      button('Assign').click();
+      expect([...store.series().values()]).toEqual([{ name: 'Saga', branch: 1 }]);
+    });
+
+    it('takes the last run back', async () => {
+      const last = { books: 1334, startedMs: 1e12 };
+      const { el, api, update, button } = await render('loose', { ...loose, last });
+      expect(el.textContent).toContain('Last run: 1,334 books, ');
+      button('Undo…').click();
+      await update();
+      const items = [filingItem(lost, 0, { targets: [{ folder: 'x', new: true, taken: false }] })];
+      const back = { source: 'loose', items, last, undo: true } as const;
+      api.emit({ kind: 'planned', plan: filingPlan(back) });
+      await update();
+      expect(el.textContent).toContain('The books go back to where the last run took them from.');
+      expect(el.querySelector('[data-setting=layout]')).toBeNull();
+      expect(el.querySelector('[data-why=new] summary')!.textContent).toContain('Move them back');
+      button('Move them back').click();
+      await update();
+      expect(api.starts[0].orders.file).toEqual([{ bookId: lost.id, branch: 0 }]);
+      // nothing of it is there any more
+      api.emit({ kind: 'planned', plan: filingPlan({ ...back, items: [] }) });
+      await update();
+      expect(el.textContent).toContain('Nothing of the last run can be taken back.');
+      expect(button('Not back')).toBeDefined();
     });
   });
 

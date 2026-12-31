@@ -730,6 +730,20 @@ const texts: Texts = {
     mountPoints:
       'I mjesto diska koji trenutno nije priključen izgleda prazno: provjerite da na listi nema takvog.',
     folderCount: (count) => `Prazno, zajedno s praznim folderima u njima: ${folders(count)}`,
+    emptyToo: 'Uklanjaju se i prazni folderi.',
+    intoSeries: 'U folder svog serijala',
+    merges: 'Folderi istog serijala',
+    mergesHint:
+      'Njihove knjige idu u jedan folder; knjiga čiji je naziv datoteke tamo zauzet ostaje gdje jeste.',
+    nearly: 'Možda isti serijal',
+    seriesHint:
+      'Odaberite knjige jednog serijala i upišite njegov naziv: idu u njegov folder – postojeći ili novi.',
+    seriesName: 'Naziv serijala',
+    giveSeries: 'Dodijeli',
+    clearSeries: 'Poništi dodjelu',
+    filterBooks: 'Filtriraj knjige',
+    lastBooks: (count, when) => `Prošli put: ${books(count)}, ${when}.`,
+    undoingBooks: 'Knjige se vraćaju tamo odakle su prošli put uzete.',
     areaLabel: 'Dio biblioteke',
     wholeCategory: 'Cijela kategorija',
     area: (name, count) => `${name} (${books(count)})`,
@@ -773,12 +787,7 @@ const texts: Texts = {
         few: 'Premještena su # foldera serijala.',
         other: 'Premješteno je # foldera serijala.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# folder sa slovom je nakon toga bio prazan i uklonjen je.',
-        few: '# foldera sa slovima su nakon toga bila prazna i uklonjena su.',
-        other: '# foldera sa slovima je nakon toga bilo prazno i uklonjeno je.',
-      }),
+    emptyGone: (count) => `Uklonjeno praznih foldera: ${n(count)}.`,
     skippedFolders: (count) => `Nije premješteno: ${folders(count)}`,
     unknownFolder: 'Folder',
     folderBecause: {

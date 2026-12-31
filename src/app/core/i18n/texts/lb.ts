@@ -722,6 +722,20 @@ const texts: Texts = {
     mountPoints:
       'Och den Dossier vun engem Lafwierk, dat de Moment net ugeschloss ass, gesäit eidel aus: Kuckt no, ob esou een an der Lëscht steet.',
     folderCount: (count) => `Eidel, mat hiren eidelen Ënnerdossieren: ${folders(count)}`,
+    emptyToo: 'Eidel Dossieren ginn och ewechgeholl.',
+    intoSeries: 'An den Dossier vun hirer Serie',
+    merges: 'Dossiere vun der selwechter Serie',
+    mergesHint:
+      'Hir Bicher kommen an een Dossier; e Buch, deem säi Fichiersnumm do scho vergi ass, bleift leien.',
+    nearly: 'Vläicht déi selwecht Serie',
+    seriesHint:
+      'Wielt d’Bicher vun enger Serie a gitt hiren Numm an: Si kommen an hiren Dossier – deen, deen et gëtt, oder en neien.',
+    seriesName: 'Numm vun der Serie',
+    giveSeries: 'Zouuerdnen',
+    clearSeries: 'Zouuerdnung ophiewen',
+    filterBooks: 'Bicher filteren',
+    lastBooks: (count, when) => `Leschte Laf: ${books(count)}, ${when}.`,
+    undoingBooks: 'D’Bicher kommen dohinner zréck, wou se virum leschte Laf louchen.',
     areaLabel: 'Deel vun der Bibliothéik',
     wholeCategory: 'Déi ganz Kategorie',
     area: (name, count) => `${name} (${books(count)})`,
@@ -758,11 +772,7 @@ const texts: Texts = {
         one: '# Seriendossier geréckelt.',
         other: '# Seriendossiere geréckelt.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# Buschtawendossier war duerno eidel an ass ewech.',
-        other: '# Buschtawendossiere waren duerno eidel a sinn ewech.',
-      }),
+    emptyGone: (count) => `Eidel Dossieren ewechgeholl: ${n(count)}.`,
     skippedFolders: (count) => `Leie bliwwen: ${folders(count)}`,
     unknownFolder: 'En Dossier',
     folderBecause: {

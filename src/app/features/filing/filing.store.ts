@@ -3,6 +3,7 @@ import { DedupeSkipped } from '../../core/duplicates/duplicates.models';
 import { FsError, toFsError } from '../../core/errors/fs-error';
 import { FilingApi } from '../../core/filing/filing-api';
 import {
+  BookInBranch,
   FilingEvent,
   FilingOrders,
   FilingPlan,
@@ -44,6 +45,12 @@ interface Asked extends RegroupAsk {
 }
 
 const NOTHING_ASKED: Asked = { area: null, shape: null, undo: false };
+
+/** The series a book got by hand, and the branch it goes into (design 023 E8). */
+export interface ByHand {
+  name: string;
+  branch: number;
+}
 
 /** Runs that change nothing: no word about them. */
 const isEmpty = (r: FilingResult) =>
@@ -102,23 +109,34 @@ export class FilingStore {
     return plan ? suggest(plan, this.rules()) : [];
   });
   readonly regroup = computed(() => this.plan()?.regroup ?? null);
-  /** Series folders that stay although they could move. */
-  private readonly left = signal<ReadonlySet<string>>(new Set());
-  /** The ids of the series folders to move. */
+  readonly merges = computed(() => this.plan()?.merges ?? []);
+  /** Folders the user decided on: whether they move. */
+  private readonly decided = signal<ReadonlyMap<string, boolean>>(new Map());
+  /** The ids of the folders to move: series folders, or those that go into another one. */
   readonly folders = computed<ReadonlySet<string>>(() => {
-    const left = this.left();
-    const all = this.regroup()?.folders ?? [];
-    return new Set(all.filter((f) => !f.taken && !left.has(f.id)).map((f) => f.id));
+    const decided = this.decided();
+    const all = [
+      ...(this.regroup()?.folders ?? []).filter((f) => !f.taken).map((f) => [f.id, true] as const),
+      ...this.merges()
+        .filter((m) => m.taken < m.books)
+        .map((m) => [m.id, m.sure] as const),
+    ];
+    return new Set(all.filter(([id, on]) => decided.get(id) ?? on).map(([id]) => id));
   });
-  /** What the next look at the series folders is about. */
+  private readonly byHand = signal<ReadonlyMap<string, ByHand>>(new Map());
+  /** Books by id that get a series by hand. */
+  readonly series = this.byHand.asReadonly();
+  /** What the next look is about. */
   private asked: Asked = NOTHING_ASKED;
   readonly settled = computed(() => settle(this.rows(), this.chosen(), this.discard()));
+  /** Books that are filed one by one. */
+  readonly filed = computed(() => this.settled().file + this.series().size);
   /** There is something to carry out. */
   readonly ready = computed(() => {
     const plan = this.plan();
-    if (plan?.regroup) return this.folders().size > 0;
-    const { file, replace, discard } = this.settled();
-    return plan !== null && file + replace + discard + plan.folders.length > 0;
+    if (!plan) return false;
+    const { replace, discard } = this.settled();
+    return this.filed() + replace + discard + this.folders().size + plan.folders.length > 0;
   });
 
   /** Books of this category have moved: the view scans again. */
@@ -186,8 +204,11 @@ export class FilingStore {
       return;
     }
     const layout = this.layout();
+    const { undo } = this.asked;
     await this.start('planning', (sink) =>
-      this.api.startPlan(category, source, layout === 'auto' ? null : layout, sink),
+      undo
+        ? this.api.startPlan(category, source, null, sink, { area: null, undo })
+        : this.api.startPlan(category, source, layout === 'auto' ? null : layout, sink),
     );
   }
 
@@ -195,12 +216,25 @@ export class FilingStore {
   async apply(): Promise<void> {
     const plan = this.plan();
     if (this.phase() !== 'planned' || !plan || !this.ready()) return;
-    const orders: FilingOrders = plan.regroup
-      ? { file: [], groups: [], discard: 'delete', folders: [...this.folders()] }
-      : this.settled().orders;
+    const orders = this.orders(plan);
     // what was taken back is over; the rest of a new order is looked at again
-    if (plan.regroup?.undo) this.asked = NOTHING_ASKED;
+    if (plan.undo || plan.regroup?.undo) this.asked = NOTHING_ASKED;
     await this.start('filing', (sink) => this.api.start(plan.id, orders, sink));
+  }
+
+  private orders(plan: FilingPlan): FilingOrders {
+    const folders = [...this.folders()];
+    if (plan.regroup) return { file: [], groups: [], discard: 'delete', folders };
+    const books = new Map<string, BookInBranch[]>();
+    for (const [bookId, { name, branch }] of this.series()) {
+      books.set(name, [...(books.get(name) ?? []), { bookId, branch }]);
+    }
+    const series = [...books].map(([name, books]) => ({ name, books }));
+    return {
+      ...this.settled().orders,
+      ...(folders.length ? { folders } : {}),
+      ...(series.length ? { series } : {}),
+    };
   }
 
   /** What happens to a book instead of the suggestion. */
@@ -235,13 +269,24 @@ export class FilingStore {
     if (this.phase() === 'planned') await this.look();
   }
 
-  /** Whether these series folders move; one whose place is taken never does. */
+  /** Whether these folders move; one whose place is taken never does. */
   toggleFolders(ids: readonly string[], on: boolean): void {
-    this.left.update((old) => {
-      const next = new Set(old);
+    this.decided.update((old) => new Map([...old, ...ids.map((id) => [id, on] as const)]));
+  }
+
+  /**
+   * Gives books whose names say no series this one; `null` takes it away again. `branch` is for
+   * those that lie in none. The name is the only text the server makes a folder of.
+   */
+  giveSeries(ids: readonly string[], name: string | null, branch: number): void {
+    const series = name?.trim();
+    const items = new Map(this.plan()?.items.map((i) => [i.book.id, i] as const));
+    this.byHand.update((old) => {
+      const next = new Map(old);
       for (const id of ids) {
-        if (on) next.delete(id);
-        else next.add(id);
+        const item = items.get(id);
+        if (series && item) next.set(id, { name: series, branch: item.branch ?? branch });
+        else next.delete(id);
       }
       return next;
     });
@@ -258,7 +303,8 @@ export class FilingStore {
 
   /** A plan that takes the last run back – or not after all. */
   takeBack(undo = true): Promise<void> {
-    return this.askAgain({ ...NOTHING_ASKED, undo });
+    this.asked = { ...NOTHING_ASKED, undo };
+    return this.look();
   }
 
   private askAgain(change: Partial<Asked>): Promise<void> {
@@ -303,7 +349,8 @@ export class FilingStore {
     if (phase === 'planning') {
       this.plan.set(null);
       this.chosen.set(new Map());
-      this.left.set(new Set());
+      this.decided.set(new Map());
+      this.byHand.set(new Map());
     }
   }
 
@@ -344,6 +391,8 @@ export class FilingStore {
           const { area, shape, undo } = e.plan.regroup;
           // the server knows no such order: no folders
           this.asked = { area, shape: shape === 'flat' ? null : shape, undo };
+        } else {
+          this.asked = { ...NOTHING_ASKED, undo: e.plan.undo };
         }
         this.phase.set('planned');
         break;
@@ -377,10 +426,13 @@ export class FilingStore {
     if (categoryId) this.changed.set({ categoryId });
   }
 
-  /** The name of a book (or series folder) of the plan; a run joined later knows none. */
+  /** The name of a book or folder of the plan; a run joined later knows none. */
   nameOf(s: DedupeSkipped): string | null {
     const plan = this.plan();
-    if (plan?.regroup) return plan.regroup.folders.find((f) => f.id === s.bookId)?.from ?? null;
+    const folder = [...(plan?.regroup?.folders ?? []), ...this.merges()].find(
+      (f) => f.id === s.bookId,
+    );
+    if (folder) return folder.from;
     const all = [...(plan?.items ?? []), ...(plan?.partners ?? [])];
     return all.find((x) => x.book.id === s.bookId)?.book.name ?? null;
   }

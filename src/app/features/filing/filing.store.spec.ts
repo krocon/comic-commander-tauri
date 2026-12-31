@@ -7,6 +7,7 @@ import {
   filingDone,
   filingItem,
   filingPlan,
+  MERGES,
   regroupPlan,
 } from '../../../testing/fake-filing-api';
 import { book, category, config } from '../../../testing/fixtures';
@@ -233,6 +234,111 @@ describe('FilingStore (design 021)', () => {
         layout: null,
         regroup: none,
       });
+    });
+  });
+
+  describe('loose books, more than one at a time (design 023)', () => {
+    const single = filingItem(a, 0);
+    const nameless = (path: string, branch: number | null) =>
+      filingItem(book(path), branch, { targets: [null, null] });
+    const lost = [nameless('_/024 - Licht.cbz', 0), nameless('_/025 - Nacht.cbz', 0)];
+    const nowhere = nameless('026 - Tag.cbz', null);
+    const loose = filingPlan({
+      source: 'loose',
+      items: [single, ...lost, nowhere],
+      merges: MERGES,
+      folders: ['_deu/x'],
+    });
+
+    it('folders of one series go together, those that only look alike when asked', async () => {
+      const { api, store } = await setup();
+      await store.open('loose');
+      api.emit({ kind: 'planned', plan: loose });
+      // sure, perhaps, and one of whose books none can go
+      expect([...store.folders()]).toEqual(['m1']);
+      store.toggleFolders(['m1', 'm2', 'm3'], true);
+      expect([...store.folders()]).toEqual(['m1', 'm2']);
+      store.toggleFolders(['m1'], false);
+      await store.apply();
+      expect(api.starts[0].orders).toEqual({
+        file: [{ bookId: a.id, branch: 0 }],
+        groups: [],
+        discard: 'delete',
+        folders: ['m2'],
+      });
+      api.emit(filingDone({ filed: [a.id], skipped: [{ bookId: 'm2', code: 'already_exists' }] }));
+      expect(store.nameOf(store.result()!.skipped[0])).toBe('_deu/a/at/Atlantic');
+    });
+
+    it('books whose names say no series get one by hand', async () => {
+      const { api, store } = await setup();
+      await store.open('loose');
+      api.emit({ kind: 'planned', plan: { ...loose, merges: [] } });
+      const ids = [...lost, nowhere].map((i) => i.book.id);
+      store.giveSeries(ids, '  Donald Duck ', 1);
+      expect(store.series().get(ids[0])).toEqual({ name: 'Donald Duck', branch: 0 });
+      store.giveSeries([ids[1]], 'Micky Maus', 0);
+      expect(store.filed()).toBe(4);
+      await store.apply();
+      // the branch asked for is the one of a book that lies in none
+      expect(api.starts[0].orders.series).toEqual([
+        {
+          name: 'Donald Duck',
+          books: [
+            { bookId: ids[0], branch: 0 },
+            { bookId: ids[2], branch: 1 },
+          ],
+        },
+        { name: 'Micky Maus', books: [{ bookId: ids[1], branch: 0 }] },
+      ]);
+    });
+
+    it('a series can be taken away again; another plan knows none', async () => {
+      const { api, store } = await setup();
+      await store.open('loose');
+      api.emit({ kind: 'planned', plan: filingPlan({ source: 'loose', items: lost }) });
+      expect(store.ready()).toBe(false);
+      store.giveSeries([lost[0].book.id], 'Donald', 0);
+      expect(store.ready()).toBe(true);
+      store.giveSeries([lost[0].book.id], null, 0);
+      expect(store.ready()).toBe(false);
+      store.giveSeries([lost[0].book.id], 'Donald', 0);
+      await store.look();
+      api.emit({ kind: 'planned', plan: filingPlan({ source: 'loose', items: lost }) });
+      expect(store.series().size).toBe(0);
+    });
+
+    it('empty folders alone are something to do – there and with another order', async () => {
+      const { api, store } = await setup();
+      await store.open('loose');
+      api.emit({ kind: 'planned', plan: filingPlan({ source: 'loose', folders: ['x'] }) });
+      expect(store.ready()).toBe(true);
+      await store.open('regroup');
+      api.emit({ kind: 'planned', plan: { ...regroupPlan({ folders: [] }), folders: ['x'] } });
+      expect(store.ready()).toBe(true);
+      await store.apply();
+      expect(api.starts[0].orders).toMatchObject({ file: [], folders: [] });
+    });
+
+    it('takes the last run back, once', async () => {
+      const { api, store } = await setup();
+      await store.open('loose');
+      const last = { books: 3, startedMs: 5 };
+      api.emit({ kind: 'planned', plan: { ...loose, last } });
+      await store.takeBack();
+      const back = { categoryId: 'c1', source: 'loose', layout: null };
+      expect(api.plans.at(-1)).toEqual({ ...back, regroup: { area: null, undo: true } });
+      const undo = filingPlan({ source: 'loose', items: [single], last, undo: true });
+      api.emit({ kind: 'planned', plan: undo });
+      await store.takeBack(false);
+      expect(api.plans.at(-1)).toEqual(back);
+      await store.takeBack();
+      api.emit({ kind: 'planned', plan: undo });
+      await store.apply();
+      expect(api.starts[0].orders.file).toEqual([{ bookId: a.id, branch: 0 }]);
+      api.emit(filingDone({ filed: [a.id] }));
+      await store.look();
+      expect(api.plans.at(-1)).toEqual(back);
     });
   });
 

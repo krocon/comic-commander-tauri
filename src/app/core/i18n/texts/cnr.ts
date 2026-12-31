@@ -763,6 +763,20 @@ const texts: Texts = {
     mountPoints:
       'I mjesto diska koji trenutno nije montiran izgleda prazno: provjerite da li je neko takvo na spisku.',
     folderCount: (count) => `Prazno, zajedno sa praznim potfasciklama: ${folders(count)}`,
+    emptyToo: 'Uklanjaju se i prazne fascikle.',
+    intoSeries: 'U fasciklu svoje serije',
+    merges: 'Fascikle iste serije',
+    mergesHint:
+      'Njihove knjige idu u jednu fasciklu; knjiga čiji je naziv fajla tamo zauzet ostaje gdje jeste.',
+    nearly: 'Možda ista serija',
+    seriesHint:
+      'Izaberite knjige jedne serije i upišite njen naziv: idu u njenu fasciklu – postojeću ili novu.',
+    seriesName: 'Naziv serije',
+    giveSeries: 'Dodijeli',
+    clearSeries: 'Poništi dodjelu',
+    filterBooks: 'Filtriraj knjige',
+    lastBooks: (count, when) => `Posljednji put: ${books(count)}, ${when}.`,
+    undoingBooks: 'Knjige se vraćaju tamo odakle su posljednji put premještene.',
     areaLabel: 'Dio biblioteke',
     wholeCategory: 'Cijela kategorija',
     area: (name, count) => `${name} (${books(count)})`,
@@ -810,12 +824,7 @@ const texts: Texts = {
         few: 'Premještene su # fascikle serija.',
         other: 'Premješteno je # fascikli serija.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# fascikla sa slovom ostala je prazna i uklonjena je.',
-        few: '# fascikle sa slovima ostale su prazne i uklonjene su.',
-        other: '# fascikli sa slovima ostalo je prazno i uklonjeno je.',
-      }),
+    emptyGone: (count) => `Uklonjeno praznih fascikli: ${n(count)}.`,
     skippedFolders: (count) => `Ostalo gdje jeste: ${folders(count)}`,
     unknownFolder: 'Fascikla',
     folderBecause: {

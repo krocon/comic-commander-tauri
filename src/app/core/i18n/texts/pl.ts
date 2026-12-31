@@ -776,6 +776,20 @@ const texts: Texts = {
     mountPoints:
       'Miejsce dysku, który nie jest teraz zamontowany, też wygląda na puste: sprawdź, czy nie ma go na liście.',
     folderCount: (count) => `Puste, razem z pustymi podfolderami: ${folders(count)}`,
+    emptyToo: 'Puste foldery też są usuwane.',
+    intoSeries: 'Do folderu swojej serii',
+    merges: 'Foldery tej samej serii',
+    mergesHint:
+      'Ich książki trafią do jednego folderu; książka, której nazwa pliku jest tam już zajęta, zostaje na miejscu.',
+    nearly: 'Być może ta sama seria',
+    seriesHint:
+      'Wybierz książki jednej serii i wpisz jej nazwę: trafią do jej folderu – istniejącego lub nowego.',
+    seriesName: 'Nazwa serii',
+    giveSeries: 'Przypisz',
+    clearSeries: 'Cofnij przypisanie',
+    filterBooks: 'Filtruj książki',
+    lastBooks: (count, when) => `Ostatnio przeniesiono: ${books(count)}, ${when}.`,
+    undoingBooks: 'Książki wrócą tam, skąd zostały ostatnio zabrane.',
     areaLabel: 'Część biblioteki',
     wholeCategory: 'Cała kategoria',
     area: (name, count) => `${name} (${books(count)})`,
@@ -827,13 +841,7 @@ const texts: Texts = {
         many: 'Przeniesiono # folderów serii.',
         other: 'Przeniesiono # folderu serii.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# folder z literą był potem pusty i został usunięty.',
-        few: '# foldery z literami były potem puste i zostały usunięte.',
-        many: '# folderów z literami było potem pustych i zostało usuniętych.',
-        other: '# folderu z literami było potem puste i zostało usunięte.',
-      }),
+    emptyGone: (count) => `Usunięto pustych folderów: ${n(count)}.`,
     skippedFolders: (count) => `Pozostawiono na miejscu: ${folders(count)}`,
     unknownFolder: 'Folder',
     folderBecause: {

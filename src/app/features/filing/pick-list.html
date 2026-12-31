@@ -1,0 +1,56 @@
+@let set = checked();
+<div class="bar">
+  @if (set) {
+    <label>
+      <input
+        type="checkbox"
+        data-all
+        [checked]="all()"
+        [indeterminate]="some()"
+        (change)="onAll()"
+      />
+      <span>{{ t.allFolders }}</span>
+    </label>
+  }
+  <input
+    type="search"
+    class="input"
+    data-filter
+    [attr.aria-label]="filterLabel()"
+    [placeholder]="filterLabel()"
+    [value]="filter()"
+    (input)="onFilter($event)"
+  />
+</div>
+<div class="list">
+  <ul class="moves">
+    @for (e of shown(); track e.id) {
+      <li>
+        @if (set) {
+          <label [class.fixed]="e.fixed">
+            <input
+              type="checkbox"
+              [attr.aria-label]="e.label ?? null"
+              [checked]="set.has(e.id)"
+              [disabled]="e.fixed"
+              (change)="onOne(e, $event)"
+            />
+            <span class="places">
+              <span>{{ e.from }}</span>
+              @if (e.to) {
+                <span aria-hidden="true"> → </span>
+                <span>{{ e.to }}</span>
+              }
+            </span>
+            <span class="note">{{ e.note }}</span>
+          </label>
+        } @else {
+          <span class="places">{{ e.from }}</span>
+        }
+      </li>
+    }
+  </ul>
+  @if (more()) {
+    <button type="button" class="btn" (click)="showMore()">{{ t.showMore(more()) }}</button>
+  }
+</div>

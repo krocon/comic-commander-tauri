@@ -712,6 +712,20 @@ const texts: Texts = {
     mountPoints:
       'Mappa drifs sem er ekki tengt í augnablikinu virðist líka tóm: gættu að því í listanum.',
     folderCount: (count) => `Tómar, ásamt tómu möppunum í þeim: ${folders(count)}`,
+    emptyToo: 'Tómar möppur eru líka fjarlægðar.',
+    intoSeries: 'Í möppu seríunnar',
+    merges: 'Möppur sömu seríu',
+    mergesHint:
+      'Bækurnar úr þeim fara í eina möppu; bók verður eftir ef skráarheiti hennar er þegar í notkun þar.',
+    nearly: 'Kannski sama sería',
+    seriesHint:
+      'Veldu bækur einnar seríu og sláðu inn heiti hennar: þær fara í möppu seríunnar – þá sem er til eða nýja.',
+    seriesName: 'Heiti seríunnar',
+    giveSeries: 'Úthluta',
+    clearSeries: 'Hætta við úthlutun',
+    filterBooks: 'Sía bækurnar',
+    lastBooks: (count, when) => `Síðasta keyrsla: ${books(count)}, ${when}.`,
+    undoingBooks: 'Bækurnar fara aftur þangað sem síðasta keyrsla tók þær.',
     areaLabel: 'Hluti safnsins',
     wholeCategory: 'Allur flokkurinn',
     area: (name, count) => `${name} (${books(count)})`,
@@ -744,11 +758,7 @@ const texts: Texts = {
       `${pick(count, { one: '# önnur mappa', other: '# aðrar möppur' })} með ${booksDat(bookCount)}`,
     regrouped: (count) =>
       pick(count, { one: '# seríumappa var færð.', other: '# seríumöppur voru færðar.' }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# bókstafamappa tæmdist við þetta og er farin.',
-        other: '# bókstafamöppur tæmdust við þetta og eru farnar.',
-      }),
+    emptyGone: (count) => `Tómar möppur fjarlægðar: ${n(count)}.`,
     skippedFolders: (count) => `Áfram á sínum stað: ${folders(count)}`,
     unknownFolder: 'Mappa',
     folderBecause: {

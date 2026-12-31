@@ -748,6 +748,20 @@ const texts: Texts = {
     mountPoints:
       'El lugar de un disco que ahora mismo no está montado también parece vacío: comprueba que no haya ninguno en la lista.',
     folderCount: (count) => `Vacías, incluidas sus subcarpetas vacías: ${folders(count)}`,
+    emptyToo: 'Las carpetas vacías también se eliminan.',
+    intoSeries: 'A la carpeta de su serie',
+    merges: 'Carpetas de la misma serie',
+    mergesHint:
+      'Sus libros van a una sola carpeta; un libro cuyo nombre de archivo ya está ocupado allí se queda en su sitio.',
+    nearly: 'Quizá la misma serie',
+    seriesHint:
+      'Elija los libros de una serie y escriba su nombre: van a su carpeta, la que ya existe o una nueva.',
+    seriesName: 'Nombre de la serie',
+    giveSeries: 'Asignar',
+    clearSeries: 'Quitar la asignación',
+    filterBooks: 'Filtrar los libros',
+    lastBooks: (count, when) => `Última ejecución: ${books(count)}, ${when}.`,
+    undoingBooks: 'Los libros vuelven al lugar del que los sacó la última ejecución.',
     areaLabel: 'Parte de la biblioteca',
     wholeCategory: 'Toda la categoría',
     area: (name, count) => `${name} (${books(count)})`,
@@ -796,12 +810,7 @@ const texts: Texts = {
         many: 'Se han movido # de carpetas de series.',
         other: 'Se han movido # carpetas de series.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# carpeta alfabética se quedó vacía y se ha eliminado.',
-        many: '# de carpetas alfabéticas se quedaron vacías y se han eliminado.',
-        other: '# carpetas alfabéticas se quedaron vacías y se han eliminado.',
-      }),
+    emptyGone: (count) => `Carpetas vacías eliminadas: ${n(count)}.`,
     skippedFolders: (count) => `Se han quedado donde están: ${folders(count)}`,
     unknownFolder: 'Una carpeta',
     folderBecause: {

@@ -769,6 +769,20 @@ const texts: Texts = {
       'Bíonn cuma fholamh ar áit tiomántáin nach bhfuil feistithe faoi láthair freisin: seiceáil an liosta lena aghaidh sin.',
     folderCount: (count) =>
       `Folamh, agus na fillteáin fholmha iontu san áireamh: ${folders(count)}`,
+    emptyToo: 'Scriostar fillteáin fholmha freisin.',
+    intoSeries: 'Isteach i bhfillteán a sraithe',
+    merges: 'Fillteáin den tsraith chéanna',
+    mergesHint:
+      'Téann a gcuid leabhar isteach in aon fhillteán amháin; fanann leabhar a bhfuil ainm a chomhaid ann cheana.',
+    nearly: 'An tsraith chéanna, b’fhéidir',
+    seriesHint:
+      'Roghnaigh leabhair aon sraithe amháin agus clóscríobh a hainm: téann siad isteach ina fillteán – an ceann atá ann nó ceann nua.',
+    seriesName: 'Ainm na sraithe',
+    giveSeries: 'Sann',
+    clearSeries: 'Cealaigh an sannadh',
+    filterBooks: 'Scag na leabhair',
+    lastBooks: (count, when) => `An rith deireanach: ${books(count)}, ${when}.`,
+    undoingBooks: 'Téann na leabhair ar ais mar a raibh siad roimh an rith deireanach.',
     areaLabel: 'Cuid den leabharlann',
     wholeCategory: 'An chatagóir ar fad',
     area: (name, count) => `${name} (${books(count)})`,
@@ -796,14 +810,7 @@ const texts: Texts = {
     loose: (count) => pick(count, { other: '# leabhar scaoilte' }),
     others: (count, bookCount) => `${folders(count)} eile ina bhfuil ${books(bookCount)}`,
     regrouped: (count) => `Bogadh ${folders(count)} sraithe.`,
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: 'Bhí # fhillteán litreach folamh ansin agus scriosadh é.',
-        two: 'Bhí # fhillteán litreach folamh ansin agus scriosadh iad.',
-        few: 'Bhí # fhillteán litreach folamh ansin agus scriosadh iad.',
-        many: 'Bhí # bhfillteán litreach folamh ansin agus scriosadh iad.',
-        other: 'Bhí # fillteán litreach folamh ansin agus scriosadh iad.',
-      }),
+    emptyGone: (count) => `Fillteáin fholmha scriosta: ${n(count)}.`,
     skippedFolders: (count) => `Fágtha mar a raibh: ${folders(count)}`,
     unknownFolder: 'Fillteán',
     folderBecause: {

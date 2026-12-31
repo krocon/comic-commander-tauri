@@ -750,6 +750,20 @@ const texts: Texts = {
     mountPoints:
       'O lugar de um disco que não está montado neste momento também parece vazio: verifique se não há nenhum na lista.',
     folderCount: (count) => `Vazias, incluindo as subpastas vazias: ${folders(count)}`,
+    emptyToo: 'As pastas vazias também são eliminadas.',
+    intoSeries: 'Para a pasta da sua série',
+    merges: 'Pastas da mesma série',
+    mergesHint:
+      'Os seus livros vão para uma só pasta; um livro cujo nome de ficheiro já lá esteja ocupado fica onde está.',
+    nearly: 'Talvez a mesma série',
+    seriesHint:
+      'Escolha os livros de uma série e escreva o nome dela: vão para a pasta da série – a que já existe ou uma nova.',
+    seriesName: 'Nome da série',
+    giveSeries: 'Atribuir',
+    clearSeries: 'Retirar a atribuição',
+    filterBooks: 'Filtrar os livros',
+    lastBooks: (count, when) => `Última execução: ${books(count)}, ${when}.`,
+    undoingBooks: 'Os livros voltam ao lugar de onde a última execução os tirou.',
     areaLabel: 'Parte da biblioteca',
     wholeCategory: 'Toda a categoria',
     area: (name, count) => `${name} (${books(count)})`,
@@ -797,12 +811,7 @@ const texts: Texts = {
         many: 'Foram movidas # de pastas de séries.',
         other: 'Foram movidas # pastas de séries.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# pasta alfabética ficou vazia e foi eliminada.',
-        many: '# de pastas alfabéticas ficaram vazias e foram eliminadas.',
-        other: '# pastas alfabéticas ficaram vazias e foram eliminadas.',
-      }),
+    emptyGone: (count) => `Pastas vazias eliminadas: ${n(count)}.`,
     skippedFolders: (count) => `Ficaram onde estão: ${folders(count)}`,
     unknownFolder: 'Uma pasta',
     folderBecause: {

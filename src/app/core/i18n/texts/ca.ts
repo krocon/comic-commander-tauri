@@ -751,6 +751,20 @@ const texts: Texts = {
       'El lloc d’una unitat que ara no està muntada també sembla buit: comprova que no n’hi hagi cap a la llista.',
     folderCount: (count) =>
       `Buides, comptant-hi les carpetes buides que contenen: ${folders(count)}`,
+    emptyToo: 'Les carpetes buides també s’eliminen.',
+    intoSeries: 'A la carpeta de la seva sèrie',
+    merges: 'Carpetes de la mateixa sèrie',
+    mergesHint:
+      'Els seus llibres van a una sola carpeta; un llibre el nom de fitxer del qual ja hi és ocupat es queda on és.',
+    nearly: 'Potser la mateixa sèrie',
+    seriesHint:
+      'Trieu els llibres d’una sèrie i escriviu-ne el nom: van a la seva carpeta, la que ja hi ha o una de nova.',
+    seriesName: 'Nom de la sèrie',
+    giveSeries: 'Assigna',
+    clearSeries: 'Desfés l’assignació',
+    filterBooks: 'Filtra els llibres',
+    lastBooks: (count, when) => `Última execució: ${books(count)}, ${when}.`,
+    undoingBooks: 'Els llibres tornen al lloc d’on els va treure l’última execució.',
     areaLabel: 'Part de la biblioteca',
     wholeCategory: 'Tota la categoria',
     area: (name, count) => `${name} (${books(count)})`,
@@ -797,12 +811,7 @@ const texts: Texts = {
         many: 'S’han mogut # de carpetes de sèries.',
         other: 'S’han mogut # carpetes de sèries.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# carpeta de lletra ha quedat buida i s’ha eliminat.',
-        many: '# de carpetes de lletres han quedat buides i s’han eliminat.',
-        other: '# carpetes de lletres han quedat buides i s’han eliminat.',
-      }),
+    emptyGone: (count) => `Carpetes buides eliminades: ${n(count)}.`,
     skippedFolders: (count) => `S’han quedat on eren: ${folders(count)}`,
     unknownFolder: 'Una carpeta',
     folderBecause: {

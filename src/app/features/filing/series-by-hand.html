@@ -1,0 +1,30 @@
+<form (submit)="assign($event)">
+  <input
+    type="text"
+    class="input"
+    data-series
+    autocomplete="off"
+    [attr.aria-label]="t.seriesName"
+    [placeholder]="t.seriesName"
+    [maxLength]="maxName"
+    [value]="name()"
+    (input)="onName($event)"
+  />
+  @if (asksBranch()) {
+    <select class="input" [attr.aria-label]="t.areaLabel" (change)="onBranch($event)">
+      @for (b of branches(); track $index) {
+        <option [value]="$index" [selected]="$index === branch()">{{ b.name }}</option>
+      }
+    </select>
+  }
+  <button type="submit" class="btn" [disabled]="!valid()">{{ t.giveSeries }}</button>
+  @if (given()) {
+    <button type="button" class="btn" (click)="clear()">{{ t.clearSeries }}</button>
+  }
+</form>
+<app-pick-list
+  [entries]="entries()"
+  [checked]="chosen()"
+  [filterLabel]="t.filterBooks"
+  (toggled)="onToggled($event)"
+/>

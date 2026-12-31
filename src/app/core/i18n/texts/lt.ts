@@ -761,6 +761,20 @@ const texts: Texts = {
     mountPoints:
       'Tuščias atrodo ir šiuo metu neprijungto disko aplankas: patikrinkite, ar sąraše tokio nėra.',
     folderCount: (count) => `Tušti, įskaitant juose esančius tuščius aplankus: ${folders(count)}`,
+    emptyToo: 'Tušti aplankai taip pat šalinami.',
+    intoSeries: 'Į savo serijos aplanką',
+    merges: 'Tos pačios serijos aplankai',
+    mergesHint:
+      'Jų knygos perkeliamos į vieną aplanką; knyga, kurios failo pavadinimas ten jau užimtas, lieka vietoje.',
+    nearly: 'Galbūt ta pati serija',
+    seriesHint:
+      'Pasirinkite vienos serijos knygas ir įveskite jos pavadinimą: jos bus perkeltos į serijos aplanką – esamą arba naują.',
+    seriesName: 'Serijos pavadinimas',
+    giveSeries: 'Priskirti',
+    clearSeries: 'Atšaukti priskyrimą',
+    filterBooks: 'Filtruoti knygas',
+    lastBooks: (count, when) => `Paskutinį kartą: ${books(count)}, ${when}.`,
+    undoingBooks: 'Knygos grįš ten, iš kur buvo perkeltos paskutinį kartą.',
     areaLabel: 'Bibliotekos dalis',
     wholeCategory: 'Visa kategorija',
     area: (name, count) => `${name} (${books(count)})`,
@@ -812,13 +826,7 @@ const texts: Texts = {
         many: 'Perkelta # serijų aplanko.',
         other: 'Perkelta # serijų aplankų.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# raidės aplankas po to liko tuščias ir buvo pašalintas.',
-        few: '# raidžių aplankai po to liko tušti ir buvo pašalinti.',
-        many: '# raidžių aplanko po to liko tuščia ir buvo pašalinta.',
-        other: '# raidžių aplankų po to liko tuščių ir buvo pašalinta.',
-      }),
+    emptyGone: (count) => `Pašalinta tuščių aplankų: ${n(count)}.`,
     skippedFolders: (count) => `Liko savo vietoje: ${folders(count)}`,
     unknownFolder: 'Aplankas',
     folderBecause: {

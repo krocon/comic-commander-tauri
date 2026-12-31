@@ -696,6 +696,20 @@ const texts: Texts = {
     mountPoints:
       'Bosh duket edhe vendi i një disku që për momentin nuk është i lidhur: shikoni nëse ka ndonjë të tillë në listë.',
     folderCount: (count) => `Bosh, bashkë me dosjet bosh brenda tyre: ${folders(count)}`,
+    emptyToo: 'Hiqen edhe dosjet bosh.',
+    intoSeries: 'Në dosjen e serisë së tyre',
+    merges: 'Dosje të së njëjtës seri',
+    mergesHint:
+      'Librat e tyre shkojnë në një dosje; një libër, emri i skedarit të të cilit është i zënë atje, mbetet në vend.',
+    nearly: 'Ndoshta e njëjta seri',
+    seriesHint:
+      'Zgjidhni librat e një serie dhe shkruani emrin e saj: shkojnë në dosjen e saj – atë që ekziston ose një të re.',
+    seriesName: 'Emri i serisë',
+    giveSeries: 'Cakto',
+    clearSeries: 'Hiq caktimin',
+    filterBooks: 'Filtro librat',
+    lastBooks: (count, when) => `Herën e fundit: ${books(count)}, ${when}.`,
+    undoingBooks: 'Librat kthehen atje ku ishin para zhvendosjes së fundit.',
     areaLabel: 'Pjesa e bibliotekës',
     wholeCategory: 'E gjithë kategoria',
     area: (name, count) => `${name} (${books(count)})`,
@@ -732,11 +746,7 @@ const texts: Texts = {
         one: 'U zhvendos # dosje serie.',
         other: 'U zhvendosën # dosje serish.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# dosje shkronje mbeti bosh dhe u hoq.',
-        other: '# dosje shkronjash mbetën bosh dhe u hoqën.',
-      }),
+    emptyGone: (count) => `Dosje bosh të hequra: ${n(count)}.`,
     skippedFolders: (count) => `Mbetën aty ku ishin: ${folders(count)}`,
     unknownFolder: 'Një dosje',
     folderBecause: {

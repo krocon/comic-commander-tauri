@@ -4,7 +4,7 @@ import { BookEntry } from '../scan/scan.models';
 
 /**
  * DTOs of filing books into the library (design 021) – keep in sync by hand with Rust
- * `jobs/filing.rs` and `filing/layout.rs` (serde camelCase).
+ * `jobs/filing.rs`, `jobs/filing/loose.rs` and `filing/layout.rs` (serde camelCase).
  */
 
 /**
@@ -48,6 +48,25 @@ export interface FilingPartner {
   branch: number | null;
 }
 
+/** A folder whose books belong into another one: the same series (design 023). */
+export interface PlanMerge {
+  id: string;
+  /** For display only, like `to`. */
+  from: string;
+  to: string;
+  books: number;
+  /** Of these, how many stay: a file of their name is there. */
+  taken: number;
+  /** `false`: the names only look alike – nothing happens without a yes. */
+  sure: boolean;
+}
+
+/** The run with books that can be taken back. */
+export interface LastBooks {
+  books: number;
+  startedMs: number;
+}
+
 /** What could be done – nothing has changed yet. */
 export interface FilingPlan {
   id: string;
@@ -59,8 +78,14 @@ export interface FilingPlan {
   items: FilingItem[];
   partners: FilingPartner[];
   groups: DupGroup[];
-  /** Empty folders, for display. */
+  /** Empty folders, for display: all of them go. */
   folders: string[];
+  /** Of `loose`: folders that go into another one. */
+  merges: PlanMerge[];
+  /** Of `loose`: the run that can be taken back. */
+  last: LastBooks | null;
+  /** Of `loose`: the books go back to where the last run took them from. */
+  undo: boolean;
   /** Books or folders beyond the limit of one plan. */
   more: number;
   /** Books of the library that could not be compared by their title page. */
@@ -121,7 +146,7 @@ export interface RegroupPlan {
   last: RegroupLast | null;
 }
 
-/** What a look at the order of series folders is about. */
+/** What a look at the order of series folders is about; loose books only know `undo`. */
 export interface RegroupAsk {
   area: string | null;
   undo: boolean;
@@ -156,11 +181,18 @@ export type FilingEvent =
 /** What happens to a new book the library has already. */
 export type FilingDiscard = 'delete' | 'move';
 
+export interface BookInBranch {
+  bookId: string;
+  branch: number;
+}
+
 /** What the user decided on a plan: books by id, branches by their place in it. */
 export interface FilingOrders {
-  file: { bookId: string; branch: number }[];
+  file: BookInBranch[];
   groups: { keep: string; remove: { bookId: string; relation: 'identical' | 'scan' }[] }[];
   discard: FilingDiscard;
-  /** Of `regroup`: the ids of the folders to move. */
+  /** Of `regroup`: the ids of the folders to move; of `loose`: those that go into another one. */
   folders?: string[];
+  /** Of `loose`: books that get a series by hand. */
+  series?: { name: string; books: BookInBranch[] }[];
 }

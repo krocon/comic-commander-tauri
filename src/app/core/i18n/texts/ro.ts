@@ -754,6 +754,20 @@ const texts: Texts = {
     mountPoints:
       'Și locul unei unități care nu este montată acum pare gol: verifică să nu fie vreunul în listă.',
     folderCount: (count) => `Goale, inclusiv dosarele goale din ele: ${folders(count)}`,
+    emptyToo: 'Sunt eliminate și dosarele goale.',
+    intoSeries: 'În dosarul seriei lor',
+    merges: 'Dosare ale aceleiași serii',
+    mergesHint:
+      'Cărțile lor ajung într-un singur dosar; o carte al cărei nume de fișier este deja ocupat acolo rămâne pe loc.',
+    nearly: 'Poate aceeași serie',
+    seriesHint:
+      'Alegeți cărțile unei serii și scrieți numele ei: ajung în dosarul ei – cel existent sau unul nou.',
+    seriesName: 'Numele seriei',
+    giveSeries: 'Atribuie',
+    clearSeries: 'Anulează atribuirea',
+    filterBooks: 'Filtrează cărțile',
+    lastBooks: (count, when) => `Ultima rulare: ${books(count)}, ${when}.`,
+    undoingBooks: 'Cărțile se întorc de unde le-a luat ultima rulare.',
     areaLabel: 'Parte din bibliotecă',
     wholeCategory: 'Toată categoria',
     area: (name, count) => `${name} (${books(count)})`,
@@ -798,12 +812,7 @@ const texts: Texts = {
         few: '# dosare de serii mutate.',
         other: '# de dosare de serii mutate.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# dosar de literă a rămas gol și a fost eliminat.',
-        few: '# dosare de litere au rămas goale și au fost eliminate.',
-        other: '# de dosare de litere au rămas goale și au fost eliminate.',
-      }),
+    emptyGone: (count) => `Dosare goale eliminate: ${n(count)}.`,
     skippedFolders: (count) => `Lăsate unde erau: ${folders(count)}`,
     unknownFolder: 'Un dosar',
     folderBecause: {

@@ -705,6 +705,20 @@ const texts: Texts = {
     mountPoints:
       'Myös sellaisen levyn kansio, joka ei ole nyt liitettynä, näyttää tyhjältä: tarkista luettelo sen varalta.',
     folderCount: (count) => `Tyhjiä, sisäkkäiset tyhjät kansiot mukaan lukien: ${folders(count)}`,
+    emptyToo: 'Myös tyhjät kansiot poistetaan.',
+    intoSeries: 'Oman sarjansa kansioon',
+    merges: 'Saman sarjan kansiot',
+    mergesHint:
+      'Niiden kirjat siirtyvät yhteen kansioon; kirja, jonka tiedostonimi on siellä jo käytössä, jää paikalleen.',
+    nearly: 'Ehkä sama sarja',
+    seriesHint:
+      'Valitse yhden sarjan kirjat ja kirjoita sarjan nimi: ne siirtyvät sarjan kansioon – olemassa olevaan tai uuteen.',
+    seriesName: 'Sarjan nimi',
+    giveSeries: 'Määritä',
+    clearSeries: 'Poista määritys',
+    filterBooks: 'Suodata kirjoja',
+    lastBooks: (count, when) => `Edellinen ajo: ${books(count)}, ${when}.`,
+    undoingBooks: 'Kirjat palaavat sinne, mistä edellinen ajo ne siirsi.',
     areaLabel: 'Kirjaston osa',
     wholeCategory: 'Koko kategoria',
     area: (name, count) => `${name} (${books(count)})`,
@@ -745,11 +759,7 @@ const texts: Texts = {
       })} ${books(bookCount)}`,
     regrouped: (count) =>
       pick(count, { one: '# sarjakansio siirretty.', other: '# sarjakansiota siirretty.' }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# kirjainkansio jäi tyhjäksi ja poistettiin.',
-        other: '# kirjainkansiota jäi tyhjäksi ja poistettiin.',
-      }),
+    emptyGone: (count) => `Tyhjiä kansioita poistettu: ${n(count)}.`,
     skippedFolders: (count) => `Jäi paikalleen: ${folders(count)}`,
     unknownFolder: 'Kansio',
     folderBecause: {

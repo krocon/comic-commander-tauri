@@ -755,6 +755,20 @@ const texts: Texts = {
     mountPoints:
       'L’emplacement d’un disque qui n’est pas monté en ce moment paraît vide, lui aussi : vérifiez qu’il n’y en a pas dans la liste.',
     folderCount: (count) => `Vides, avec leurs sous-dossiers vides${S}: ${folders(count)}`,
+    emptyToo: 'Les dossiers vides sont aussi supprimés.',
+    intoSeries: 'Dans le dossier de leur série',
+    merges: 'Dossiers d’une même série',
+    mergesHint:
+      'Leurs livres vont dans un seul dossier ; un livre dont le nom de fichier y est déjà pris reste à sa place.',
+    nearly: 'Peut-être la même série',
+    seriesHint:
+      'Choisissez les livres d’une série et saisissez son nom : ils vont dans son dossier, celui qui existe ou un nouveau.',
+    seriesName: 'Nom de la série',
+    giveSeries: 'Attribuer',
+    clearSeries: 'Retirer la série',
+    filterBooks: 'Filtrer les livres',
+    lastBooks: (count, when) => `Dernière exécution${S}: ${books(count)}, ${when}.`,
+    undoingBooks: 'Les livres retournent là où la dernière exécution les a pris.',
     areaLabel: 'Partie de la bibliothèque',
     wholeCategory: 'Toute la catégorie',
     area: (name, count) => `${name} (${books(count)})`,
@@ -803,12 +817,7 @@ const texts: Texts = {
         many: '# de dossiers de séries déplacés.',
         other: '# dossiers de séries déplacés.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# dossier alphabétique s’est retrouvé vide et a été supprimé.',
-        many: '# de dossiers alphabétiques se sont retrouvés vides et ont été supprimés.',
-        other: '# dossiers alphabétiques se sont retrouvés vides et ont été supprimés.',
-      }),
+    emptyGone: (count) => `Dossiers vides supprimés${S}: ${n(count)}.`,
     skippedFolders: (count) => `Laissés à leur place${S}: ${folders(count)}`,
     unknownFolder: 'Un dossier',
     folderBecause: {

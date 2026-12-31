@@ -1,26 +1,16 @@
 :host {
   display: grid;
   gap: var(--space-3);
+
+  --pick-list-height: 38vh;
 }
 
 p {
   margin: 0;
 }
 
-.intro,
-.note {
+.intro {
   color: var(--color-text-muted);
-}
-
-.undoing {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
 }
 
 .settings {
@@ -36,74 +26,5 @@ p {
   span {
     color: var(--color-text-muted);
     font-size: var(--font-size-small);
-  }
-}
-
-.bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-
-  label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .input {
-    flex: 0 1 18rem;
-    min-width: 0;
-  }
-}
-
-.list {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-2);
-  max-height: 38vh;
-  overflow: auto;
-}
-
-.moves {
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    border-top: 1px solid var(--color-border);
-  }
-
-  label {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: baseline;
-    gap: var(--space-3);
-    padding: var(--space-2) 0;
-  }
-
-  .places {
-    overflow-wrap: anywhere;
-  }
-
-  .note {
-    font-size: var(--font-size-small);
-    text-align: right;
-  }
-
-  .taken .places {
-    color: var(--color-text-muted);
-  }
-}
-
-@media (width < 40rem) {
-  .moves label {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .moves .note {
-    grid-column: 2;
-    text-align: left;
   }
 }

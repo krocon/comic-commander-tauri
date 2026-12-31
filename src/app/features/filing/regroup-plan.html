@@ -1,16 +1,5 @@
 @let r = store.regroup()!;
-@if (r.undo) {
-  <p class="undoing" role="note">
-    <span>{{ t.undoing }}</span>
-    <button type="button" class="btn" (click)="store.takeBack(false)">{{ t.notBack }}</button>
-  </p>
-} @else {
-  @if (lastRun(); as last) {
-    <p class="undoing">
-      <span>{{ last }}</span>
-      <button type="button" class="btn" (click)="store.takeBack()">{{ t.undo }}</button>
-    </p>
-  }
+@if (!r.undo) {
   <div class="settings">
     @if (r.areas.length) {
       <label>
@@ -43,53 +32,11 @@
 } @else if (!r.folders.length) {
   <p class="plan-nothing" role="status">{{ r.undo ? t.nothingBack : t.nothing.regroup }}</p>
 } @else {
-  <div class="bar">
-    <label>
-      <input
-        type="checkbox"
-        data-all
-        [checked]="allChecked()"
-        [indeterminate]="someChecked()"
-        (change)="onAll()"
-      />
-      <span>{{ t.allFolders }}</span>
-    </label>
-    <input
-      type="search"
-      class="input"
-      data-filter
-      [attr.aria-label]="t.filterFolders"
-      [placeholder]="t.filterFolders"
-      [value]="filter()"
-      (input)="onFilter($event)"
-    />
-  </div>
-  <div class="list">
-    <ul class="moves">
-      @for (f of shown(); track f.id) {
-        <li>
-          <label [class.taken]="f.taken">
-            <input
-              type="checkbox"
-              [attr.aria-label]="t.moveFolder(f.from, f.to)"
-              [checked]="store.folders().has(f.id)"
-              [disabled]="f.taken"
-              (change)="onFolder(f, $event)"
-            />
-            <span class="places">
-              <span>{{ f.from }}</span>
-              <span aria-hidden="true"> → </span>
-              <span>{{ f.to }}</span>
-            </span>
-            <span class="note">{{ f.taken ? t.takenFolder(f.books) : t.bookCount(f.books) }}</span>
-          </label>
-        </li>
-      }
-    </ul>
-    @if (more()) {
-      <button type="button" class="btn" (click)="showMore()">{{ t.showMore(more()) }}</button>
-    }
-  </div>
+  <app-pick-list
+    [entries]="entries()"
+    [checked]="store.folders()"
+    (toggled)="store.toggleFolders($event.ids, $event.on)"
+  />
   <p class="summary" role="status">{{ summary() }}</p>
 }
 @if (stays().length) {

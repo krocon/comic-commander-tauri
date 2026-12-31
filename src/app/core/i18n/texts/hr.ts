@@ -732,6 +732,20 @@ const texts: Texts = {
     mountPoints:
       'Prazno izgleda i mjesto pogona koji trenutačno nije priključen: provjerite ima li takvih na popisu.',
     folderCount: (count) => `Prazno, zajedno s praznim podmapama: ${folders(count)}`,
+    emptyToo: 'Uklanjaju se i prazne mape.',
+    intoSeries: 'U mapu svojeg serijala',
+    merges: 'Mape istog serijala',
+    mergesHint:
+      'Njihove knjige idu u jednu mapu; knjiga čiji je naziv datoteke ondje zauzet ostaje gdje jest.',
+    nearly: 'Možda isti serijal',
+    seriesHint:
+      'Odaberite knjige jednog serijala i upišite njegov naziv: idu u njegovu mapu – postojeću ili novu.',
+    seriesName: 'Naziv serijala',
+    giveSeries: 'Dodijeli',
+    clearSeries: 'Poništi dodjelu',
+    filterBooks: 'Filtriraj knjige',
+    lastBooks: (count, when) => `Posljednji put: ${books(count)}, ${when}.`,
+    undoingBooks: 'Knjige se vraćaju onamo odakle su posljednji put premještene.',
     areaLabel: 'Dio knjižnice',
     wholeCategory: 'Cijela kategorija',
     area: (name, count) => `${name} (${books(count)})`,
@@ -774,12 +788,7 @@ const texts: Texts = {
         few: 'Premještene su # mape serijala.',
         other: 'Premješteno je # mapa serijala.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# mapa sa slovom ostala je prazna i uklonjena je.',
-        few: '# mape sa slovima ostale su prazne i uklonjene su.',
-        other: '# mapa sa slovima ostalo je prazno i uklonjeno je.',
-      }),
+    emptyGone: (count) => `Uklonjeno praznih mapa: ${n(count)}.`,
     skippedFolders: (count) => `Ostalo na mjestu: ${folders(count)}`,
     unknownFolder: 'Mapa',
     folderBecause: {

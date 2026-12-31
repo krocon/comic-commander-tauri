@@ -744,6 +744,20 @@ const texts: Texts = {
     mountPoints:
       'Tukša izskatās arī tāda diska mape, kas pašlaik nav pievienots: pārbaudiet, vai sarakstā tādas nav.',
     folderCount: (count) => `Tukšas, ieskaitot tukšās apakšmapes: ${folders(count)}`,
+    emptyToo: 'Tiek dzēstas arī tukšās mapes.',
+    intoSeries: 'Savas sērijas mapē',
+    merges: 'Vienas sērijas mapes',
+    mergesHint:
+      'To grāmatas nonāk vienā mapē; grāmata, kuras faila nosaukums tur jau ir aizņemts, paliek savā vietā.',
+    nearly: 'Varbūt tā pati sērija',
+    seriesHint:
+      'Izvēlieties vienas sērijas grāmatas un ierakstiet tās nosaukumu: tās nonāk sērijas mapē – esošajā vai jaunā.',
+    seriesName: 'Sērijas nosaukums',
+    giveSeries: 'Piešķirt',
+    clearSeries: 'Atcelt piešķiršanu',
+    filterBooks: 'Filtrēt grāmatas',
+    lastBooks: (count, when) => `Pēdējā reize: ${books(count)}, ${when}.`,
+    undoingBooks: 'Grāmatas atgriezīsies tur, no kurienes tās pēdējoreiz tika pārvietotas.',
     areaLabel: 'Bibliotēkas daļa',
     wholeCategory: 'Visa kategorija',
     area: (name, count) => `${name} (${books(count)})`,
@@ -791,12 +805,7 @@ const texts: Texts = {
         one: 'Pārvietota # sērijas mape.',
         other: 'Pārvietotas # sēriju mapes.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        zero: '# burtu mapes pēc tam bija tukšas un ir izdzēstas.',
-        one: '# burta mape pēc tam bija tukša un ir izdzēsta.',
-        other: '# burtu mapes pēc tam bija tukšas un ir izdzēstas.',
-      }),
+    emptyGone: (count) => `Izdzēstas tukšas mapes: ${n(count)}.`,
     skippedFolders: (count) => `Palika savā vietā: ${folders(count)}`,
     unknownFolder: 'Mape',
     folderBecause: {

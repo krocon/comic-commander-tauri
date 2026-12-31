@@ -1,19 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { RegroupFolder, RegroupShape } from '../../core/filing/filing.models';
-import { dateTime } from '../../core/i18n/format';
-import { searchKey } from '../grid/filter-logic';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { RegroupShape } from '../../core/filing/filing.models';
 import { FILING_TEXTS } from './filing-texts';
 import { FilingStore } from './filing.store';
-
-const PAGE = 100;
+import { PickEntry, PickList } from './pick-list';
 
 /**
  * Series folders in another order (design 022), a part of the filing dialog: which part of the
  * library, which order, then every folder with its old and its new place. A folder can be left
- * out; the last run can be taken back.
+ * out.
  */
 @Component({
   selector: 'app-regroup-plan',
+  imports: [PickList],
   templateUrl: './regroup-plan.html',
   styleUrl: './regroup-plan.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -23,27 +21,17 @@ export class RegroupPlanView {
   protected readonly t = FILING_TEXTS;
   protected readonly shapes: readonly RegroupShape[] = ['letters2', 'letters1', 'series'];
 
-  protected readonly filter = signal('');
-  private readonly limit = signal(PAGE);
   private readonly all = computed(() => this.store.regroup()?.folders ?? []);
-  protected readonly matching = computed<readonly RegroupFolder[]>(() => {
-    const key = searchKey(this.filter().trim());
-    return key
-      ? this.all().filter((f) => searchKey(`${f.from}\n${f.to}`).includes(key))
-      : this.all();
-  });
-  protected readonly shown = computed(() => this.matching().slice(0, this.limit()));
-  protected readonly more = computed(() => this.matching().length - this.shown().length);
-
-  /** What the box „all“ is about: the folders of the filter that can move. */
-  private readonly movable = computed(() => this.matching().filter((f) => !f.taken));
-  private readonly checked = computed(
-    () => this.movable().filter((f) => this.store.folders().has(f.id)).length,
+  protected readonly entries = computed<PickEntry[]>(() =>
+    this.all().map((f) => ({
+      id: f.id,
+      from: f.from,
+      to: f.to,
+      note: f.taken ? this.t.takenFolder(f.books) : this.t.bookCount(f.books),
+      label: this.t.moveFolder(f.from, f.to),
+      fixed: f.taken,
+    })),
   );
-  protected readonly allChecked = computed(
-    () => this.checked() > 0 && this.checked() === this.movable().length,
-  );
-  protected readonly someChecked = computed(() => this.checked() > 0 && !this.allChecked());
 
   protected readonly summary = computed(() => {
     const chosen = this.all().filter((f) => this.store.folders().has(f.id));
@@ -63,17 +51,6 @@ export class RegroupPlanView {
     ].filter(Boolean);
   });
 
-  protected readonly lastRun = computed(() => {
-    const last = this.store.regroup()?.last;
-    if (!last) return '';
-    return this.t.lastRun(
-      last.folders,
-      last.area,
-      this.t.layout[last.shape],
-      dateTime(last.startedMs),
-    );
-  });
-
   protected onArea(event: Event): void {
     void this.store.setRegroupArea((event.target as HTMLSelectElement).value || null);
   }
@@ -81,25 +58,5 @@ export class RegroupPlanView {
   protected onShape(event: Event): void {
     const shape = (event.target as HTMLSelectElement).value;
     if (shape) void this.store.setRegroupShape(shape as RegroupShape);
-  }
-
-  protected onFilter(event: Event): void {
-    this.filter.set((event.target as HTMLInputElement).value);
-    this.limit.set(PAGE);
-  }
-
-  protected onFolder(folder: RegroupFolder, event: Event): void {
-    this.store.toggleFolders([folder.id], (event.target as HTMLInputElement).checked);
-  }
-
-  protected onAll(): void {
-    this.store.toggleFolders(
-      this.movable().map((f) => f.id),
-      !this.allChecked(),
-    );
-  }
-
-  protected showMore(): void {
-    this.limit.update((n) => n + 5 * PAGE);
   }
 }

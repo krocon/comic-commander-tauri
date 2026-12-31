@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { DedupeSkipped } from '../../core/duplicates/duplicates.models';
 import { describeFsError, FsErrorCode } from '../../core/errors/fs-error';
-import { FilingDiscard } from '../../core/filing/filing.models';
+import { FilingDiscard, PlanMerge } from '../../core/filing/filing.models';
 import { bytes } from '../../core/i18n/format';
 import { SCHEMA, SettingsValues } from '../../core/settings/settings.models';
 import { BookEntry } from '../../core/scan/scan.models';
@@ -18,7 +18,10 @@ import { Modal } from '../../shared/dialog/modal';
 import { Choice, FilingRow, targetOf, Why } from './filing-rules';
 import { FILING_TEXTS } from './filing-texts';
 import { FilingStore } from './filing.store';
+import { LastRun } from './last-run';
+import { PickEntry, PickList } from './pick-list';
 import { RegroupPlanView } from './regroup-plan';
+import { SeriesByHand } from './series-by-hand';
 
 type Layout = SettingsValues['filing.layout'];
 
@@ -57,13 +60,13 @@ function choiceOf(value: string): Choice {
 
 /**
  * Importing, grouping, removing empty folders (design 021 E6), another order of the series
- * folders (022): the look at what there is to
- * do, the plan – every book with what would happen to it, to be changed by the user –, one
+ * folders (022), folders of one series put together (023): the look at what there is to do, the
+ * plan – every book and folder with what would happen to it, to be changed by the user –, one
  * button that carries it out, and what happened. Closing the dialog stops nothing.
  */
 @Component({
   selector: 'app-filing-dialog',
-  imports: [Modal, RegroupPlanView],
+  imports: [LastRun, Modal, PickList, RegroupPlanView, SeriesByHand],
   templateUrl: './filing-dialog.html',
   styleUrl: './filing-dialog.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -118,16 +121,77 @@ export class FilingDialog {
 
   protected readonly nothing = computed(() => {
     const plan = this.store.plan();
-    if (plan?.regroup) return plan.regroup.folders.length === 0;
-    return plan !== null && plan.items.length === 0 && plan.folders.length === 0;
+    if (!plan) return false;
+    const folders = [plan.folders, plan.merges, plan.regroup?.folders ?? []];
+    return plan.items.length === 0 && folders.every((f) => f.length === 0);
   });
+
+  /** Folders that go into another one: certainly, and perhaps. */
+  protected readonly merges = computed(() => {
+    const all = this.store.merges();
+    const entry = (m: PlanMerge): PickEntry => ({
+      id: m.id,
+      from: m.from,
+      to: m.to,
+      note: [this.t.bookCount(m.books), m.taken ? this.t.summary(0, 0, 0, m.taken) : '']
+        .filter(Boolean)
+        .join(' – '),
+      label: this.t.moveFolder(m.from, m.to),
+      fixed: m.taken >= m.books,
+    });
+    return [
+      {
+        kind: 'sure',
+        title: this.t.merges,
+        hint: this.t.mergesHint,
+        entries: all.filter((m) => m.sure).map(entry),
+      },
+      {
+        kind: 'perhaps',
+        title: this.t.nearly,
+        hint: this.t.whyHint.askBranch,
+        entries: all.filter((m) => !m.sure).map(entry),
+      },
+    ].filter((g) => g.entries.length);
+  });
+
+  /** „256 folders with 1,334 books to move“. */
+  protected readonly together = computed(() => {
+    const chosen = this.store.merges().filter((m) => this.store.folders().has(m.id));
+    const books = chosen.reduce((n, m) => n + m.books, 0);
+    return chosen.length ? this.t.regroupSummary(chosen.length, books) : '';
+  });
+
+  protected readonly empties = computed<PickEntry[]>(() =>
+    (this.store.plan()?.folders ?? []).map((f) => ({ id: f, from: f })),
+  );
 
   protected readonly applyLabel = computed(() => {
     const plan = this.store.plan();
-    if (plan?.regroup) return plan.regroup.undo ? this.t.apply.back : this.t.apply.regroup;
-    return this.store.source() === 'empty'
-      ? this.t.apply.folders(plan?.folders.length ?? 0)
-      : this.t.apply.books;
+    if (plan?.undo || plan?.regroup?.undo) return this.t.apply.back;
+    // nothing but empty folders
+    if (plan?.regroup ? !plan.regroup.folders.length : this.store.source() === 'empty') {
+      return this.t.apply.folders(plan?.folders.length ?? 0);
+    }
+    return plan?.regroup ? this.t.apply.regroup : this.t.apply.books;
+  });
+
+  /** What was left alone: books, and folders with books that stayed. */
+  protected readonly skipped = computed(() => {
+    const all = this.store.result()?.skipped ?? [];
+    const folders = new Set(this.store.merges().map((m) => m.id));
+    const isFolder = (s: DedupeSkipped) =>
+      this.store.source() === 'regroup' || folders.has(s.bookId);
+    const parts = [
+      { list: all.filter(isFolder), title: this.t.skippedFolders, unknown: this.t.unknownFolder },
+      { list: all.filter((s) => !isFolder(s)), title: this.t.skipped, unknown: this.t.unknownBook },
+    ];
+    return parts
+      .filter((p) => p.list.length)
+      .map(({ list, title, unknown }) => ({
+        title: title(list.length),
+        lines: list.map((s) => `${this.store.nameOf(s) ?? unknown} – ${this.because(s)}`),
+      }));
   });
 
   protected readonly counts = computed(() => {
@@ -182,12 +246,19 @@ export class FilingDialog {
     this.limits.update((old) => new Map(old).set(why, (old.get(why) ?? PAGE) + 5 * PAGE));
   }
 
+  protected heading(why: Why): string {
+    const plan = this.store.plan();
+    if (why !== 'new' || plan?.source !== 'loose') return this.t.why[why];
+    return plan.undo ? this.t.apply.back : this.t.intoSeries;
+  }
+
   protected hint(why: Why): string {
+    if (why === 'noSeries' && this.store.source() === 'loose') return this.t.seriesHint;
     const bare = why === 'better' && !this.store.plan()?.canReplace;
     return bare ? this.t.needsDuplicates : this.t.whyHint[why];
   }
 
-  protected because(s: DedupeSkipped): string {
+  private because(s: DedupeSkipped): string {
     const own: Partial<Record<FsErrorCode, string>> =
       this.store.source() === 'regroup' ? this.t.folderBecause : this.t.skippedBecause;
     return own[s.code] ?? describeFsError({ code: s.code, message: '' });

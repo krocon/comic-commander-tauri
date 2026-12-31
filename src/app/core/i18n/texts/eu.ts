@@ -734,6 +734,20 @@ const texts: Texts = {
     mountPoints:
       'Une honetan muntatuta ez dagoen unitate baten lekuak ere hutsik dagoela ematen du: egiaztatu zerrendan halakorik ez dagoela.',
     folderCount: (count) => `Hutsik, barruan dituzten karpeta hutsak barne: ${folders(count)}`,
+    emptyToo: 'Karpeta hutsak ere kentzen dira.',
+    intoSeries: 'Beren seriearen karpetara',
+    merges: 'Serie bereko karpetak',
+    mergesHint:
+      'Haien liburuak karpeta bakarrera doaz; fitxategi-izena han hartuta duen liburua bere lekuan geratzen da.',
+    nearly: 'Agian serie bera',
+    seriesHint:
+      'Hautatu serie bateko liburuak eta idatzi seriearen izena: haren karpetara doaz, dagoenera edo berri batera.',
+    seriesName: 'Seriearen izena',
+    giveSeries: 'Esleitu',
+    clearSeries: 'Kendu esleipena',
+    filterBooks: 'Iragazi liburuak',
+    lastBooks: (count, when) => `Azken exekuzioa: ${books(count)}, ${when}.`,
+    undoingBooks: 'Liburuak azken exekuzioaren aurretik zeuden lekura itzuliko dira.',
     areaLabel: 'Liburutegiaren zatia',
     wholeCategory: 'Kategoria osoa',
     area: (name, count) => `${name} (${books(count)})`,
@@ -770,11 +784,7 @@ const texts: Texts = {
         one: 'Serie-karpeta # mugitu da.',
         other: '# serie-karpeta mugitu dira.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: 'Letra-karpeta # hutsik geratu da, eta kendu egin da.',
-        other: '# letra-karpeta hutsik geratu dira, eta kendu egin dira.',
-      }),
+    emptyGone: (count) => `Kendutako karpeta hutsak: ${n(count)}.`,
     skippedFolders: (count) => `Zeuden lekuan geratu dira: ${folders(count)}`,
     unknownFolder: 'Karpeta bat',
     folderBecause: {

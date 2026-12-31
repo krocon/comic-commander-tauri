@@ -775,6 +775,20 @@ const texts: Texts = {
     mountPoints:
       'Prázdne vyzerá aj miesto disku, ktorý práve nie je pripojený: skontrolujte, či v zozname nejaké nie je.',
     folderCount: (count) => `Prázdne, aj s prázdnymi podpriečinkami: ${folders(count)}`,
+    emptyToo: 'Odstránia sa aj prázdne priečinky.',
+    intoSeries: 'Do priečinka svojej série',
+    merges: 'Priečinky tej istej série',
+    mergesHint:
+      'Ich knihy pôjdu do jedného priečinka; kniha, ktorej názov súboru je tam už obsadený, zostane na mieste.',
+    nearly: 'Možno tá istá séria',
+    seriesHint:
+      'Vyberte knihy jednej série a zadajte jej názov: pôjdu do jej priečinka – existujúceho alebo nového.',
+    seriesName: 'Názov série',
+    giveSeries: 'Priradiť',
+    clearSeries: 'Zrušiť priradenie',
+    filterBooks: 'Filtrovať knihy',
+    lastBooks: (count, when) => `Naposledy presunuté: ${books(count)}, ${when}.`,
+    undoingBooks: 'Knihy sa vrátia tam, odkiaľ boli naposledy presunuté.',
     areaLabel: 'Časť knižnice',
     wholeCategory: 'Celá kategória',
     area: (name, count) => `${name} (${books(count)})`,
@@ -826,13 +840,7 @@ const texts: Texts = {
         many: 'Presunuté # priečinka so sériami.',
         other: 'Presunutých # priečinkov so sériami.',
       }),
-    lettersRemoved: (count) =>
-      pick(count, {
-        one: '# písmenový priečinok zostal prázdny a bol odstránený.',
-        few: '# písmenové priečinky zostali prázdne a boli odstránené.',
-        many: '# písmenového priečinka zostalo prázdneho a bolo odstránené.',
-        other: '# písmenových priečinkov zostalo prázdnych a bolo odstránených.',
-      }),
+    emptyGone: (count) => `Odstránených prázdnych priečinkov: ${n(count)}.`,
     skippedFolders: (count) => `Ponechané na mieste: ${folders(count)}`,
     unknownFolder: 'Priečinok',
     folderBecause: {
