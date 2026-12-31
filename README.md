@@ -85,8 +85,9 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   when its operator allows it ([`docs/server.md`](docs/server.md#cleaning-up-duplicates)).
 - **Import** (server only, File → “Import new comics…”): new books in one folder are filed into the collection. The
   order is read from your own folders (`a/ab/Series`, `Series`, per language …), books you already have are found, and a
-  plan shows everything before anything moves. Also: group loose books, bring the folders of the series into another
-  order (`a/ab/Series` ⇄ `a/Series` ⇄ `Series`, with undo), remove empty folders
+  plan shows everything before anything moves. Also: group loose books, put folders of one series
+  together (`Betty & Dodge`, `Betty und Dodge`), bring the folders of the series into another order (`a/ab/Series` ⇄
+  `a/Series` ⇄ `Series`) – empty folders go, and the last run can be undone
   ([`docs/server.md`](docs/server.md#importing-and-filing-books)).
 - **“Open with Comic Commander” & default app**: the packages register the app for `.cbz`, `.cbr`, `.cb7`, `.cbt`,
   and in **Settings → General** (or File → “Set as default app for comics…”, also in the command palette) you can

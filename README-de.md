@@ -92,8 +92,9 @@ Unraid® is a registered trademark of Lime Technology, Inc. This application is 
   ([`docs/server-de.md`](docs/server-de.md#duplikate-aufräumen)).
 - **Import** (nur im Server, Datei → „Neue Comics importieren …“): Neue Bücher aus einem Ordner werden in die Sammlung
   einsortiert. Die Ordnung liest die App aus deinen Ordnern (`a/ab/Serie`, `Serie`, je Sprache …), Bücher, die du schon
-  hast, erkennt sie, und ein Plan zeigt alles, bevor sich etwas bewegt. Dazu: lose Bücher gruppieren, die
-  Ordner der Serien in eine andere Ordnung bringen (`a/ab/Serie` ⇄ `a/Serie` ⇄ `Serie`, mit Rückgängig), leere Ordner löschen
+  hast, erkennt sie, und ein Plan zeigt alles, bevor sich etwas bewegt. Dazu: lose Bücher gruppieren, Ordner
+  derselben Serie zusammenlegen (`Betty & Dodge`, `Betty und Dodge`), die Ordner der Serien in eine andere Ordnung bringen
+  (`a/ab/Serie` ⇄ `a/Serie` ⇄ `Serie`) – leere Ordner verschwinden, und der letzte Lauf lässt sich zurücknehmen
   ([`docs/server-de.md`](docs/server-de.md#importieren-und-einsortieren)).
 - **„Öffnen mit Comic Commander“ & Standard-App**: die Pakete melden die App für `.cbz`, `.cbr`, `.cb7`, `.cbt` an,
   und unter **Einstellungen → Allgemein** (oder über Datei → „Als Standard-App für Comics festlegen …“ sowie die

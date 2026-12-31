@@ -75,6 +75,11 @@
   `a/Serie`, `Serie`, mit Rückgängig; nur im Server mit `CC_IMPORT_DIR`), 41 Sprachen (39 auf Abruf), Umlaute im Filter,
   „Ordner öffnen“, Threads bis 16. Nicht geprüft: echtes shfs, NAS, Übersetzungen durch Muttersprachler. Design:
   `prompts/done/022-verbesserungen-1.6.0.design.md`.
+- **Design 023 (gleiche Serien zusammenlegen)** ist fertig: ein Serienschlüssel für Rust und TypeScript (`series_key` /
+  `series-key.ts`, gemeinsamer Katalog), „Lose Comics gruppieren“ legt Ordner derselben Serie zusammen, schlägt ähnliche
+  vor, gibt Büchern ohne Seriennamen von Hand eine Serie; leere Ordner gehen bei beiden Gruppier-Befehlen mit, beide mit
+  Rückgängig. Nicht geprüft: Docker, NAS, echtes shfs, Übersetzungen durch Muttersprachler. Design:
+  `prompts/done/023-serien-zusammenlegen.design.md`.
 - **Prompt 009 (Einstellungen, Schemata, i18n)** ist fertig: `settings.json` mit einem Schema für Rust und TS
   (`settings.rs`, `core/settings/`), im Browser bleiben Geräte-Einstellungen im Browser; Dialog mit vertikalen Tabs
   und Suche; Farbschemata `dark`/`light`/`system`/`paper`/`ink` mit Kontrast-Spec; alle Texte in Katalogen
@@ -163,13 +168,15 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
                               über der Kategorie-Ansicht, eigene Tasten), DedupeDialog, Texte
   app/features/filing/        Einsortieren (021, nur Web): filing-rules (rein: was mit jedem Buch geschieht), FilingStore
                               (Root: Plan, Wahl, Ausführen, Wiederanhängen), FilingDialog, RegroupPlanView (neu
-                              gruppieren, 022), Texte
+                              gruppieren, 022), PickList (lange Liste mit Filter und Häkchen), SeriesByHand, LastRun
+                              (Rückgängig) – 023, Texte
   app/features/category/      CategoryStore (je Ansicht, ereignisgetrieben, Cache in Teilen), CategoryView (schwebende
                               Toolbar: Menü, Filter, Größe, Sortierung; Status, Hinweise, Erststart), CategoryMenu
                               (Menü-Button nach APG), book-order.ts (Intl.Collator, Sortierarten, NFC-Filterschlüssel)
   app/features/grid/          Cover-Grid (004): GridStore (Filter, Sortierung, Größe, Cursor, Aktionen, Ansichtszustand),
                               CoverGrid (TableSignalComponent, Tastatur, Live-Region), cover-renderer.ts (DOM, .cc-cover
                               in styles.css), BookMenu, rein: filter-logic (+ .cases.json, Felder series:/year:, Wortfolgen '…' = `wordKey`),
+                              series-key (ein Schlüssel je Serie, = Rust `filing/name.rs`, 023),
                               book-info (Serie/Nummer, + .cases.json), grouping (Ansichten, Ebenen), grid-math,
                               view-state (v3: + look), cover-retries; Regal (015): shelf-math (Layout, rein),
                               shelf-backdrop (Holz im Scroll-Viewport), shelf.css (global, von styles.css importiert)
@@ -222,10 +229,10 @@ src-tauri/                    Rust (Tauri 2), Crate `comic-commander-tauri`, Lib
   src/jobs/                   Jobs (007): mod.rs (JobHub, Control, Reporter), thumbs.rs (fehlende Cover im Stapel),
                               duplicates.rs (Suche, 010), dedupe.rs (Kopien in den Papierkorb oder Dubletten-Ordner, Prüfung je Datei),
                               filing.rs (Plan und Ausführen des Einsortierens, 021), filing/regroup.rs (ganze
-                              Serienordner, 022)
+                              Serienordner, 022), filing/loose.rs (gleiche Serien zusammenlegen, Serie von Hand, 023)
   src/filing/                 Einsortieren (021, rein bis auf empty): name (Serie, Nummer, Jahr aus dem Dateinamen), layout
                               (Ordnung lernen, Ziel und Zweig eines Buchs, Vorschlag), layout/regroup (Serienordner → neue
-                              Ordnung, 022), journal (Protokoll fürs Rückgängig), empty (leere Ordner)
+                              Ordnung, 022), layout/merge (Ordner derselben Serie, 023), journal (Protokoll fürs Rückgängig), empty (leere Ordner)
   src/app/filing.rs           Ablauf dazu in AppCore: Import-Ordner prüfen, Plan behalten, starten; app/regroup.rs: neu
                               gruppieren, und was am Pfad hängt, geht mit (Lesestand, Cover, Scan-Liste, Abdrücke)
   src/reader/                 Leser (005): mod.rs (ReaderService: Sitzungen/Token, Durchlauf Maße/Entpacken, serve,
@@ -350,8 +357,9 @@ prompts/                      Feature-Prompts (Index README.md, Regeln 000-arbei
   schreibt die App nur, **sie führt nie eines aus**; jeder Name darin geht durch `duplicates::script::quote`.
   **Die eine Ausnahme** (021 E9): ein neues Exemplar im Import-Ordner (`CC_IMPORT_DIR`, mit `CC_PASSWORD`), wenn das
   bleibende Buch nichts davon vermissen lässt (`first_lacks_nothing`). Keine zweite Ausnahme dazu erfinden.
-- **Einsortieren** (021, 022): erst ein Plan, der nichts ändert, dann der Auftrag mit Plan-Id, Buch-Ids und Zweigen – nie ein
-  Pfad vom Client. Nur Umbenennen ohne Ersetzen; Ordner löscht nur `filing::empty` mit `remove_dir`, nie rekursiv.
+- **Einsortieren** (021–023): erst ein Plan, der nichts ändert, dann der Auftrag mit Plan-Id, Buch-Ids und Zweigen – nie ein
+  Pfad vom Client; der einzige Text ist der Name einer Serie (023 E8, durch `name::folder_name`). Namen von Serien
+  vergleicht nur `series_key`/`seriesKey`; eine neue Regel kommt in **beide** und in `testdata/series-key.cases.json`. Nur Umbenennen ohne Ersetzen; Ordner löscht nur `filing::empty` mit `remove_dir`, nie rekursiv.
 - **Barrierefreiheit**: sichtbarer Fokus, alles per Tastatur, Dialoge mit `role="dialog"`/`aria-modal` und
   Fokusfalle, Live-Region für Statusmeldungen, Kontraste in light und dark.
 

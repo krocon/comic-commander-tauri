@@ -1,6 +1,6 @@
-//! What the last run through a category moved – folders (design 022) or books (023): one file per category in the config
-//! folder, `<config>/regroup/<fnv64 of the category id>.jsonl`, so that it can be taken back –
-//! also after a restart, a crash or an update.
+//! What the last run through a category moved – folders (design 022) or books (023): one file per
+//! category in the config folder, `<config>/regroup/<fnv64 of the category id>.jsonl`, so that it
+//! can be taken back – also after a restart, a crash or an update.
 //!
 //! - A line is written **before** something moves. A line too many costs nothing: a folder that is
 //!   not at its new place has nothing to be taken back. A line too few would.

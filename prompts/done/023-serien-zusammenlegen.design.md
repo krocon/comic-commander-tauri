@@ -55,3 +55,19 @@ lokal in `umgruppieren/` (das Repo ist öffentlich).
 3. Serienansicht mit gemeinsamem Katalog.
 4. Dialog, Texte in 41 Sprachen.
 5. `pnpm check`, Lauf am echten Server mit einer Kopie der Ordnerstruktur, Dokumente.
+
+## 6. Ergebnis
+
+Gemessen: `docs/architecture.md`, „Messungen“. An der nachgebauten Struktur von `_deu` gehen 4 088 Bücher in ihren Ordner,
+ein zweiter Lauf findet nichts mehr, und Rückgängig legt jede Datei zurück. Im Plan geändert gegenüber dem Entwurf:
+
+- Ein einzelner kleiner Buchstabe ist der Rest eines Worts (`Al s Baby`, `Ardale n`, `Daredevil v 4`): Der andere Ordner bleibt.
+- Die leeren Ordner stehen eingeklappt **über** den Listen, nicht darunter: Bei 100 Zeilen je Liste sähe sie sonst niemand.
+- E9 betrifft in `_deu` ein einziges Buch, sobald alles einsortiert ist werden es mehr.
+- Vorgeschlagene Ordner, die der Nutzer wählt, nehmen auch die losen Bücher mit, die der Plan in sie einsortiert.
+
+## 7. Nicht geprüft
+
+- echtes NAS, shfs (Unraid), Docker (auf dem Mac lief beim Abschluss kein Docker-Dienst),
+- die Übersetzungen durch Muttersprachler,
+- mehrere oberste Ordner mit gleichen Serien außerhalb der Tests: Zusammengelegt wird nur innerhalb eines Zweigs.

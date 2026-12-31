@@ -111,8 +111,9 @@ Set it up once, on top of the steps 1 to 3 above (one folder that holds everythi
 
 From then on: copy comics into `_Imports`, then **File → Import new comics…** in the browser. A plan shows where each
 book goes and which ones you already have; nothing changes before “Carry out”. Whatever lies in `_Imports/<folder>/`
-goes to the top folder of that name. The same menu has “Group loose comics…”, “Regroup comics…” (the folders of the
-series in another order, with undo) and “Remove empty folders…”. The rules are in
+goes to the top folder of that name. The same menu has “Group loose comics…” (also puts folders of one series together),
+“Regroup comics…” (the folders of the series in another order) – both remove empty folders and can be undone – and
+“Remove empty folders…”. The rules are in
 [`server.md`](server.md#importing-and-filing-books).
 
 **Regrouping a folder that lies on several disks**: a user share shows one folder where each disk holds a part of it.
@@ -207,6 +208,11 @@ Since design 022, not tried yet:
 - [ ] “Regroup comics…” with one folder whose files lie on several disks (`ls -d /mnt/disk*/Media/comics/…` shows it): after
       the run every disk has it at the new place and none at the old one; “Undo…” brings it back.
 - [ ] The same for a whole top folder: time noted; the reading position and the cover of one of the books are still there.
+
+Since design 023, not tried yet:
+
+- [ ] “Group loose comics…” with two folders of one series on different disks: after the run all books are in one folder
+      and the other one is gone on every disk; “Undo…” brings them back; time noted for a large collection.
 
 ## Community Apps
 

@@ -224,8 +224,20 @@ sich nichts, bevor du „Ausführen“ drückst.** Für jedes Buch kannst du ein
 
 **Datei → Lose Comics gruppieren …** ist derselbe Plan für Bücher der Sammlung, die neben ihren Ordnern liegen, und für
 Bände, die je einen eigenen Ordner haben (aus `g/go/godzilla 01 carlsen`, `g/go/godzilla 02 carlsen` … wird
-`g/go/godzilla`). Bücher im Ordner einer Serie werden nie angefasst. Lesestand und Vorschaubilder neben einem Buch gehen
-mit.
+`g/go/godzilla`). Er kann noch mehr:
+
+- **Ordner derselben Serie** kommen zusammen: `Betty & Dodge` und `Betty und Dodge`, `Die Raecher` und `Die Rächer`,
+  `OnkelDagobert` und `Onkel Dagobert`. Ein Ordner bleibt, der mit dem besser geschriebenen Namen, und die Bücher der
+  anderen kommen hinein. Soll ein Ordner bleiben, wie er ist, nimm das Häkchen weg.
+- **Vielleicht dieselbe Serie**: Namen, in denen ein Buchstabe anders ist oder ein Umlaut verloren ging, stehen in der
+  Liste, aber ohne Häkchen – `Atlantis` und `Atlantic` sehen sich genauso ähnlich wie zwei Schreibweisen eines Namens.
+- **Bücher, deren Name keine Serie nennt** (`024 - Die große Flut.cbr`, jedes in einem eigenen Ordner): die einer Serie
+  auswählen, ihren Namen eingeben, „Zuordnen“ drücken. Sie kommen in deren Ordner – den vorhandenen oder einen neuen.
+- **Leere Ordner werden gelöscht**, die von vorher und die, die der Lauf zurücklässt. Die von vorher nennt der Plan; auch
+  der Ordner eines Laufwerks, das gerade nicht eingehängt ist, sieht leer aus – sieh diese Liste durch.
+
+Ein Buch, dessen Dateiname am neuen Platz vergeben ist, bleibt, und mit ihm sein Ordner. Lesestand, Cover und was die
+Duplikatsuche weiß, gehen mit. Die Serienansicht der App vergleicht Namen genauso.
 
 **Datei → Comics neu gruppieren …** bringt die Ordner der Serien in eine andere Ordnung: `a/ab/Serie`, `a/Serie` oder
 `Serie`.
@@ -235,16 +247,19 @@ mit.
 2. Die neue Ordnung wählen. Der Plan nennt jeden Ordner mit altem und neuem Platz und der Zahl seiner Bücher; ein Filter
    findet einzelne, jeder lässt sich abwählen. Vor „Ordner verschieben“ ändert sich nichts.
 3. Verschoben werden ganze Ordner mit allem darin; ihre Namen und die Dateien bleiben, wie sie sind. Nur die
-   Buchstabenordner darüber ändern sich, und die danach leeren verschwinden.
+   Buchstabenordner darüber ändern sich, und die danach leeren verschwinden – ebenso die Ordner, die schon vorher leer
+   waren; der Plan nennt sie.
 
 Was nicht eindeutig der Ordner einer Serie ist, bleibt liegen – lose Bücher, Haufen, Ordner mit `_` am Anfang, der Import-
 und der Dubletten-Ordner –, und der Dialog nennt die Zahl. Liegt am neuen Platz schon etwas, bleibt der Ordner, wo er
-ist: Zusammengelegt, kopiert oder gelöscht wird nie. Lesestand, Cover und was die Duplikatsuche weiß, gehen mit; nichts
+ist: Dieser Befehl legt nie Ordner zusammen und kopiert oder löscht nie einen, in dem etwas liegt. Lesestand, Cover und was die Duplikatsuche weiß, gehen mit; nichts
 muss neu gelesen werden. Zwischen zwei Ordnern lässt sich ein Lauf anhalten und abbrechen; noch einmal nachsehen macht mit
 dem Rest weiter.
 
-**Rückgängig**: Der letzte Lauf steht in `/config/regroup/`. Den Dialog noch einmal öffnen und „Rückgängig …“ wählen: Der
-Plan zeigt den Weg zurück, nach denselben Regeln. Das geht nur mit dem letzten Lauf, auch nach einem Neustart des Servers.
+**Rückgängig**: Der letzte Lauf von „Lose Comics gruppieren …“ oder „Comics neu gruppieren …“ steht in `/config/regroup/`.
+Denselben Dialog noch einmal öffnen und „Rückgängig …“ wählen: Der Plan zeigt den Weg zurück, nach denselben Regeln. Das
+geht nur mit dem letzten Lauf, gleich welcher von beiden es war, auch nach einem Neustart des Servers. Ordner, die schon
+vor dem Lauf leer waren, kommen nicht wieder.
 
 **Datei → Leere Ordner löschen …** listet Ordner ohne jede Datei auf (`.DS_Store`, `Thumbs.db` und `desktop.ini` zählen
 nicht) und löscht sie nach einem Klick. Der Import-Ordner, der Dubletten-Ordner und die Kategorie selbst bleiben. Auch der

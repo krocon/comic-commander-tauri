@@ -113,8 +113,9 @@ Einmal einrichten, zusätzlich zu den Schritten 1 bis 3 oben (ein Ordner, der al
 
 Ab dann: Comics nach `_Imports` kopieren und im Browser **Datei → Neue Comics importieren …** wählen. Ein Plan zeigt, wohin
 jedes Buch kommt und welche du schon hast; vor „Ausführen“ ändert sich nichts. Was in `_Imports/<Ordner>/` liegt, kommt in
-den obersten Ordner dieses Namens. Im selben Menü stehen „Lose Comics gruppieren …“, „Comics neu gruppieren …“ (die
-Ordner der Serien in eine andere Ordnung, mit Rückgängig) und „Leere Ordner löschen …“. Die Regeln stehen in
+den obersten Ordner dieses Namens. Im selben Menü stehen „Lose Comics gruppieren …“ (legt auch Ordner derselben Serie
+zusammen), „Comics neu gruppieren …“ (die Ordner der Serien in eine andere Ordnung) – beide löschen leere Ordner und lassen
+sich zurücknehmen – und „Leere Ordner löschen …“. Die Regeln stehen in
 [`server-de.md`](server-de.md#importieren-und-einsortieren).
 
 **Einen Ordner neu gruppieren, der auf mehreren Platten liegt**: Ein User Share zeigt einen Ordner, von dem jede Platte
@@ -211,6 +212,12 @@ Seit Design 022, noch nicht ausprobiert:
       (`ls -d /mnt/disk*/Media/comics/…` zeigt es): Danach hat ihn jede Platte am neuen Platz und keine am alten;
       „Rückgängig …“ holt ihn zurück.
 - [ ] Dasselbe für einen ganzen obersten Ordner: Dauer notieren; Lesestand und Cover eines der Bücher sind noch da.
+
+Seit Design 023, noch nicht ausprobiert:
+
+- [ ] „Lose Comics gruppieren …“ mit zwei Ordnern einer Serie auf verschiedenen Platten: Danach liegen alle Bücher in einem
+      Ordner, und der andere ist auf jeder Platte weg; „Rückgängig …“ holt sie zurück; Zeit bei einer großen Sammlung
+      notieren.
 
 ## Community Apps
 

@@ -222,8 +222,21 @@ press “Carry out”.** For every book you can choose another place, or let it 
 - Books that cannot be read, that name no series, or whose name is taken stay in the import folder.
 
 **File → Group loose comics…** is the same plan for books of the collection that lie beside its folders, and for volumes
-that have a folder each (`g/go/godzilla 01 carlsen`, `g/go/godzilla 02 carlsen` … become `g/go/godzilla`). Books in the
-folder of a series are never touched. Reading positions and cover images beside a book move along.
+that have a folder each (`g/go/godzilla 01 carlsen`, `g/go/godzilla 02 carlsen` … become `g/go/godzilla`). It does more
+than that:
+
+- **Folders of the same series** go together: `Betty & Dodge` and `Betty und Dodge`, `Die Raecher` and `Die Rächer`,
+  `OnkelDagobert` and `Onkel Dagobert`. One of the folders stays, the one with the better written name, and the books of
+  the others move into it. Clear the box of a folder that shall stay as it is.
+- **Perhaps the same series**: names with one letter changed or an umlaut lost are listed, but not checked – `Atlantis`
+  and `Atlantic` look just as much alike as two spellings of one name.
+- **Books whose names say no series** (`024 - The big flood.cbr`, each in a folder of its own): choose those of one series,
+  type its name, press “Assign”. They go into its folder – the one that is there, or a new one.
+- **Empty folders are removed**, the ones that were there before and the ones the run leaves behind. The plan lists the
+  former; the folder of a drive that is not mounted right now looks empty, too, so look through that list.
+
+A book whose file name is taken at the new place stays, and so does its folder. Reading positions, covers and what the
+duplicate search knows go along. The series view of the app compares names in the same way.
 
 **File → Regroup comics…** brings the folders of the series into another order: `a/ab/Series`, `a/Series` or `Series`.
 
@@ -231,16 +244,18 @@ folder of a series are never touched. Reading positions and cover images beside 
 2. Choose the new order. The plan lists every folder with its old and its new place and the number of its books; a filter
    finds one, and each can be left out. Nothing moves before “Move the folders”.
 3. Whole folders move, with everything in them; their names and the files in them stay as they are. Only the letter
-   folders above change, and those that are empty afterwards go.
+   folders above change, and those that are empty afterwards go – like the empty folders that were there before; the
+   plan lists them.
 
 What is not clearly the folder of a series stays where it is – loose books, heaps, folders whose name begins with `_`, the
 import and the duplicates folder –, and the dialog says how many there are. If something already lies at the new place, the
-folder stays: folders are never merged, copied or deleted. Reading positions, covers and what the duplicate search knows
+folder stays: this command never merges, copies or deletes folders with something in them. Reading positions, covers and what the duplicate search knows
 go along, so nothing is read anew. A run can be paused and cancelled between two folders; look again to go on with the
 rest.
 
-**Undo**: the last run is kept in `/config/regroup/`. Open the dialog again and choose “Undo…”: the plan shows the way
-back, by the same rules. Only the last run can be taken back, also after a restart of the server.
+**Undo**: the last run of “Group loose comics…” or “Regroup comics…” is kept in `/config/regroup/`. Open the same dialog
+again and choose “Undo…”: the plan shows the way back, by the same rules. Only the last run can be taken back, whichever
+of the two it was, also after a restart of the server. Folders that were empty before the run do not come back.
 
 **File → Remove empty folders…** lists folders without any file (`.DS_Store`, `Thumbs.db` and `desktop.ini` do not
 count) and removes them after a click. The import folder, the duplicates folder and the category itself stay. The folder

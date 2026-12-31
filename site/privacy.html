@@ -140,7 +140,7 @@
         <li><strong>No encryption of its own:</strong> the server speaks plain HTTP, so the password and the pages can be read on the way. For access from outside your network put a reverse proxy with HTTPS in front of it and set a long, random password.</li>
         <li><strong>What it serves:</strong> only books inside the library folders you allow. It answers only to local names and addresses and the host names you add, and refuses requests from other websites.</li>
         <li><strong>Log:</strong> the server does not log who opens which book. Its log holds start messages with the configured folders, refused host names, and totals for jobs that move books. A reverse proxy may keep logs of its own.</li>
-        <li><strong>More files in the config folder:</strong> a record of the last regrouping, with folder names, so that it can be undone, and clean-up scripts with file paths if you store them on the server.</li>
+        <li><strong>More files in the config folder:</strong> a record of the last run that grouped books or moved series folders, with folder and file names, so that it can be undone, and clean-up scripts with file paths if you store them on the server.</li>
       </ul>
       <p>More in the <a href="https://github.com/krocon/comic-commander-tauri/blob/main/docs/server.md">server guide</a>.</p>
 
