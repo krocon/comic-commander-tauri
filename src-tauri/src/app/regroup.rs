@@ -30,6 +30,9 @@ const SAVE_EVERY: Duration = Duration::from_secs(60);
 /// A scan that runs at the end is asked to stop, and waited for at most this long.
 const SCAN_ENDS_WITHIN: Duration = Duration::from_secs(20);
 
+/// A file right before and after it was renamed itself; `None`: a folder above it was.
+type States = Option<(Key, Key)>;
+
 /// The books of a category, and what moved of them.
 struct Shelf {
     category: Category,
@@ -39,7 +42,7 @@ struct Shelf {
     moved: HashMap<String, BookEntry>,
     /// Old and new path of what the duplicate search was not told yet; of a book that was
     /// renamed itself, its state before and after.
-    news: Vec<(String, String, Option<(Key, Key)>)>,
+    news: Vec<(String, String, States)>,
     prints: Option<(Mutex<DupCache>, Store)>,
 }
 
@@ -121,7 +124,7 @@ impl<'a> Follow<'a> {
     }
 
     /// `from` ends with a separator: the books below it; else it is the one book.
-    fn follow(&mut self, from: &str, to: &str, partly: bool, states: Option<(Key, Key)>) {
+    fn follow(&mut self, from: &str, to: &str, partly: bool, states: States) {
         let whole = from.ends_with(MAIN_SEPARATOR);
         let covers = self.core.covers();
         let mut ids = Vec::new();

@@ -124,6 +124,9 @@ describe('filter-logic: field terms (design 011 E8)', () => {
     ['series:"asterix classics"', 1],
     ['series:"im roten bereich"', 2],
     ['series:im_roten', 2],
+    // still typing, and without blanks
+    ['series:"im r"', 2],
+    ['series:imRoten', 2],
     ['+series:asterix -series:classics', 3],
     ['series:hägar', 1],
     ['series:Ha\u0308gar', 1],
@@ -153,7 +156,7 @@ describe('filter-logic: field terms (design 011 E8)', () => {
   });
 
   it('a quote that is not closed takes the rest', () => {
-    expect(parseFilter('series:"im roten').orFields[0].text).toBe('im roten');
+    expect(parseFilter('series:"im roten').orFields[0].text).toBe('imroten');
   });
 
   it('without field values a field term never matches', () => {
@@ -207,14 +210,14 @@ describe('filter-logic: phrases in quotes (design 019)', () => {
   it('values of fields take both kinds of quotes', () => {
     const field = (t: string) => parseFilter(t).orFields.map((x) => x.text);
     for (const q of [`"im roten"`, `'im roten'`, `„im roten“`, `’im roten’`, `'im roten`]) {
-      expect(field(`series:${q}`), q).toEqual(['im roten']);
+      expect(field(`series:${q}`), q).toEqual(['imroten']);
     }
     const mixed = parseFilter(`+series:'l'incal noir' -'band 2' year:'1990-1999'`);
-    expect(mixed.mustFields[0].text).toBe(`l'incal noir`);
+    expect(mixed.mustFields[0].text).toBe('lincalnoir');
     expect(mixed.notPhrases).toEqual([' band 2 ']);
     expect(mixed.orFields[0]).toMatchObject({ field: 'year', from: 1990, to: 1999 });
     // as before: the next straight quote ends it, others belong to the name
-    expect(field('series:"der „held“ x"')).toEqual(['der „held“ x']);
+    expect(field('series:"der „held“ x"')).toEqual(['derheldx']);
     expect(parseFilter('series:"a"b')).toMatchObject({ orFields: [{ text: 'a' }], ors: ['b'] });
   });
 });

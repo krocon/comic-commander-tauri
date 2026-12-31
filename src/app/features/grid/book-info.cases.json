@@ -228,6 +228,45 @@
       "title": "02"
     },
     { "name": ".cbz", "series": "cbz" },
-    { "name": "noext", "series": "noext" }
+    { "name": "noext", "series": "noext" },
+    {
+      "name": "Vicar Collection -01- 1971-1973.cbr",
+      "series": "Vicar Collection",
+      "number": "01",
+      "title": "1971-1973"
+    },
+    {
+      "name": "Civil War II 1v8 (Panini 2017).cbr",
+      "series": "Civil War II",
+      "number": "1",
+      "year": 2017
+    },
+    {
+      "name": "Batman - Dark Knight III 08v09(Panini).cbr",
+      "series": "Batman - Dark Knight III",
+      "number": "08"
+    },
+    {
+      "name": "198-Usagi Yojimbo 153 (Scanlation) (198) (2016).cbr",
+      "folder": "198-Usagi Yojimbo",
+      "series": "Usagi Yojimbo",
+      "number": "153",
+      "year": 2016
+    },
+    {
+      "name": "368-Denaeus (Scanlation #368) (2017).cbr",
+      "folder": "368-Denaeus",
+      "series": "Denaeus",
+      "year": 2017
+    },
+    { "name": "Die_R%e4cher_05.cbr", "series": "Die Rächer", "number": "05" },
+    {
+      "name": "05 - Kampf.cbr",
+      "folder": "Die R%C3%A4cher",
+      "series": "Die Rächer",
+      "number": "05",
+      "title": "Kampf",
+      "fromFolder": true
+    }
   ]
 }

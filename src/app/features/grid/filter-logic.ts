@@ -18,13 +18,13 @@
  * Umlauts and their spelling without a German keyboard are the same, in both directions:
  * `göttin` finds `Goettin` ({@link searchKey}, on the filter and on what it is looked for in).
  */
-import { seriesKey } from './book-info';
+import { seriesKey } from './series-key';
 
 export type FieldName = 'series' | 'year' | 'writer' | 'publisher';
 
 export interface FieldTerm {
   field: FieldName;
-  /** `series`: a series key; `writer`/`publisher`: the value – as `searchKey()`. */
+  /** `series`: a series key without blanks; `writer`/`publisher`: the value – as `searchKey()`. */
   text: string;
   /** `year`: the range. */
   from: number;
@@ -119,6 +119,10 @@ function phraseOf(content: string, open: boolean): string | null {
   return open && last.match(WORD) ? words.slice(0, -1) : words;
 }
 
+function withoutBlanks(key: string): string {
+  return key.replace(/ /gu, '');
+}
+
 /** `quoted`: the value without its quotes. */
 function fieldTerm(body: string, quoted: string | null): FieldTerm | null {
   const m = FIELD.exec(body);
@@ -133,7 +137,8 @@ function fieldTerm(body: string, quoted: string | null): FieldTerm | null {
     const b = y[2] ? Number(y[2]) : a;
     return { field, text: '', from: Math.min(a, b), to: Math.max(a, b) };
   }
-  const text = field === 'series' ? seriesKey(value) : value;
+  // a key has blanks only where it is short or between digits: a part of a name knows neither
+  const text = field === 'series' ? withoutBlanks(seriesKey(value) ?? '') : value;
   return text ? { field, text, from: 0, to: 0 } : null;
 }
 
@@ -217,7 +222,7 @@ function fieldMatches(t: FieldTerm, v: FieldValues | null): boolean {
   if (!v) return false;
   switch (t.field) {
     case 'series':
-      return v.seriesKey !== null && searchKey(v.seriesKey).includes(t.text);
+      return v.seriesKey !== null && withoutBlanks(v.seriesKey).includes(t.text);
     case 'year':
       return v.year !== null && v.year >= t.from && v.year <= t.to;
     case 'writer':

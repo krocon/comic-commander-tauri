@@ -20,6 +20,7 @@ import { filterKey, SortMode, sortBooksBy } from '../category/book-order';
 import { CategoryStore } from '../category/category.store';
 import { ReaderService } from '../reader/reader.service';
 import { bookInfo } from './book-info';
+import { seriesKey } from './series-key';
 import {
   hasFieldTerms,
   hasPhrases,
@@ -305,7 +306,8 @@ export class GridStore {
     this.view.set(saved?.view ?? 'flat');
     // a category without a state of its own starts as the settings say (design 009)
     this.look.set(saved?.look ?? this.settings.get('grid.look'));
-    this.level.set(saved?.level ?? null);
+    const level = saved?.level ?? null;
+    this.level.set(this.view() === 'series' ? seriesKey(level) : level);
     this.outerFilter.set(
       this.view() === 'series' && this.level() !== null ? (saved?.outerFilter ?? null) : null,
     );

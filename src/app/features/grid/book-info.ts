@@ -1,4 +1,5 @@
 import { BookEntry } from '../../core/scan/scan.models';
+import { isNear, listNumber, seriesKey, unescapeName } from './series-key';
 
 /**
  * Series, number, title and year of a book (design 011 E4, E5): ComicInfo field by field, else
@@ -20,7 +21,7 @@ export interface NameInfo {
 }
 
 export interface BookInfo extends Omit<NameInfo, 'fromFolder'> {
-  /** For grouping and `series:`: NFC, lower case, `_` = space, white space collapsed. */
+  /** For grouping and `series:` ({@link seriesKey}). */
   seriesKey: string | null;
   seriesSource: 'comicinfo' | 'name' | 'folder' | null;
   /** `01` → 1, `1.5` → 1.5, `12a` → 12. */
@@ -36,6 +37,8 @@ const MARKER = String.raw`(?:#|band|bd\.?|nr\.?|no\.?|heft|tome|tomo|t(?=\d)|iss
 /** One number token with an optional marker, between spaces (or at the ends). */
 const NUMBER_TOKEN = new RegExp(String.raw`(^|\s)(?:${MARKER}\s*)?(${NUM})(?=$|\s|[-–:,])`, 'giu');
 const VOLUME = new RegExp(String.raw`(^|\s)(?:v|vol\.?|volume)\s*(\d{1,4})(?=$|\s|[-–:,])`, 'iu');
+/** `-01-`, and `01v08`, the first of eight (023 E3). */
+const OTHER_NUMBER = /(^|\s)(?:-(\d{1,3})-|(\d{1,3})v\d{1,3})(?=\s|$)/gu;
 /** Bounded runs: unbounded ones are cubic on a long name without `)` (review 011 #7). */
 const YEAR_IN_BRACKETS = /[([][^)\]]{0,80}?\b((?:19|20)\d{2})\b[^)\]]{0,80}[)\]]/u;
 /** A tag in front of the name (`[GER] Die Göttin 01`) with something to read behind it. */
@@ -58,6 +61,11 @@ function titleAfter(rest: string): string | null {
   return orNull(r);
 }
 
+/** A folder as the name of a series. */
+function folderSeries(folder: string): string {
+  return tidy(unescapeName(folder).normalize('NFC').replace(/_/gu, ' '));
+}
+
 /** The name heuristic: `name` with extension, `folder` = the folder it lies in (or `null`). */
 export function parseBookName(name: string, folder: string | null): NameInfo {
   const empty: NameInfo = {
@@ -72,7 +80,9 @@ export function parseBookName(name: string, folder: string | null): NameInfo {
   let stem = name;
   const dot = stem.lastIndexOf('.');
   if (dot > 0) stem = stem.substring(0, dot);
-  stem = stem.normalize('NFC').replace(/_/gu, ' ').replace(/\s+/gu, ' ').trim();
+  // `198-Usagi Yojimbo 153 (Scanlation …)`: the list of a translator
+  stem = stem.substring(listNumber(name) === null ? 0 : stem.indexOf('-') + 1);
+  stem = unescapeName(stem).normalize('NFC').replace(/_/gu, ' ').replace(/\s+/gu, ' ').trim();
 
   const yearMatch = YEAR_IN_BRACKETS.exec(stem);
   const year = yearMatch ? Number(yearMatch[1]) : null;
@@ -85,6 +95,7 @@ export function parseBookName(name: string, folder: string | null): NameInfo {
   // tags in brackets end the interesting part: `(Verlag 2015) (digital)`
   const bracket = stem.search(/[([]/u);
   let core = bracket > 0 ? stem.substring(0, bracket) : stem;
+  core = core.replace(OTHER_NUMBER, '$1$2$3');
 
   // a volume (`v2`, `Vol. 3`) is taken out first
   let volume: number | null = null;
@@ -101,7 +112,7 @@ export function parseBookName(name: string, folder: string | null): NameInfo {
     end: m.index + m[0].length,
     number: m[2],
   }));
-  const folderName = folder ? tidy(folder.normalize('NFC').replace(/_/gu, ' ')) : null;
+  const folderName = folder ? folderSeries(folder) : null;
 
   if (tokens.length === 0) {
     const series = orNull(volumeAt >= 0 ? core.substring(0, volumeAt) : core);
@@ -149,14 +160,6 @@ export function parseBookName(name: string, folder: string | null): NameInfo {
   };
 }
 
-/** The key series are grouped and filtered by. */
-export function seriesKey(series: string | null): string | null {
-  if (!series) return null;
-  // without `"`: „Filter series“ writes the series in quotes (review 011 #8)
-  const k = tidy(series.normalize('NFC').toLowerCase().replace(/[_"]/gu, ' '));
-  return k === '' ? null : k;
-}
-
 /** `01` → 1, `1,5` → 1.5, `12a` → 12, `01-2024` / `2024-01` → 202401; else `null`. */
 export function numberValue(n: string | null): number | null {
   if (!n) return null;
@@ -183,18 +186,18 @@ export function bookInfo(book: BookEntry): BookInfo {
   const folder = folderOf(book);
   const byName = parseBookName(book.name, folder);
   const m = book.meta ?? {};
-  const series = m.series ?? byName.series;
+  let fromFolder = byName.fromFolder;
+  let series = m.series ?? byName.series;
+  // a slip of the pen in the name of one volume: the folder knows better (023 E9)
+  if (!m.series && byName.series && folder && isNear(byName.series, folderSeries(folder))) {
+    series = folderSeries(folder);
+    fromFolder = true;
+  }
   const number = m.number ?? byName.number;
   info = {
     series,
     seriesKey: seriesKey(series),
-    seriesSource: m.series
-      ? 'comicinfo'
-      : series === null
-        ? null
-        : byName.fromFolder
-          ? 'folder'
-          : 'name',
+    seriesSource: m.series ? 'comicinfo' : series === null ? null : fromFolder ? 'folder' : 'name',
     number,
     numberValue: numberValue(number),
     volume: m.volume ?? byName.volume,

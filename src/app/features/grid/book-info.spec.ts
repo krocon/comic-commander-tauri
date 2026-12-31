@@ -1,5 +1,5 @@
 import { book } from '../../../testing/fixtures';
-import { bookInfo, numberValue, parseBookName, seriesKey } from './book-info';
+import { bookInfo, numberValue, parseBookName } from './book-info';
 import catalog from './book-info.cases.json';
 
 interface Case {
@@ -38,16 +38,7 @@ describe('parseBookName (catalog, design 011)', () => {
   });
 });
 
-describe('seriesKey and numberValue', () => {
-  it('groups spellings together', () => {
-    expect(seriesKey('Hägar')).toBe(seriesKey('Hägar'));
-    expect(seriesKey('  Im_roten   Bereich - ')).toBe('im roten bereich');
-    expect(seriesKey('ASTERIX')).toBe('asterix');
-    expect(seriesKey('The "Best" of')).toBe('the best of');
-    expect(seriesKey('')).toBeNull();
-    expect(seriesKey(null)).toBeNull();
-  });
-
+describe('numberValue', () => {
   it('reads numbers', () => {
     expect(numberValue('01')).toBe(1);
     expect(numberValue('1.5')).toBe(1.5);
@@ -96,6 +87,22 @@ describe('bookInfo: ComicInfo field by field before the name (E5)', () => {
     expect(i).toMatchObject({ series: 'Bessy', seriesSource: 'folder', number: '005' });
     expect(bookInfo(book('Watchmen.cbz')).seriesSource).toBe('name');
     expect(bookInfo(book('01.cbz')).seriesSource).toBeNull();
+  });
+
+  it('reads the folder where the name of a volume is only nearly the same (023 E9)', () => {
+    const i = bookInfo(book('b/be/Benni Bärenstark/Bennie Bärenstark 04 - Der Zirkus.cbz'));
+    expect(i).toMatchObject({
+      series: 'Benni Bärenstark',
+      seriesSource: 'folder',
+      number: '04',
+      title: 'Der Zirkus',
+    });
+    // another series in that folder stays what it is, and ComicInfo is always right
+    expect(bookInfo(book('Batman/Batgirl 04.cbz')).series).toBe('Batgirl');
+    const meta = { series: 'Bennie Bärenstark' };
+    expect(bookInfo(book('Benni Bärenstark/1.cbz', { meta })).series).toBe('Bennie Bärenstark');
+    // written otherwise, but the same: nothing to correct
+    expect(bookInfo(book('Betty und Dodge/Betty & Dodge 01.cbz')).series).toBe('Betty & Dodge');
   });
 
   it('is computed once per book object', () => {

@@ -485,6 +485,18 @@ describe('GridStore', () => {
       expect(grid.openPart()).toBeNull();
     });
 
+    it('opens the series that was open before keys had no blanks (design 023)', async () => {
+      const { grid, categories, data, emit } = await setup([category('c1'), category('c2')]);
+      await categories.select('c2');
+      TestBed.tick();
+      const view = { v: 3, view: 'series', level: 'onkel dagobert' };
+      data.set('cc.view.c1', JSON.stringify({ ...JSON.parse(data.get('cc.view.c1')!), ...view }));
+      await categories.select('c1');
+      TestBed.tick();
+      emit([book('O/Onkel Dagobert 1.cbz'), book('O/OnkelDagobert 2.cbz'), book('Saga 1.cbz')]);
+      expect(tiles(grid)).toEqual(['Onkel Dagobert 1.cbz', 'OnkelDagobert 2.cbz']);
+    });
+
     it('remembers view and level, leaves a level that is gone', async () => {
       const { grid, categories, data } = await ready();
       grid.setView('series');
