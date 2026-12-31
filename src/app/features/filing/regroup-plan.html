@@ -31,12 +31,19 @@
   <p class="intro">{{ t.askShape }}</p>
 } @else if (!r.folders.length) {
   <p class="plan-nothing" role="status">{{ r.undo ? t.nothingBack : t.nothing.regroup }}</p>
-} @else {
-  <app-pick-list
-    [entries]="entries()"
-    [checked]="store.folders()"
-    (toggled)="store.toggleFolders($event.ids, $event.on)"
-  />
+}
+<div class="lists">
+  <!-- the empty folders -->
+  <ng-content />
+  @if (r.folders.length) {
+    <app-pick-list
+      [entries]="entries()"
+      [checked]="store.folders()"
+      (toggled)="store.toggleFolders($event.ids, $event.on)"
+    />
+  }
+</div>
+@if (r.folders.length) {
   <p class="summary" role="status">{{ summary() }}</p>
 }
 @if (stays().length) {

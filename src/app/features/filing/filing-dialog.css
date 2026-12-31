@@ -40,15 +40,12 @@ p {
   min-height: 6rem;
   max-height: 52vh;
   overflow: auto;
+}
 
-  h3 {
-    margin: 0;
-    font-size: var(--font-size);
-  }
-
-  details {
-    display: grid;
-    gap: var(--space-2);
+details {
+  app-pick-list,
+  app-series-by-hand {
+    margin-top: var(--space-2);
   }
 
   summary {
@@ -126,8 +123,14 @@ progress {
 
 .footer {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
+
+  .btn {
+    white-space: nowrap;
+  }
 }
 
 @media (width < 40rem) {

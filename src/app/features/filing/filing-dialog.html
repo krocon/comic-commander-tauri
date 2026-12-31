@@ -42,14 +42,9 @@
         <p class="intro">{{ t.order(order()) }}</p>
       }
       @if (plan.regroup) {
-        <app-regroup-plan />
-        @if (empties().length) {
-          <details class="plan" data-empty>
-            <summary>{{ t.folderCount(empties().length) }}</summary>
-            <p class="intro">{{ t.emptyToo }} {{ t.mountPoints }}</p>
-            <app-pick-list [entries]="empties()" />
-          </details>
-        }
+        <app-regroup-plan>
+          <ng-container [ngTemplateOutlet]="emptyFolders" />
+        </app-regroup-plan>
       } @else if (source !== 'empty' && !plan.undo) {
         <div class="settings">
           <label>
@@ -89,6 +84,7 @@
         <p role="status">{{ plan.undo ? t.nothingBack : t.nothing[source] }}</p>
       } @else {
         <div class="plan">
+          <ng-container [ngTemplateOutlet]="emptyFolders" />
           @for (group of merges(); track group.kind) {
             <details open [attr.data-merges]="group.kind">
               <summary>{{ group.title }} ({{ group.entries.length }})</summary>
@@ -161,18 +157,6 @@
                   </button>
                 }
               }
-            </details>
-          }
-          @if (empties().length) {
-            <details data-empty [open]="source === 'empty'">
-              <summary>{{ t.folderCount(empties().length) }}</summary>
-              <p class="intro">
-                @if (source !== 'empty') {
-                  {{ t.emptyToo }}
-                }
-                {{ t.mountPoints }}
-              </p>
-              <app-pick-list [entries]="empties()" />
             </details>
           }
         </div>
@@ -290,3 +274,17 @@
     }
   }
 </app-modal>
+<ng-template #emptyFolders>
+  @if (empties().length) {
+    <details data-empty [open]="source === 'empty'">
+      <summary>{{ t.folderCount(empties().length) }}</summary>
+      <p class="intro">
+        @if (source !== 'empty') {
+          {{ t.emptyToo }}
+        }
+        {{ t.mountPoints }}
+      </p>
+      <app-pick-list [entries]="empties()" />
+    </details>
+  }
+</ng-template>

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   afterRenderEffect,
   ChangeDetectionStrategy,
@@ -66,7 +67,7 @@ function choiceOf(value: string): Choice {
  */
 @Component({
   selector: 'app-filing-dialog',
-  imports: [LastRun, Modal, PickList, RegroupPlanView, SeriesByHand],
+  imports: [LastRun, Modal, NgTemplateOutlet, PickList, RegroupPlanView, SeriesByHand],
   templateUrl: './filing-dialog.html',
   styleUrl: './filing-dialog.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
