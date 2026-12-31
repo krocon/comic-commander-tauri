@@ -9,7 +9,7 @@ use crate::cover::CoverState;
 use crate::duplicates::cache::Key;
 use crate::duplicates::tests::{cbz_stored, plates, refs};
 use crate::jobs::filing::regroup::RegroupPlan;
-use crate::jobs::filing::{Discard, FilingEvent, Orders, Plan, Source};
+use crate::jobs::filing::{Discard, FileBook, FilingEvent, Orders, Plan, Source};
 use crate::model::BookEntry;
 use crate::scan::book_id;
 use crate::scan_cache;
@@ -35,6 +35,7 @@ fn all(plan: &Plan) -> Orders {
         groups: Vec::new(),
         discard: Discard::Delete,
         folders: details(plan).folders.iter().map(|f| f.id.clone()).collect(),
+        series: Vec::new(),
     }
 }
 
@@ -169,6 +170,105 @@ fn what_is_known_of_a_book_goes_along_and_comes_back() {
     }
     assert_eq!(listed(&f, &cat), before);
     assert!(details(&planned(&f, &cat, None, false)).last.is_none());
+}
+
+/// The same for books that go one by one into another folder (design 023 E11, E12).
+#[test]
+fn what_is_known_of_a_loose_book_goes_along_and_comes_back_after_a_restart() {
+    let (f, cat) = server();
+    f.core.check_import_folder().unwrap();
+    for rel in ["a/as/Asterix/Asterix 01.cbz", "b/be/Bessy/Bessy 001.cbz"] {
+        std::fs::remove_file(f.lib.join(rel)).unwrap();
+    }
+    let rels = [
+        "b/be/Betty & Dodge/Specials/Betty 07.cbz",
+        "b/be/Betty und Dodge/Betty_und_Dodge_01.cbz",
+        "b/be/Betty und Dodge/Betty_und_Dodge_02.cbz",
+        "b/be/Betty und Dodge/Betty_und_Dodge_03.cbz",
+        // the name goes on where the folder above ends
+        "b/be/Betty & Dodge.cbz",
+    ];
+    for (n, rel) in rels.iter().enumerate() {
+        comic(&f, rel, n as u32 + 1);
+    }
+    let books = scan(&f, &cat);
+    find_duplicates(&f, &cat);
+    let dims = f.core.find_category(&cat).unwrap().thumbs_dims.len();
+    for b in &books {
+        for dim in 0..dims {
+            assert_eq!(
+                cover(&f.core, &format!("/{cat}.{}.{dim}", b.id)).status,
+                200
+            );
+        }
+        lock(&f.core.reading)
+            .get_or_insert_default()
+            .set(&b.id, 7, 12, 0, 1);
+    }
+    for rel in rels {
+        let path = f.lib.join(rel);
+        assert_eq!(known(&f, &cat, &path), (true, dims, true, true), "{rel}");
+    }
+    let before = listed(&f, &cat);
+    let loose = |core: &Fixture, undo| {
+        let end = finish(core, |sink| {
+            core.core
+                .start_filing_plan(&cat, Source::Loose, None, undo, sink)
+        });
+        let FilingEvent::Planned { plan } = end else {
+            panic!("{end:?}");
+        };
+        let file = plan.items.iter().map(|i| FileBook {
+            book_id: i.book.id.clone(),
+            branch: i.branch.unwrap(),
+        });
+        let orders = Orders {
+            file: file.collect(),
+            groups: Vec::new(),
+            discard: Discard::Delete,
+            folders: plan.merges.iter().map(|m| m.id.clone()).collect(),
+            series: Vec::new(),
+        };
+        let end = finish(core, |sink| core.core.start_filing(&plan.id, &orders, sink));
+        let FilingEvent::Done { filed, skipped, .. } = end else {
+            panic!("{end:?}");
+        };
+        assert!(skipped.is_empty(), "{skipped:?}");
+        filed.len()
+    };
+    assert_eq!(loose(&f, false), 2);
+    for rel in [
+        "b/be/Betty und Dodge/Specials/Betty 07.cbz",
+        "b/be/Betty und Dodge/Betty & Dodge.cbz",
+    ] {
+        let path = f.lib.join(rel);
+        assert_eq!(known(&f, &cat, &path), (true, dims, true, true), "{rel}");
+    }
+    // the other dialog has nothing to take back: this run moved no folders
+    assert!(details(&planned(&f, &cat, None, false)).last.is_none());
+    let list = listed(&f, &cat);
+    scan(&f, &cat);
+    assert_eq!(listed(&f, &cat), list);
+
+    let again = Fixture::again(&f, |o: &mut Options, lib| {
+        o.import_dir = Some(lib.join("_Imports"));
+    });
+    assert_eq!(loose(&again, true), 2);
+    for rel in rels {
+        let path = f.lib.join(rel);
+        assert_eq!(
+            known(&again, &cat, &path),
+            (true, dims, true, true),
+            "{rel}"
+        );
+    }
+    assert_eq!(listed(&again, &cat), before);
+    let kept = finish(&again, |sink| {
+        again
+            .core
+            .start_filing_plan(&cat, Source::Loose, None, false, sink)
+    });
+    assert!(matches!(kept, FilingEvent::Planned { plan } if plan.last.is_none()));
 }
 
 #[test]

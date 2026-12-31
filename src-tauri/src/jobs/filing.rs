@@ -17,7 +17,9 @@
 //! - a book of the library a better new one replaces moves to the duplicates folder, after the
 //!   same check, and the new one takes its place; if that fails, it moves back (E10);
 //! - a folder goes when it is empty ([`crate::filing::empty`]);
-//! - a whole folder of a series is renamed into another order ([`regroup`], design 022).
+//! - a whole folder of a series is renamed into another order ([`regroup`], design 022);
+//! - the books of one series that lie in several folders go into one of them ([`loose`],
+//!   design 023).
 
 use super::dedupe::{self, Away, DedupeEvent, DedupeGroup, RemoveCopy, Shown, Skipped};
 use super::{Control, REPORT_EVERY, Reporter};
@@ -27,19 +29,23 @@ use crate::duplicates::model::{DupEvent, DupGroup, DupOptions, Relation};
 use crate::duplicates::{covers, fingerprint_cached, move_dir, parallel_map, partners};
 use crate::error::{FsError, FsErrorCode};
 use crate::filing::empty;
-use crate::filing::journal::Step as Moved;
+use crate::filing::journal::{Journal, Step as Moved, Writer};
 use crate::filing::layout::{Hint, Layout, Place, Shape, Target};
-use crate::filing::name;
+use crate::filing::name::{self, Named};
 use crate::model::BookEntry;
-use crate::platform::{file_stamp, rename_noreplace};
+use crate::platform::{FileStamp, file_stamp, rename_noreplace};
 use crate::{comic_info, scan};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+pub mod loose;
 pub mod regroup;
+
+pub use loose::{LastBooks, PlanMerge, SeriesOrder};
 
 pub const KIND: &str = "filing";
 /// Books of one plan; the next plan takes the rest.
@@ -131,8 +137,14 @@ pub struct Plan {
     pub items: Vec<PlanItem>,
     pub partners: Vec<PlanPartner>,
     pub groups: Vec<DupGroup>,
-    /// Empty folders below the category, for display.
+    /// Empty folders below the category, for display. All of them go (design 023 E10).
     pub folders: Vec<String>,
+    /// Of [`Source::Loose`]: folders whose books go into another folder of their series.
+    pub merges: Vec<PlanMerge>,
+    /// Of [`Source::Loose`]: the run that can be taken back.
+    pub last: Option<LastBooks>,
+    /// Of [`Source::Loose`]: the books go back to where the last run took them from.
+    pub undo: bool,
     /// Books (or folders) beyond the limit of one plan.
     pub more: usize,
     /// Books of the library whose title page is not known: a new one that is the same is only
@@ -217,8 +229,11 @@ pub struct Orders {
     pub file: Vec<FileBook>,
     pub groups: Vec<Decision>,
     pub discard: Discard,
-    /// Of [`Source::Regroup`]: the ids of the folders to move.
+    /// Of [`Source::Regroup`]: the ids of the folders to move; of [`Source::Loose`]: those of
+    /// the folders whose books go into another one.
     pub folders: Vec<String>,
+    /// Of [`Source::Loose`]: books that get a series by hand.
+    pub series: Vec<SeriesOrder>,
 }
 
 /// Where the job works.
@@ -268,6 +283,30 @@ pub struct Prepared {
     stay: Vec<PathBuf>,
     /// The folders of [`Source::Regroup`], as in the plan.
     steps: Vec<Moved>,
+    /// The books of each of `plan.merges`.
+    merges: Vec<Vec<loose::Going>>,
+    /// The order of the library with the loose books filed, for books that get a series by hand.
+    layout: Option<Layout>,
+    /// For new folders.
+    shape: Option<Shape>,
+}
+
+impl Prepared {
+    /// A plan that moves nothing – yet.
+    fn new(plan: Plan, setting: &Setting<'_>) -> Prepared {
+        Prepared {
+            plan: Arc::new(plan),
+            base: setting.base.to_path_buf(),
+            source: setting.base.to_path_buf(),
+            targets: Vec::new(),
+            folders: Vec::new(),
+            stay: Vec::new(),
+            steps: Vec::new(),
+            merges: Vec::new(),
+            layout: None,
+            shape: None,
+        }
+    }
 }
 
 impl Plan {
@@ -282,6 +321,9 @@ impl Plan {
             partners: Vec::new(),
             groups: Vec::new(),
             folders: Vec::new(),
+            merges: Vec::new(),
+            last: None,
+            undo: false,
             more: 0,
             unseen: 0,
             can_replace: setting.duplicates.is_some(),
@@ -420,6 +462,38 @@ pub struct Request<'a> {
     pub source: Source,
     /// For new folders; `None`: as the library has it.
     pub shape: Option<Shape>,
+    /// Of [`Source::Loose`]: the last run backwards.
+    pub undo: bool,
+    /// What the last run moved.
+    pub last: Option<&'a Journal>,
+}
+
+/// The empty folders below `dir`, for the plan and as they are shown in it.
+fn empty_folders(
+    dir: &Path,
+    setting: &Setting<'_>,
+    plan: &mut Plan,
+    progress: &Progress<'_>,
+) -> Result<Vec<PathBuf>, FsError> {
+    let control = progress.control;
+    progress.tell(Step::Folders, 0, 0, None, true);
+    let mut seen = 0;
+    let mut folders = empty::find(dir, &setting.keep, Some(control.cancel_flag()), &mut || {
+        seen += 1;
+        progress.tell(Step::Folders, seen, 0, None, false);
+    });
+    if control.cancelled() {
+        return Err(cancelled());
+    }
+    // a name that is no text cannot be shown: nothing goes unseen
+    let display = |f: &PathBuf| crate::paths::rel_display(setting.base, f);
+    folders.retain(|f| display(f).is_some());
+    if plan.source == Source::Empty {
+        plan.more = folders.len().saturating_sub(MAX_FOLDERS);
+    }
+    folders.truncate(MAX_FOLDERS);
+    plan.folders = folders.iter().filter_map(display).collect();
+    Ok(folders)
 }
 
 /// Makes a plan (blocking). `library`: the books of the category as listed; `title_of`: the
@@ -437,33 +511,10 @@ pub fn plan(
     progress.tell(Step::Listing, 0, 0, None, true);
     let mut plan = Plan::new(request.id, request.category_id, request.source, setting);
     if request.source == Source::Empty {
-        let mut seen = 0;
-        let mut folders = empty::find(
-            setting.base,
-            &setting.keep,
-            Some(control.cancel_flag()),
-            &mut || {
-                seen += 1;
-                progress.tell(Step::Folders, seen, 0, None, false);
-            },
-        );
-        if control.cancelled() {
-            return Err(cancelled());
-        }
-        // a name that is no text cannot be shown: nothing goes unseen
-        let display = |f: &PathBuf| crate::paths::rel_display(setting.base, f);
-        folders.retain(|f| display(f).is_some());
-        plan.more = folders.len().saturating_sub(MAX_FOLDERS);
-        folders.truncate(MAX_FOLDERS);
-        plan.folders = folders.iter().filter_map(display).collect();
+        let folders = empty_folders(setting.base, setting, &mut plan, &progress)?;
         return Ok(Prepared {
-            plan: Arc::new(plan),
-            base: setting.base.to_path_buf(),
-            source: setting.base.to_path_buf(),
-            targets: Vec::new(),
             folders,
-            stay: Vec::new(),
-            steps: Vec::new(),
+            ..Prepared::new(plan, setting)
         });
     }
     // an older list may still hold what lies in the folders set aside
@@ -472,6 +523,22 @@ pub fn plan(
         let path = Path::new(&b.path);
         !aside.iter().flatten().any(|dir| path.starts_with(dir))
     });
+    let loose = request.source == Source::Loose;
+    if loose {
+        let last = loose::last_books(request.last, setting.base);
+        plan.last = last.map(|j| LastBooks {
+            books: j.steps.len(),
+            started_ms: j.head.started_ms,
+        });
+        if request.undo {
+            plan.undo = true;
+            let targets = loose::back(&mut plan, last, library, setting);
+            return Ok(Prepared {
+                targets,
+                ..Prepared::new(plan, setting)
+            });
+        }
+    }
     let mut layout = Layout::learn(&places(setting.base, &library));
     plan.set_branches(&layout);
     if request.shape.is_none() {
@@ -486,18 +553,23 @@ pub fn plan(
     } else {
         setting.base
     };
-    let mut books = if imports {
+    let in_folders = loose && shape != Some(Shape::Flat);
+    let mut books: Vec<BookEntry> = if imports {
         new_books(source, setting, control, &progress)?
     } else {
-        library
-            .iter()
-            .filter(|b| {
-                folders_of(setting.base, Path::new(&b.path))
-                    .is_some_and(|f| layout.is_loose(&f, shape))
-            })
-            .cloned()
-            .collect()
+        let is_loose = |b: &&BookEntry| {
+            folders_of(setting.base, Path::new(&b.path)).is_some_and(|f| layout.is_loose(&f, shape))
+        };
+        library.iter().filter(is_loose).cloned().collect()
     };
+    // behind the others: only the user can say where these go
+    let certain = books.len();
+    if in_folders {
+        let known: HashSet<&str> = books.iter().map(|b| b.id.as_str()).collect();
+        let mut numbered = loose::without_series(setting.base, &library);
+        numbered.retain(|b| !known.contains(b.id.as_str()));
+        books.extend(numbered);
+    }
     plan.more = books.len().saturating_sub(MAX_ITEMS);
     books.truncate(MAX_ITEMS);
     let mut problems: Vec<Option<FsErrorCode>> = vec![None; books.len()];
@@ -559,7 +631,11 @@ pub fn plan(
             .or_else(own)
             .or_else(|| layout.guess(&book.name, &named, hint));
         let found: Vec<Option<Target>> = (0..layout.branches.len())
-            .map(|b| layout.target(b, &named, hint, shape))
+            .map(|b| {
+                layout
+                    .target(b, &named, hint, shape)
+                    .filter(|_| i < certain)
+            })
             .map(|t| t.filter(|t| !setting.is_aside(t.folders.iter().map(String::as_str))))
             .collect();
         let mut shown = Vec::with_capacity(found.len());
@@ -612,14 +688,24 @@ pub fn plan(
     }
     stay.sort();
     stay.dedup();
+    let mut merges = Vec::new();
+    if in_folders {
+        (layout, merges) = loose::merge(&mut plan, &mut targets, &library, setting, &progress);
+    }
+    let folders = if loose {
+        empty_folders(setting.base, setting, &mut plan, &progress)?
+    } else {
+        Vec::new()
+    };
     Ok(Prepared {
-        plan: Arc::new(plan),
-        base: setting.base.to_path_buf(),
         source: source.to_path_buf(),
         targets,
-        folders: Vec::new(),
+        folders,
         stay,
-        steps: Vec::new(),
+        merges,
+        layout: loose.then_some(layout),
+        shape,
+        ..Prepared::new(plan, setting)
     })
 }
 
@@ -718,6 +804,10 @@ fn shown(book: &BookEntry) -> Shown {
     }
 }
 
+fn unknown() -> FsError {
+    FsError::new(FsErrorCode::UnknownBook, "not in the plan", None)
+}
+
 fn refused(message: &str) -> FsError {
     FsError::new(FsErrorCode::DuplicateChanged, message, None)
 }
@@ -732,16 +822,28 @@ struct Group {
 
 /// Orders that fit the plan.
 pub struct Checked {
-    file: Vec<(usize, usize)>,
+    /// The item, and its folders below the category.
+    file: Vec<(usize, Vec<String>)>,
     groups: Vec<Group>,
     discard: Discard,
     folders: Vec<usize>,
+    /// Folders whose books go into another one.
+    merges: Vec<usize>,
+    redirect: loose::Redirect,
 }
 
 /// Checks the orders against the plan – without touching the file system.
 pub fn check(prepared: &Prepared, orders: &Orders) -> Result<Checked, FsError> {
     let plan = &prepared.plan;
-    let folders = regroup::check(prepared, orders)?;
+    let loose = plan.source == Source::Loose && !plan.undo;
+    let (folders, chosen) = if loose {
+        (Vec::new(), loose::check_merges(plan, orders)?)
+    } else {
+        (regroup::check(prepared, orders)?, Vec::new())
+    };
+    if !loose && !orders.series.is_empty() {
+        return Err(refused("only loose books get a series"));
+    }
     if orders.file.len() > MAX_ITEMS || orders.groups.len() > MAX_ITEMS {
         return Err(refused("too many books"));
     }
@@ -757,7 +859,6 @@ pub fn check(prepared: &Prepared, orders: &Orders) -> Result<Checked, FsError> {
     }
     let items: HashMap<&str, usize> = by_id(plan.items.iter().map(|i| &i.book));
     let partners: HashMap<&str, usize> = by_id(plan.partners.iter().map(|p| &p.book));
-    let unknown = || FsError::new(FsErrorCode::UnknownBook, "not in the plan", None);
     let mut leaving: HashSet<&str> = HashSet::new();
     let mut placed: HashSet<&str> = HashSet::new();
     let mut groups = Vec::new();
@@ -819,6 +920,7 @@ pub fn check(prepared: &Prepared, orders: &Orders) -> Result<Checked, FsError> {
         dedupe::validate(&all)?;
         dedupe::only_certain(&all)?;
     }
+    let redirect = loose::Redirect::new(plan, &chosen);
     let mut file = Vec::with_capacity(orders.file.len());
     for f in &orders.file {
         let &i = items.get(f.book_id.as_str()).ok_or_else(unknown)?;
@@ -833,9 +935,29 @@ pub fn check(prepared: &Prepared, orders: &Orders) -> Result<Checked, FsError> {
         {
             return Err(refused("the book has no place there"));
         }
-        file.push((i, f.branch));
+        let target = prepared.targets[i][f.branch].clone().unwrap_or_default();
+        file.push((i, redirect.of(target)));
     }
-    if file.is_empty() && groups.is_empty() && folders.is_empty() && prepared.folders.is_empty() {
+    for order in &orders.series {
+        if order.books.is_empty() || order.books.len() > MAX_ITEMS {
+            return Err(refused("no books for a series"));
+        }
+        let known = OnceCell::new();
+        for f in &order.books {
+            let &i = items.get(f.book_id.as_str()).ok_or_else(unknown)?;
+            if !placed.insert(f.book_id.as_str()) {
+                return Err(refused("a book is named twice"));
+            }
+            let target = loose::folder_for(prepared, order, f.branch, &known)?;
+            file.push((i, redirect.of(target)));
+        }
+    }
+    if file.is_empty()
+        && groups.is_empty()
+        && folders.is_empty()
+        && chosen.is_empty()
+        && prepared.folders.is_empty()
+    {
         return Err(refused("nothing to do"));
     }
     Ok(Checked {
@@ -843,6 +965,8 @@ pub fn check(prepared: &Prepared, orders: &Orders) -> Result<Checked, FsError> {
         groups,
         discard: orders.discard,
         folders,
+        merges: chosen,
+        redirect,
     })
 }
 
@@ -855,8 +979,9 @@ struct Run<'a> {
     setting: &'a Setting<'a>,
     keep: HashSet<PathBuf>,
     suffixes: &'a [String],
-    /// Told every book that has a new path: from, to.
-    moved: &'a (dyn Fn(&Path, &Path) + Sync),
+    /// Where moved books are written down first; `None`: they are not taken back.
+    journal: Option<&'a mut Writer>,
+    moved: &'a (dyn Fn(&Path, &Path, Option<&FileStamp>) + Sync),
     control: &'a Control,
     progress: Progress<'a>,
     done: usize,
@@ -1045,8 +1170,8 @@ impl Run<'_> {
             return Ok(());
         }
         self.images_along(from, &place);
-        (self.moved)(old_path, &to);
-        (self.moved)(from, &to);
+        (self.moved)(old_path, &to, None);
+        (self.moved)(from, &to, None);
         self.replaced.push(new.id.clone());
         self.left(from);
         out.failed.map_or(Ok(()), Err)
@@ -1071,36 +1196,109 @@ impl Run<'_> {
         }
     }
 
-    fn file(&mut self, item: usize, branch: usize) {
-        let book = &self.prepared.plan.items[item].book;
+    /// One book into `folders` below the category; `reported`: the id a refusal is told with.
+    /// An error: nothing may move any more.
+    fn file(
+        &mut self,
+        book: &BookEntry,
+        folders: &[String],
+        reported: &str,
+    ) -> Result<(), FsError> {
         let from = Path::new(&book.path);
-        let target = self.prepared.targets[item]
-            .get(branch)
-            .and_then(Option::as_ref);
-        let result = target.ok_or(FsErrorCode::MoveFailed).and_then(|folders| {
-            dedupe::as_shown(from, &shown(book))?;
-            if !(self.setting.allowed)(from) || below(&self.prepared.source, from).is_none() {
-                return Err(FsErrorCode::UnknownBook);
-            }
-            // asked again: a folder may have been set aside since the plan
-            if self.setting.is_aside(folders.iter().map(String::as_str)) {
-                return Err(FsErrorCode::MoveFailed);
-            }
-            let mut place: PathBuf = folders.iter().collect();
-            place.push(&book.name);
-            move_dir::carry(self.setting.base, &place, from).map_err(|e| e.code)?;
-            Ok(place)
-        });
-        match result {
+        let before = file_stamp(from);
+        match self.carry(book, folders) {
             Ok(place) => {
                 self.images_along(from, &place);
-                (self.moved)(from, &self.setting.base.join(&place));
+                (self.moved)(from, &self.setting.base.join(&place), before.as_ref());
                 self.filed.push(book.id.clone());
                 self.left(from);
             }
-            Err(code) => self.skip(&book.id, code),
+            Err(Refusal::This(code)) => {
+                let skipped = Skipped {
+                    book_id: reported.to_owned(),
+                    code,
+                };
+                // a folder is named once, however many of its books stay
+                if !self.skipped.contains(&skipped) {
+                    self.skipped.push(skipped);
+                }
+            }
+            Err(Refusal::Journal(error)) => return Err(error),
         }
+        Ok(())
     }
+
+    fn carry(&mut self, book: &BookEntry, folders: &[String]) -> Result<PathBuf, Refusal> {
+        let from = Path::new(&book.path);
+        dedupe::as_shown(from, &shown(book))?;
+        if !(self.setting.allowed)(from) || below(&self.prepared.source, from).is_none() {
+            return Err(FsErrorCode::UnknownBook.into());
+        }
+        // asked again: a folder may have been set aside since the plan
+        if self.setting.is_aside(folders.iter().map(String::as_str)) {
+            return Err(FsErrorCode::MoveFailed.into());
+        }
+        let mut place: PathBuf = folders.iter().collect();
+        place.push(&book.name);
+        if let Some(journal) = &mut self.journal {
+            let to = folders.iter().map(String::as_str);
+            let step = folders_of(self.setting.base, from).map(|f| Moved {
+                from: with_name(f.into_iter(), &book.name),
+                to: with_name(to, &book.name),
+            });
+            write_down(journal, &step.ok_or(FsErrorCode::MoveFailed)?)?;
+        }
+        move_dir::carry(self.setting.base, &place, from).map_err(|e| {
+            if let Some(journal) = &mut self.journal {
+                journal.did_not();
+            }
+            e.code
+        })?;
+        Ok(place)
+    }
+
+    /// Folders that were empty when the plan was made.
+    fn empty_folders(&mut self) -> bool {
+        for dir in &self.prepared.folders {
+            if !go_on(self.control, &|| self.tell(true)) {
+                return false;
+            }
+            match empty::remove(dir, &self.keep) {
+                Ok(0) | Err(_) => self.folders_left += 1,
+                Ok(n) => self.folders_removed += n,
+            }
+            self.done += 1;
+            self.tell(false);
+        }
+        true
+    }
+}
+
+fn with_name<'n>(folders: impl Iterator<Item = &'n str>, name: &'n str) -> Vec<String> {
+    folders
+        .chain(std::iter::once(name))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Why something did not move.
+enum Refusal {
+    /// It stays; the others go on.
+    This(FsErrorCode),
+    /// Nothing may move any more: it could not be taken back.
+    Journal(FsError),
+}
+
+impl From<FsErrorCode> for Refusal {
+    fn from(code: FsErrorCode) -> Self {
+        Refusal::This(code)
+    }
+}
+
+fn write_down(journal: &mut Writer, step: &Moved) -> Result<(), Refusal> {
+    journal
+        .will_move(step)
+        .map_err(|e| Refusal::Journal(FsError::new(FsErrorCode::Io, e.to_string(), None)))
 }
 
 /// Moves `from` to `place` in the library. `away`: what was moved to `duplicates` for it, below
@@ -1166,15 +1364,17 @@ fn go_on(control: &Control, tell: &dyn Fn()) -> bool {
     !control.cancelled()
 }
 
-/// Carries out checked orders (blocking); the last event is `done` or `failed`. `moved` is told
-/// every book that has a new path.
+/// Carries out checked orders (blocking); the last event is `done` or `failed`. `journal`: where
+/// moved books are written down, `None`: this run is not taken back. `moved` is told every book
+/// that has a new path: from, to, and the state it was in right before.
 #[allow(clippy::too_many_arguments)]
 pub fn apply(
     prepared: &Prepared,
     checked: &Checked,
     setting: &Setting<'_>,
     suffixes: &[String],
-    moved: &(dyn Fn(&Path, &Path) + Sync),
+    journal: Option<&mut Writer>,
+    moved: &(dyn Fn(&Path, &Path, Option<&FileStamp>) + Sync),
     control: &Control,
     sink: &(dyn Fn(FilingEvent) + Sync),
 ) {
@@ -1186,12 +1386,15 @@ pub fn apply(
     }
     let mut keep = setting.keep.clone();
     keep.extend(prepared.stay.iter().cloned());
-    let total = checked.file.len() + checked.groups.len() + prepared.folders.len();
+    let merged = checked.merges.iter().map(|&m| prepared.merges[m].len());
+    let total =
+        checked.file.len() + checked.groups.len() + prepared.folders.len() + merged.sum::<usize>();
     let mut run = Run {
         prepared,
         setting,
         keep,
         suffixes,
+        journal,
         moved,
         control,
         progress: Progress::new(control, sink),
@@ -1227,24 +1430,31 @@ pub fn apply(
         run.done += 1;
         run.tell(false);
     }
-    for &(item, branch) in &checked.file {
-        if !go_on(&mut run) {
-            break;
+    // before the books: one of them may get a folder of that name (design 023 E10)
+    let items = &prepared.plan.items;
+    let loose = checked
+        .file
+        .iter()
+        .map(|(i, to)| (&items[*i].book, to.clone(), items[*i].book.id.as_str()));
+    let merged = checked.merges.iter().flat_map(|&m| {
+        let id = prepared.plan.merges[m].id.as_str();
+        let books = prepared.merges[m].iter();
+        books.map(move |(book, to)| (book, checked.redirect.of(to.clone()), id))
+    });
+    if run.empty_folders() {
+        for (book, to, reported) in loose.chain(merged) {
+            if !go_on(&mut run) {
+                break;
+            }
+            if let Err(error) = run.file(book, &to, reported) {
+                return sink(FilingEvent::Failed { error });
+            }
+            run.done += 1;
+            run.tell(false);
         }
-        run.file(item, branch);
-        run.done += 1;
-        run.tell(false);
     }
-    for dir in &prepared.folders {
-        if !go_on(&mut run) {
-            break;
-        }
-        match empty::remove(dir, &run.keep) {
-            Ok(0) | Err(_) => run.folders_left += 1,
-            Ok(n) => run.folders_removed += n,
-        }
-        run.done += 1;
-        run.tell(false);
+    if let Some(journal) = run.journal.take().filter(|_| !control.cancelled()) {
+        journal.end();
     }
     run.tell(true);
     sink(FilingEvent::Done {

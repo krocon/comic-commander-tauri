@@ -2,8 +2,10 @@
 //! never replaces a file, deletes only checked copies out of the import folder, moves an old
 //! book aside before a better one takes its place – and back when that fails.
 
+use super::loose::MAX_SERIES_NAME;
 use super::*;
 use crate::duplicates::tests::{cbz_stored, plates, refs};
+use crate::filing::journal::{self, Head};
 use crate::paths::rel_display;
 use std::collections::BTreeSet;
 
@@ -78,13 +80,24 @@ impl Lib {
     }
 
     fn plan_with(&self, source: Source, shape: Option<Shape>) -> Prepared {
+        self.plan_for(source, shape, false)
+    }
+
+    fn config(&self) -> PathBuf {
+        self.base.parent().unwrap().join("config")
+    }
+
+    fn plan_for(&self, source: Source, shape: Option<Shape>, undo: bool) -> Prepared {
         let library = scan::scan(&self.base, &self.extensions).unwrap().0;
+        let last = journal::read(&self.config(), "cat", &self.base);
         plan(
             &Request {
                 id: "filing-1",
                 category_id: "cat",
                 source,
                 shape,
+                undo,
+                last: last.as_ref(),
             },
             &self.setting(),
             library,
@@ -136,7 +149,7 @@ struct Result_ {
     moved: Vec<(String, String)>,
 }
 
-/// The file names behind the ids of a plan.
+/// The file names behind the ids of a plan; of a merge, its folder.
 fn names(p: &Prepared, ids: &[String]) -> Vec<String> {
     let books: Vec<&BookEntry> = p
         .plan
@@ -144,13 +157,35 @@ fn names(p: &Prepared, ids: &[String]) -> Vec<String> {
         .iter()
         .map(|i| &i.book)
         .chain(p.plan.partners.iter().map(|x| &x.book))
+        .chain(p.merges.iter().flatten().map(|(b, _)| b))
         .collect();
+    let folder = |id: &String| {
+        let merge = p.plan.merges.iter().find(|m| m.id == *id);
+        merge.map(|m| m.from.clone())
+    };
     ids.iter()
-        .map(|id| books.iter().find(|b| b.id == *id).unwrap().name.clone())
+        .map(|id| {
+            let book = books.iter().find(|b| b.id == *id);
+            book.map(|b| b.name.clone()).or_else(|| folder(id)).unwrap()
+        })
         .collect()
 }
 
 fn apply_with(lib: &Lib, p: &Prepared, orders: &Orders, control: &Control) -> Result_ {
+    let mut writer = (p.plan.source == Source::Loose && !p.plan.undo).then(|| {
+        Writer::new(
+            &lib.config(),
+            Head {
+                version: journal::VERSION,
+                category: "cat".into(),
+                base: lib.base.to_string_lossy().into(),
+                kind: journal::Kind::Books,
+                area: String::new(),
+                shape: Shape::Series,
+                started_ms: 7,
+            },
+        )
+    });
     let checked = check(p, orders).unwrap();
     let last = Mutex::new(None);
     let moved = Mutex::new(Vec::new());
@@ -161,7 +196,8 @@ fn apply_with(lib: &Lib, p: &Prepared, orders: &Orders, control: &Control) -> Re
         &checked,
         &lib.setting(),
         &suffixes,
-        &|a, b| lock(&moved).push((rel(a), rel(b))),
+        writer.as_mut(),
+        &|a, b, _| lock(&moved).push((rel(a), rel(b))),
         control,
         &|e| *lock(&last) = Some(e),
     );
@@ -232,6 +268,28 @@ pub(super) fn no_orders() -> Orders {
         groups: Vec::new(),
         discard: Discard::Delete,
         folders: Vec::new(),
+        series: Vec::new(),
+    }
+}
+
+/// `from → to books/taken`, `?`: only a suggestion.
+fn merges(p: &Prepared) -> Vec<String> {
+    let shown = p.plan.merges.iter().map(|m| {
+        let sure = if m.sure { "" } else { "?" };
+        format!("{} → {} {}/{}{sure}", m.from, m.to, m.books, m.taken)
+    });
+    shown.collect()
+}
+
+/// All that is certain, and the suggestions named by their folder.
+fn with_merges(p: &Prepared, suggested: &[&str]) -> Orders {
+    let chosen =
+        p.plan.merges.iter().filter(|m| {
+            m.taken < m.books && (m.sure || suggested.iter().any(|s| m.from.ends_with(s)))
+        });
+    Orders {
+        folders: chosen.map(|m| m.id.clone()).collect(),
+        ..as_suggested(p)
     }
 }
 
@@ -388,6 +446,7 @@ fn a_discarded_copy_can_go_to_the_duplicates_folder_instead() {
         )],
         discard: Discard::Move,
         folders: Vec::new(),
+        series: Vec::new(),
         file: vec![],
     };
     assert_eq!(run(&lib, &p, &orders).discarded, ["copy.cbz"]);
@@ -787,6 +846,7 @@ fn orders_that_do_not_fit_the_plan_are_refused() {
         groups: vec![decide(&p, "Asterix 05.cbz", &[(new, same)])],
         discard: Discard::Delete,
         folders: Vec::new(),
+        series: Vec::new(),
     };
     assert!(code(orders).is_some());
     // without a duplicates folder nothing is replaced
@@ -800,6 +860,8 @@ fn orders_that_do_not_fit_the_plan_are_refused() {
         category_id: "cat",
         source: Source::Imports,
         shape: None,
+        undo: false,
+        last: None,
     };
     let cache = Mutex::new(DupCache::default());
     let bare = plan(
@@ -951,6 +1013,359 @@ fn empty_folders_go_and_the_special_ones_stay() {
     assert!(lib.has("_Imports/leer") && lib.has("_Dublicates/_deu/leer"));
 }
 
+/// `Betty & Dodge` and `Betty und Dodge` (design 023 E6).
+#[test]
+fn folders_of_one_series_become_one() {
+    let lib = Lib::new();
+    lib.write("_deu/b/be/Betty & Dodge/Betty & Dodge 07.cbz", b"7");
+    lib.write("_deu/b/be/Betty & Dodge/Betty & Dodge 07.jpg", b"jpg");
+    lib.write(
+        "_deu/b/be/Betty & Dodge/Specials/Betty Special.cbz",
+        b"special",
+    );
+    for n in ["01", "02", "03"] {
+        lib.write(
+            &format!("_deu/b/be/Betty und Dodge/Betty_und_Dodge_{n}.cbz"),
+            n.as_bytes(),
+        );
+    }
+    let before = lib.tree();
+    let p = lib.plan(Source::Loose);
+    assert!(p.plan.items.is_empty(), "{:?}", p.plan.items);
+    assert_eq!(
+        merges(&p),
+        ["_deu/b/be/Betty & Dodge → _deu/b/be/Betty und Dodge 2/0"]
+    );
+    assert_eq!(lib.tree(), before, "a plan changes nothing");
+    let out = run(&lib, &p, &with_merges(&p, &[]));
+    assert_eq!(out.filed.len(), 2, "{out:?}");
+    assert!(out.skipped.is_empty() && out.folders_removed == 2);
+    for f in [
+        "Betty & Dodge 07.cbz",
+        "Betty & Dodge 07.jpg",
+        "Specials/Betty Special.cbz",
+        "Betty_und_Dodge_01.cbz",
+    ] {
+        assert!(lib.has(&format!("_deu/b/be/Betty und Dodge/{f}")), "{f}");
+    }
+    assert!(!lib.has("_deu/b/be/Betty & Dodge"));
+    let again = lib.plan(Source::Loose);
+    assert!(again.plan.merges.is_empty() && again.plan.items.is_empty());
+}
+
+#[test]
+fn a_name_that_is_there_already_stays_where_it_is() {
+    let lib = Lib::new();
+    lib.write("_deu/b/be/Betty & Dodge/01.cbz", b"other");
+    lib.write("_deu/b/be/Betty & Dodge/02.cbz", b"2");
+    lib.write("_deu/b/be/Betty und Dodge/01.cbz", b"1");
+    lib.write("_deu/b/be/Betty und Dodge/03.cbz", b"3");
+    lib.write("_deu/b/be/Betty und Dodge/04.cbz", b"4");
+    // nothing of this one can go
+    lib.write("_deu/r/ra/Rantanplan/1.cbz", b"1");
+    lib.write("_deu/r/ra/Rantanplan/2.cbz", b"2");
+    lib.write("_deu/r/ra/Ran Tan Plan/1.cbz", b"one");
+    let p = lib.plan(Source::Loose);
+    assert_eq!(
+        merges(&p),
+        [
+            "_deu/b/be/Betty & Dodge → _deu/b/be/Betty und Dodge 2/1",
+            "_deu/r/ra/Rantanplan → _deu/r/ra/Ran Tan Plan 2/1",
+        ]
+    );
+    let out = run(&lib, &p, &with_merges(&p, &[]));
+    assert_eq!(out.filed.len(), 2);
+    assert_eq!(
+        out.skipped,
+        [
+            (
+                "_deu/b/be/Betty & Dodge".to_owned(),
+                FsErrorCode::AlreadyExists
+            ),
+            (
+                "_deu/r/ra/Rantanplan".to_owned(),
+                FsErrorCode::AlreadyExists
+            ),
+        ]
+    );
+    let there = |p: &str| fs::read(lib.base.join(p)).unwrap();
+    assert_eq!(there("_deu/b/be/Betty & Dodge/01.cbz"), b"other");
+    assert_eq!(there("_deu/b/be/Betty und Dodge/01.cbz"), b"1");
+    // what is left has no place there: it cannot be ordered
+    let p = lib.plan(Source::Loose);
+    assert_eq!(p.plan.merges.len(), 2);
+    let orders = Orders {
+        folders: vec![p.plan.merges[0].id.clone()],
+        ..no_orders()
+    };
+    assert!(check(&p, &orders).is_err());
+}
+
+#[test]
+fn a_suggestion_waits_for_a_yes_and_takes_loose_books_along() {
+    let lib = Lib::new();
+    let own = "_deu/b/be/Benni Bärenstark";
+    lib.write(&format!("{own}/Benni Bärenstark 01.cbz"), b"1");
+    lib.write(&format!("{own}/Benni Bärenstark 02.cbz"), b"2");
+    lib.write(&format!("{own}/Benni Bärenstark 03.cbz"), b"3");
+    let other = "_deu/b/be/Bennie Bärenstark";
+    lib.write(&format!("{other}/Bennie Bärenstark 04.cbz"), b"4");
+    lib.write(
+        &format!("{other} 05 - Der Zirkus/Bennie Bärenstark 05 - Der Zirkus.cbz"),
+        b"5",
+    );
+    let p = lib.plan(Source::Loose);
+    assert_eq!(goes(&p, "Bennie Bärenstark 05 - Der Zirkus.cbz"), other);
+    assert_eq!(merges(&p), [format!("{other} → {own} 2/0?")]);
+    // no yes: only the loose one goes, to its own series
+    let checked = check(&p, &with_merges(&p, &[])).unwrap();
+    assert!(checked.merges.is_empty());
+    let out = run(&lib, &p, &with_merges(&p, &["Bennie Bärenstark"]));
+    assert_eq!(out.filed.len(), 2, "{out:?}");
+    assert!(lib.has(&format!("{own}/Bennie Bärenstark 04.cbz")));
+    assert!(lib.has(&format!("{own}/Bennie Bärenstark 05 - Der Zirkus.cbz")));
+    assert!(!lib.has(other));
+}
+
+/// `024 - Donald …`: the user says what series that is (E8).
+#[test]
+fn books_without_a_series_get_one_by_hand() {
+    let lib = Lib::new();
+    for (n, title) in [("024", "Donald geht ein Licht auf"), ("025", "Donald 🦸")] {
+        lib.write(
+            &format!("_deu/_/__/{n} - {title}/{n} - {title}.cbz"),
+            n.as_bytes(),
+        );
+    }
+    lib.write("_deu/_/__/100 Bullets/100 Bullets 01.cbz", b"100");
+    lib.write(
+        "_deu/a/as/Asterix/01 - Der Gallier.cbz",
+        b"no name of its own",
+    );
+    let p = lib.plan(Source::Loose);
+    let names: Vec<&str> = p.plan.items.iter().map(|i| i.book.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["024 - Donald geht ein Licht auf.cbz", "025 - Donald 🦸.cbz"]
+    );
+    let deu = p
+        .plan
+        .branches
+        .iter()
+        .position(|b| b.name == "_deu")
+        .unwrap();
+    for i in &p.plan.items {
+        assert_eq!(i.branch, Some(deu));
+        assert!(i.targets.iter().all(Option::is_none));
+    }
+    let give = |name: &str, books: &[&str]| SeriesOrder {
+        name: name.into(),
+        books: books
+            .iter()
+            .map(|b| FileBook {
+                book_id: id(&p, b),
+                branch: deu,
+            })
+            .collect(),
+    };
+    let orders = |series: Vec<SeriesOrder>| Orders {
+        series,
+        ..no_orders()
+    };
+    // no name, no book, a book twice, one that is not in the plan
+    let twice = [names[0], names[0]];
+    for bad in [
+        give(" . ", &names),
+        give("Donald", &[]),
+        give("Donald", &twice),
+        give(&"x".repeat(MAX_SERIES_NAME + 1), &names),
+    ] {
+        assert!(check(&p, &orders(vec![bad])).is_err());
+    }
+    // a name is one folder, whatever is in it; one that is there is found
+    let out = run(
+        &lib,
+        &p,
+        &orders(vec![
+            give("../Donald / Duck", &names[..1]),
+            give("die asterix", &names[1..]),
+        ]),
+    );
+    assert_eq!(out.filed.len(), 2, "{out:?}");
+    assert!(lib.has("_deu/d/do/Donald Duck/024 - Donald geht ein Licht auf.cbz"));
+    assert!(lib.has("_deu/a/as/Asterix/025 - Donald 🦸.cbz"));
+    assert!(!lib.has("_deu/_/__/024 - Donald geht ein Licht auf"));
+}
+
+/// After grouping there are no empty folders (E10); they go first, so that a book can move into
+/// a folder of that name.
+#[test]
+fn grouping_removes_empty_folders() {
+    let lib = Lib::new();
+    lib.write(
+        "_deu/g/go/godzilla 01 carlsen/godzilla_01__carlsen___1998.cbz",
+        b"1",
+    );
+    lib.write(
+        "_deu/g/go/godzilla 02 carlsen/godzilla_02__carlsen___1998.cbz",
+        b"2",
+    );
+    for dir in ["_deu/g/go/godzilla/leer", "_deu/x/xy", "_Imports/leer"] {
+        fs::create_dir_all(lib.base.join(dir)).unwrap();
+    }
+    let p = lib.plan(Source::Loose);
+    assert_eq!(p.plan.folders, ["_deu/g/go/godzilla", "_deu/x"]);
+    assert_eq!(p.plan.items.len(), 2);
+    let out = run(&lib, &p, &as_suggested(&p));
+    assert_eq!((out.filed.len(), out.folders_left), (2, 0), "{out:?}");
+    // the two with a folder in each, and the two of the volumes
+    assert_eq!(out.folders_removed, 6);
+    assert!(lib.has("_deu/g/go/godzilla/godzilla_01__carlsen___1998.cbz"));
+    assert!(!lib.has("_deu/x") && lib.has("_Imports/leer"));
+    // empty folders alone are something to do, too
+    fs::create_dir_all(lib.base.join("_eng/leer")).unwrap();
+    let p = lib.plan(Source::Loose);
+    assert!(p.plan.items.is_empty() && p.plan.merges.is_empty());
+    assert_eq!(run(&lib, &p, &no_orders()).folders_removed, 1);
+    // imports leave the library as it is
+    fs::create_dir_all(lib.base.join("_eng/leer")).unwrap();
+    assert!(lib.plan(Source::Imports).plan.folders.is_empty());
+}
+
+#[test]
+fn a_run_with_loose_books_can_be_taken_back() {
+    let lib = Lib::new();
+    let volume = "_deu/g/go/godzilla 01 carlsen/godzilla_01__carlsen___1998";
+    lib.write(&format!("{volume}.cbz"), b"1");
+    lib.write(&format!("{volume}.jpg"), b"jpg");
+    lib.write(
+        "_deu/g/go/godzilla 02 carlsen/godzilla_02__carlsen___1998.cbz",
+        b"2",
+    );
+    lib.write("_deu/b/be/Betty & Dodge/Betty & Dodge 07.cbz", b"7");
+    lib.write("_deu/b/be/Betty und Dodge/Betty_und_Dodge_01.cbz", b"b1");
+    lib.write("_deu/b/be/Betty und Dodge/Betty_und_Dodge_02.cbz", b"b2");
+    let before = lib.tree();
+    // nothing to take back yet
+    let p = lib.plan(Source::Loose);
+    assert_eq!(p.plan.last, None);
+    assert!(
+        lib.plan_for(Source::Loose, None, true)
+            .plan
+            .items
+            .is_empty()
+    );
+    assert_eq!(run(&lib, &p, &with_merges(&p, &[])).filed.len(), 3);
+    let after = lib.tree();
+    assert_ne!(after, before);
+    let p = lib.plan(Source::Loose);
+    let last = LastBooks {
+        books: 3,
+        started_ms: 7,
+    };
+    assert_eq!(p.plan.last, Some(last));
+    // whole folders know nothing of it
+    let undo = lib.plan_for(Source::Loose, None, true);
+    assert!(undo.plan.undo && undo.plan.merges.is_empty() && undo.plan.folders.is_empty());
+    assert_eq!(
+        goes(&undo, "Betty & Dodge 07.cbz"),
+        "+_deu/b/be/Betty & Dodge"
+    );
+    // one is somewhere else by now, one place is taken
+    let out = run(&lib, &undo, &as_suggested(&undo));
+    assert_eq!((out.filed.len(), out.skipped.len()), (3, 0), "{out:?}");
+    assert_eq!(lib.tree(), before);
+}
+
+#[test]
+fn a_book_whose_old_place_is_taken_stays_when_a_run_is_taken_back() {
+    let lib = Lib::new();
+    for n in ["07", "08"] {
+        lib.write(&format!("_deu/b/be/Betty & Dodge/{n}.cbz"), n.as_bytes());
+    }
+    for n in ["01", "02", "03"] {
+        lib.write(&format!("_deu/b/be/Betty und Dodge/{n}.cbz"), n.as_bytes());
+    }
+    let p = lib.plan(Source::Loose);
+    assert_eq!(run(&lib, &p, &with_merges(&p, &[])).filed.len(), 2);
+    lib.write("_deu/b/be/Betty & Dodge/07.cbz", b"new");
+    fs::remove_file(lib.base.join("_deu/b/be/Betty und Dodge/08.cbz")).unwrap();
+    let undo = lib.plan_for(Source::Loose, None, true);
+    assert_eq!(undo.plan.items.len(), 1);
+    assert!(undo.plan.items[0].targets[0].as_ref().unwrap().taken);
+    let out = run(&lib, &undo, &as_suggested(&undo));
+    assert_eq!(out.skipped.len(), 1);
+    assert!(lib.has("_deu/b/be/Betty und Dodge/07.cbz"));
+}
+
+/// What cannot be written down cannot be taken back: nothing moves.
+#[cfg(unix)]
+#[test]
+fn without_a_journal_no_loose_book_moves() {
+    let lib = Lib::new();
+    lib.write("_eng/The Boys 01 (Digital).cbz", b"3");
+    let p = lib.plan(Source::Loose);
+    let before = lib.tree();
+    fs::create_dir(lib.config()).unwrap();
+    fs::write(lib.config().join(journal::DIR_NAME), "x").unwrap();
+    let last = Mutex::new(None);
+    let mut writer = Writer::new(
+        &lib.config(),
+        Head {
+            version: journal::VERSION,
+            category: "cat".into(),
+            base: lib.base.to_string_lossy().into(),
+            kind: journal::Kind::Books,
+            area: String::new(),
+            shape: Shape::Series,
+            started_ms: 7,
+        },
+    );
+    apply(
+        &p,
+        &check(&p, &as_suggested(&p)).unwrap(),
+        &lib.setting(),
+        &[],
+        Some(&mut writer),
+        &|_, _, _| {},
+        &Control::default(),
+        &|e| *lock(&last) = Some(e),
+    );
+    assert!(matches!(
+        last.into_inner().unwrap(),
+        Some(FilingEvent::Failed { .. })
+    ));
+    assert_eq!(lib.tree(), before);
+}
+
+#[test]
+fn merges_are_only_what_the_plan_says() {
+    let lib = Lib::new();
+    lib.write("_deu/b/be/Betty & Dodge/07.cbz", b"7");
+    lib.write("_deu/b/be/Betty und Dodge/01.cbz", b"1");
+    lib.write("_deu/b/be/Betty und Dodge/02.cbz", b"2");
+    let p = lib.plan(Source::Loose);
+    let id = p.plan.merges[0].id.clone();
+    let of = |folders: Vec<String>| {
+        check(
+            &p,
+            &Orders {
+                folders,
+                ..no_orders()
+            },
+        )
+        .err()
+        .map(|e| e.code)
+    };
+    assert_eq!(of(vec![id.clone()]), None);
+    assert_eq!(of(vec!["x".into()]), Some(FsErrorCode::UnknownBook));
+    assert!(of(vec![id.clone(), id]).is_some());
+    assert!(of(vec![]).is_some(), "nothing to do");
+    // who wants no folders for series gets none put together
+    let flat = lib.plan_with(Source::Loose, Some(Shape::Flat));
+    assert!(flat.plan.merges.is_empty());
+}
+
 #[test]
 fn a_cancelled_run_leaves_the_rest_alone() {
     let lib = Lib::new();
@@ -969,6 +1384,8 @@ fn a_cancelled_run_leaves_the_rest_alone() {
         category_id: "cat",
         source: Source::Imports,
         shape: None,
+        undo: false,
+        last: None,
     };
     let cache = Mutex::new(DupCache::default());
     assert!(

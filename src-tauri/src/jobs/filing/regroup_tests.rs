@@ -122,6 +122,7 @@ fn go(lib: &Lib, p: &Prepared, orders: &Orders, stop: usize) -> Outcome {
                 version: journal::VERSION,
                 category: "cat".into(),
                 base: lib.base.to_string_lossy().into(),
+                kind: journal::Kind::Folders,
                 area: area.map_or(String::new(), |a| a.name.clone()),
                 shape: d.shape.unwrap(),
                 started_ms: 1,
@@ -297,6 +298,32 @@ fn a_place_that_is_taken_keeps_what_is_there() {
 }
 
 #[cfg(unix)]
+/// A new order leaves no empty folders (design 023 E10): they are named in the plan and go
+/// first, so that one in the way is none.
+#[test]
+fn empty_folders_go_with_a_new_order() {
+    let lib = shelf();
+    for dir in ["_deu/a/Asterix/leer", "_deu/x/xy", "_eng/leer"] {
+        fs::create_dir_all(lib.base.join(dir)).unwrap();
+    }
+    // only looking: nothing would go
+    assert!(ask(&lib, Some("_deu"), None, false).plan.folders.is_empty());
+    let p = ask(&lib, Some("_deu"), Some(Shape::Letters1), false);
+    // the other part of the library is not asked for
+    assert_eq!(p.plan.folders, ["_deu/a/Asterix", "_deu/x"]);
+    assert!(shown(&p).contains(&"_deu/a/as/Asterix → _deu/a/Asterix".to_owned()));
+    let out = run(&lib, &p);
+    assert!(out.skipped.is_empty(), "{:?}", out.skipped);
+    assert!(lib.has("_deu/a/Asterix/Asterix 01 (Ehapa).cbz"));
+    assert!(!lib.has("_deu/x") && lib.has("_eng/leer"));
+    assert!(ask(&lib, None, None, true).plan.folders.is_empty());
+    // … and nothing else to do is no reason to leave them
+    fs::create_dir_all(lib.base.join("_deu/y")).unwrap();
+    let p = ask(&lib, Some("_deu"), Some(Shape::Letters1), false);
+    assert!(shown(&p).is_empty());
+    assert_eq!(go(&lib, &p, &orders(Vec::new()), 9).folders_removed, 1);
+}
+
 #[test]
 fn every_folder_is_looked_at_again_right_before_it_moves() {
     use std::os::unix::fs::symlink;
@@ -480,6 +507,8 @@ fn orders_name_folders_of_the_plan_by_id_and_nothing_else() {
             category_id: "cat",
             source: Source::Loose,
             shape: None,
+            undo: false,
+            last: None,
         },
         &lib.setting(),
         library,
@@ -506,6 +535,7 @@ fn nothing_moves_that_cannot_be_written_down() {
             version: journal::VERSION,
             category: "cat".into(),
             base: lib.base.to_string_lossy().into(),
+            kind: journal::Kind::Folders,
             area: String::new(),
             shape: Shape::Letters1,
             started_ms: 1,

@@ -58,7 +58,9 @@ pub(in crate::app) fn finish(
 }
 
 fn planned(f: &Fixture, cat: &str, source: Source) -> Arc<Plan> {
-    match finish(f, |sink| f.core.start_filing_plan(cat, source, None, sink)) {
+    match finish(f, |sink| {
+        f.core.start_filing_plan(cat, source, None, false, sink)
+    }) {
         FilingEvent::Planned { plan } => plan,
         other => panic!("{other:?}"),
     }
@@ -77,6 +79,7 @@ fn file_all(plan: &Plan) -> Orders {
         groups: Vec::new(),
         discard: Discard::Delete,
         folders: Vec::new(),
+        series: Vec::new(),
     }
 }
 
@@ -95,7 +98,7 @@ fn without_an_import_folder_there_is_no_import() {
     let cat = saved.unwrap().categories[0].id.clone();
     std::fs::create_dir(f.lib.join("leer")).unwrap();
     for source in [Source::Imports, Source::Loose, Source::Empty] {
-        let r = f.core.start_filing_plan(&cat, source, None, quiet());
+        let r = f.core.start_filing_plan(&cat, source, None, false, quiet());
         assert_eq!(code(r), FsErrorCode::InvalidImportDir);
     }
     assert!(f.lib.join("leer").is_dir());
@@ -219,6 +222,7 @@ fn a_new_scan_under_another_name_replaces_the_old_book() {
         }],
         discard: Discard::Delete,
         folders: Vec::new(),
+        series: Vec::new(),
     };
     let end = finish(&f, |sink| f.core.start_filing(&plan.id, &orders, sink));
     let FilingEvent::Done { replaced, .. } = &end else {
@@ -269,6 +273,7 @@ fn empty_folders_are_removed_but_not_the_two_of_the_configuration() {
         groups: Vec::new(),
         discard: Discard::Delete,
         folders: Vec::new(),
+        series: Vec::new(),
     };
     let end = finish(&f, |sink| f.core.start_filing(&plan.id, &none, sink));
     let FilingEvent::Done {
@@ -296,7 +301,7 @@ fn an_import_folder_that_is_no_import_folder_is_refused() {
     f.core.save_categories(&all).unwrap();
     let r = f
         .core
-        .start_filing_plan(&cat, Source::Imports, None, quiet());
+        .start_filing_plan(&cat, Source::Imports, None, false, quiet());
     assert_eq!(code(r), FsErrorCode::InvalidImportDir);
     assert!(f.core.jobs.start(job::KIND).is_ok(), "nothing runs");
 }

@@ -121,10 +121,7 @@ const CODES: &[(&str, &str)] = &[
 /// A key without its blanks, except between two digits.
 fn tight(key: &str) -> String {
     let c: Vec<char> = key.chars().collect();
-    let digit = |i: Option<usize>| {
-        i.and_then(|i| c.get(i))
-            .is_some_and(|c| c.is_ascii_digit())
-    };
+    let digit = |i: Option<usize>| i.and_then(|i| c.get(i)).is_some_and(|c| c.is_ascii_digit());
     c.iter()
         .enumerate()
         .filter(|&(i, c)| *c != ' ' || digit(i.checked_sub(1)) && digit(Some(i + 1)))
@@ -396,6 +393,33 @@ pub fn list_number(file_name: &str) -> Option<&str> {
         && rest.starts_with(char::is_alphanumeric)
         && file_name.to_lowercase().contains("scanlation");
     is_one.then_some(number)
+}
+
+/// `024 - Donald geht ein Licht auf`, the book and its folder: a number and a title, and no word
+/// of what series that is.
+pub fn is_only_numbered(folder: &str, file_name: &str) -> bool {
+    let of = |name: &str| {
+        let named = parse(name);
+        let text = named.series.filter(|_| named.number_first)?;
+        text.chars()
+            .any(char::is_alphabetic)
+            .then(|| named.words.into_iter().next())?
+    };
+    // as a file name: the last dot of a folder is no extension
+    let number = of(&format!("{folder}.cbz"));
+    number.is_some() && number == of(file_name)
+}
+
+impl Named {
+    /// As if a file said nothing but its series.
+    pub fn of_series(series: &str) -> Named {
+        Named {
+            series: Some(series.to_owned()),
+            text: series.to_owned(),
+            words: words(series),
+            ..Named::default()
+        }
+    }
 }
 
 /// Takes the file name of a book apart.
@@ -675,10 +699,22 @@ mod tests {
     #[test]
     fn numbers_come_in_many_forms() {
         for (name, want, number) in [
-            ("Vicar Collection -01- 1971-1973.cbr", "Vicar Collection", "1"),
+            (
+                "Vicar Collection -01- 1971-1973.cbr",
+                "Vicar Collection",
+                "1",
+            ),
             ("Civil War II 1v8 (Panini 2017).cbr", "Civil War II", "1"),
-            ("Batman - Dark Knight III 08v09(Panini).cbr", "Batman - Dark Knight III", "8"),
-            ("198-Usagi Yojimbo 153 (Scanlation) (198) (2016).cbr", "Usagi Yojimbo", "153"),
+            (
+                "Batman - Dark Knight III 08v09(Panini).cbr",
+                "Batman - Dark Knight III",
+                "8",
+            ),
+            (
+                "198-Usagi Yojimbo 153 (Scanlation) (198) (2016).cbr",
+                "Usagi Yojimbo",
+                "153",
+            ),
             ("Schwermetall Nr.167 168.cbr", "Schwermetall", "167"),
         ] {
             let n = parse(name);
@@ -703,7 +739,31 @@ mod tests {
         }
         // one book without another number
         let n = parse("368-Denaeus (Scanlation #368) (2017).cbr");
-        assert_eq!((n.series.as_deref(), n.number_first), (Some("Denaeus"), false));
+        assert_eq!(
+            (n.series.as_deref(), n.number_first),
+            (Some("Denaeus"), false)
+        );
+    }
+
+    #[test]
+    fn a_number_and_a_title_are_no_series() {
+        for (folder, file) in [
+            ("024 - Donald geht aus", "024 - Donald geht aus.cbr"),
+            ("024", "024 - Donald.cbr"),
+            ("12 Der Zirkus", "012 - Der Zirkus (Ehapa).cbr"),
+        ] {
+            let want = folder != "024";
+            assert_eq!(is_only_numbered(folder, file), want, "{folder}/{file}");
+        }
+        for (folder, file) in [
+            ("Asterix", "01 - Der Gallier.cbr"),
+            ("100 Bullets", "100 Bullets 01.cbr"),
+            ("300", "300.cbr"),
+            ("024 - Donald", "025 - Donald.cbr"),
+            ("Asterix 01", "Asterix 01.cbr"),
+        ] {
+            assert!(!is_only_numbered(folder, file), "{folder}/{file}");
+        }
     }
 
     #[test]

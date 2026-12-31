@@ -1,8 +1,8 @@
-//! What the last new order of a category moved (design 022): one file per category in the config
+//! What the last run through a category moved – folders (design 022) or books (023): one file per category in the config
 //! folder, `<config>/regroup/<fnv64 of the category id>.jsonl`, so that it can be taken back –
 //! also after a restart, a crash or an update.
 //!
-//! - A line is written **before** a folder moves. A line too many costs nothing: a folder that is
+//! - A line is written **before** something moves. A line too many costs nothing: a folder that is
 //!   not at its new place has nothing to be taken back. A line too few would.
 //! - The file of the run before goes only when the first folder of a new one is about to move.
 //! - A run that was stopped (or died) is not over: the next one with the same aim goes on in its
@@ -24,6 +24,17 @@ pub const MAX_BYTES: u64 = 64 << 20;
 /// Lines written until the disk is asked to keep them.
 const SYNC_EVERY: usize = 50;
 
+/// What a run moved.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    /// Whole folders of series (design 022).
+    #[default]
+    Folders,
+    /// Books into the folders of their series (design 023).
+    Books,
+}
+
 /// What a run was about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,13 +43,15 @@ pub struct Head {
     pub category: String,
     /// The folder of the category; everything else is below it.
     pub base: String,
+    #[serde(default)]
+    pub kind: Kind,
     /// The top folder that was chosen; empty: all of the category.
     pub area: String,
     pub shape: Shape,
     pub started_ms: i64,
 }
 
-/// One folder: its folders below the category, before and after.
+/// One folder, or one book with its file name: where it is below the category, before and after.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Step {
     pub from: Vec<String>,
@@ -163,7 +176,11 @@ impl Writer {
         Writer {
             file: file_of(config, &head.category),
             goes_on: last.is_some_and(|j| {
-                !j.ended && j.head.area == head.area && j.head.shape == head.shape
+                !j.ended
+                    && j.head.kind == head.kind
+                    // where new folders go does not matter to books that are taken back
+                    && (head.kind == Kind::Books
+                        || (j.head.area == head.area && j.head.shape == head.shape))
             }),
             head,
             out: None,
@@ -228,6 +245,7 @@ mod tests {
             version: VERSION,
             category: "c1".into(),
             base: "/lib/Größe".into(),
+            kind: Kind::Folders,
             area: area.into(),
             shape,
             started_ms: 5,
@@ -306,6 +324,32 @@ mod tests {
         let mut w = Writer::new(dir.path(), head("", Shape::Letters2));
         w.will_move(&all[0]).unwrap();
         assert_eq!(load(dir.path()).unwrap().steps, all[..1]);
+    }
+
+    /// Books and folders are two aims (design 023 E11), and a file of 1.6 is about folders.
+    #[test]
+    fn a_run_with_books_is_another_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let books = |shape| Head {
+            kind: Kind::Books,
+            ..head("", shape)
+        };
+        let mut w = Writer::new(dir.path(), head("", Shape::Series));
+        w.will_move(&step("a/ab", "ab")).unwrap();
+        let file = file_of(dir.path(), "c1");
+        let old = fs::read_to_string(&file).unwrap();
+        fs::write(&file, old.replace("\"kind\":\"folders\",", "")).unwrap();
+        assert_eq!(load(dir.path()).unwrap().head.kind, Kind::Folders);
+        // the stopped run with folders is not gone on with
+        let mut w = Writer::new(dir.path(), books(Shape::Series));
+        w.will_move(&step("b/1/1.cbz", "b/1.cbz")).unwrap();
+        assert_eq!(load(dir.path()).unwrap().steps.len(), 1);
+        // … the one with books is, whatever new folders look like
+        let mut w = Writer::new(dir.path(), books(Shape::Letters1));
+        w.will_move(&step("b/2/2.cbz", "b/2.cbz")).unwrap();
+        w.end();
+        let there = load(dir.path()).unwrap();
+        assert_eq!((there.steps.len(), there.head.kind), (2, Kind::Books));
     }
 
     #[test]

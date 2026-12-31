@@ -27,6 +27,9 @@ pub struct Same {
     pub sure: bool,
 }
 
+/// Words of one small letter; any other one was cut off (`Al s Baby`, `Ardale n`).
+const LETTERS: &[&str] = &["a", "e", "o", "y", "à"];
+
 struct Shelf {
     path: Vec<String>,
     books: usize,
@@ -66,6 +69,15 @@ fn is_damaged(name: &str) -> bool {
         return true;
     }
     let words: Vec<&str> = name.split_whitespace().collect();
+    let cut_off = |w: &&str| {
+        let mut letters = w.chars();
+        letters.next().is_some_and(char::is_lowercase)
+            && letters.next().is_none()
+            && !LETTERS.contains(w)
+    };
+    if words.iter().any(cut_off) {
+        return true;
+    }
     words.windows(2).any(|w| {
         let small = w[1].to_lowercase();
         let lower = w[1].chars().all(char::is_lowercase);
@@ -112,7 +124,10 @@ impl Branch {
         for s in shelves {
             // the folders of single volumes: their books are loose
             if !self.volumes.contains(&s.path.join("/")) {
-                by_key.entry(name::series_key(s.name())).or_default().push(s);
+                by_key
+                    .entry(name::series_key(s.name()))
+                    .or_default()
+                    .push(s);
             }
         }
         // one per series, with all of its books
@@ -148,7 +163,10 @@ fn suggest(all: &[Shelf], out: &mut Vec<Same>) {
         }
     }
     let mut pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
-    for alike in marked.values().filter(|v| (2..=MAX_ALIKE).contains(&v.len())) {
+    for alike in marked
+        .values()
+        .filter(|v| (2..=MAX_ALIKE).contains(&v.len()))
+    {
         for (n, &a) in alike.iter().enumerate() {
             pairs.extend(alike[n + 1..].iter().map(|&b| (a.min(b), a.max(b))));
         }

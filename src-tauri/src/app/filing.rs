@@ -5,15 +5,18 @@
 //! The last plan stays here with its paths; a browser gets it without them and names it by its
 //! id. It is carried out once.
 
+use super::regroup::Follow;
 use super::{AppCore, Category, cover_suffixes, lock};
 use crate::duplicates::cache::DupCache;
 use crate::duplicates::cache::store::{self, Limits, Store};
 use crate::duplicates::{fingerprint, move_dir};
 use crate::error::{FsError, FsErrorCode};
+use crate::filing::journal::Kind;
 use crate::filing::layout::Shape;
 use crate::jobs::filing::{self as job, FilingEvent, Orders, Plan, Prepared, Setting, Source};
 use crate::jobs::{Alive, Broadcast, Control, books_of, dedupe};
 use crate::model::BookEntry;
+use crate::platform::FileStamp;
 use crate::scan::book_id;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -132,16 +135,18 @@ impl AppCore {
     }
 
     /// Makes a plan in the background (E7): it changes nothing. The end is `planned` with the
-    /// plan, which [`Self::start_filing`] carries out.
+    /// plan, which [`Self::start_filing`] carries out. `undo`: the last run backwards, of loose
+    /// books only (design 023 E11).
     pub fn start_filing_plan(
         self: &Arc<Self>,
         category_id: &str,
         source: Source,
         shape: Option<Shape>,
+        undo: bool,
         sink: job::Sink,
     ) -> Result<String, FsError> {
         if source == Source::Regroup {
-            return self.start_regroup_plan(category_id, None, shape, false, sink);
+            return self.start_regroup_plan(category_id, None, shape, undo, sink);
         }
         let category = self.find_category(category_id)?;
         let folders = self.filing_folders(&category)?;
@@ -172,11 +177,14 @@ impl AppCore {
                 Some(title)
             };
             let allowed = me.registry.allows_many();
+            let last = me.last_run(&category).filter(|_| source == Source::Loose);
             let request = job::Request {
                 id,
                 category_id: &category.id,
                 source,
                 shape,
+                undo,
+                last: last.as_ref(),
             };
             let setting = folders.setting(&category.book_extensions, &allowed);
             let made = job::plan(
@@ -284,6 +292,13 @@ impl AppCore {
             .map(|p| p.plan.clone())
     }
 
+    /// What the plan `plan_id` is about, while it is kept.
+    pub fn planned_source(&self, plan_id: &str) -> Option<Source> {
+        let kept = lock(&self.filing.plan);
+        let plan = kept.as_ref().filter(|p| p.plan.id == plan_id)?;
+        Some(plan.plan.source)
+    }
+
     /// Carries out what the user decided on the plan `plan_id` (E7–E12), once. `plan_expired`:
     /// it is not the last plan, or it was carried out.
     pub fn start_filing(
@@ -319,8 +334,21 @@ impl AppCore {
             }
             let suffixes = cover_suffixes(&category);
             let allowed = me.registry.allows_many();
+            // new books bring nothing along but a position; everything that is known of a book
+            // of the library goes with it (design 023 E12)
+            let loose = prepared.plan.source == Source::Loose;
+            let follow =
+                loose.then(|| Mutex::new(Follow::new(me, &category, &folders.base, control)));
+            let shape = prepared.plan.branches.first().map(|b| b.shape);
+            let mut writer = (loose && !prepared.plan.undo).then(|| {
+                let shape = shape.unwrap_or(Shape::Series);
+                me.journal_of(&category, Kind::Books, "", shape)
+            });
             let paths: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
-            let moved = |from: &Path, to: &Path| {
+            let moved = |from: &Path, to: &Path, before: Option<&FileStamp>| {
+                if let Some(follow) = &follow {
+                    return lock(follow).book(from, to, before);
+                }
                 let id = |p: &Path| book_id(&p.to_string_lossy());
                 lock(&paths).push((id(from), id(to)));
             };
@@ -331,6 +359,7 @@ impl AppCore {
                 &checked,
                 &folders.setting(&category.book_extensions, &allowed),
                 &suffixes,
+                writer.as_mut(),
                 &moved,
                 control,
                 &|e| match e {
@@ -339,6 +368,12 @@ impl AppCore {
                 },
             );
             me.positions_follow(&lock(&paths));
+            if let Some(follow) = &follow {
+                lock(follow).save(true);
+            }
+            if prepared.plan.undo {
+                me.strike_off_what_is_back(&category);
+            }
             if let Some(end) = lock(&last).take() {
                 send(end);
             }

@@ -71,6 +71,27 @@ fn the_better_written_name_wins_over_the_fuller_folder() {
 }
 
 #[test]
+fn a_letter_on_its_own_was_part_of_a_word() {
+    assert_eq!(
+        found(&[
+            "a/al/Al s Baby/Al s Baby 1.cbr",
+            "a/al/Al s Baby/Al s Baby 2.cbr",
+            "a/al/Als Baby/Als Baby 3.cbr",
+            "d/da/Daredevil v 4/Daredevil v 4 017.cbr",
+            "d/da/Daredevil v4/Daredevil v4 016.cbr",
+            // words of one letter there are
+            "o/on/Once Upon a Time/Once Upon a Time 1.cbr",
+            "o/on/OnceUpon a Time/OnceUpon a Time 2.cbr",
+        ]),
+        [
+            "a/al/Al s Baby → a/al/Als Baby (2)",
+            "d/da/Daredevil v 4 → d/da/Daredevil v4 (1)",
+            "o/on/OnceUpon a Time → o/on/Once Upon a Time (1)",
+        ]
+    );
+}
+
+#[test]
 fn what_only_looks_alike_is_a_suggestion() {
     assert_eq!(
         found(&[
@@ -104,10 +125,7 @@ fn a_folder_goes_or_takes_others_never_both() {
         "a/ab/Abenteuerab/Abenteuerab 2.cbr",
         "a/ab/Abenteuerabc/Abenteuerabc 1.cbr",
     ]);
-    assert_eq!(
-        got,
-        ["a/ab/Abenteuerab → a/ab/Abenteuera (2)?"]
-    );
+    assert_eq!(got, ["a/ab/Abenteuerab → a/ab/Abenteuera (2)?"]);
 }
 
 #[test]

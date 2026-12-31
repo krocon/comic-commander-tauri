@@ -366,6 +366,21 @@ impl DupCache {
         true
     }
 
+    /// As [`Self::follow`] for a file that was renamed itself, which changes its ctime: what is
+    /// known goes along only if it was true right `before`.
+    pub fn follow_renamed(&mut self, from: &str, to: &str, before: &Key, now: &Key) -> bool {
+        if self.mine.get(from).is_some_and(|slot| slot.key != *before) {
+            self.mine.remove(from);
+            self.changed.remove(from);
+            return false;
+        }
+        let followed = self.follow(from, to);
+        if let Some(slot) = self.mine.get_mut(to).filter(|_| followed) {
+            slot.key = *now;
+        }
+        followed
+    }
+
     fn slot(&mut self, path: &str, key: &Key) -> &mut Slot {
         let empty = || Slot {
             key: *key,
@@ -463,6 +478,23 @@ mod tests {
         // and it is written
         let changed: Vec<String> = c.take_changed().into_iter().map(|c| c.0).collect();
         assert_eq!(changed, ["/lib/x.cbz"]);
+    }
+
+    /// Renaming a file changes its ctime, renaming a folder above it does not (design 023).
+    #[test]
+    fn a_file_that_was_renamed_itself_has_another_state_then() {
+        let mut c = DupCache::default();
+        let now = Key {
+            ctime_ns: Some(9),
+            ..key(1)
+        };
+        c.update("/a/x.cbz", &key(1), |e| e.partial = Some([1; 32]));
+        c.update("/a/y.cbz", &key(2), |e| e.partial = Some([2; 32]));
+        assert!(c.follow_renamed("/a/x.cbz", "/x.cbz", &key(1), &now));
+        assert_eq!(c.get("/x.cbz", &now).unwrap().partial, Some([1; 32]));
+        // it had been changed before it was renamed: nothing is known of it
+        assert!(!c.follow_renamed("/a/y.cbz", "/y.cbz", &key(3), &now));
+        assert_eq!((c.get("/y.cbz", &now), c.len()), (None, 1));
     }
 
     #[test]

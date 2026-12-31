@@ -8,7 +8,7 @@
 //! ([`crate::filing::empty`]).
 
 use super::*;
-use crate::filing::journal::{Journal, Writer};
+use crate::filing::journal::{Journal, Kind, Writer};
 use crate::filing::layout::regroup::{Disk, Move};
 use std::cell::{Cell, RefCell};
 
@@ -108,6 +108,8 @@ struct OnDisk<'a> {
     seen: Cell<usize>,
     /// Letter folders that lead into one set aside, asked once each.
     aside: RefCell<HashMap<Vec<String>, bool>>,
+    /// Empty folders, which are gone before anything moves.
+    empty: HashSet<PathBuf>,
 }
 
 impl OnDisk<'_> {
@@ -125,7 +127,9 @@ impl Disk for OnDisk<'_> {
         self.seen.set(self.seen.get() + 1);
         self.progress
             .tell(Step::Planning, self.seen.get(), 0, None, false);
-        is_there(&self.path(folders))
+        let path = self.path(folders);
+        let goes = |p: &Path| p.starts_with(self.setting.base) && self.empty.contains(p);
+        is_there(&path) && !path.ancestors().any(goes)
     }
 
     fn aside(&self, folders: &[String]) -> bool {
@@ -188,19 +192,32 @@ pub fn plan(
         })
         .collect();
     let area = areas.iter().position(|a| Some(a.id.as_str()) == ask.area);
+    let shape = ask
+        .shape
+        .filter(|_| !ask.undo && (ask.area.is_none() || area.is_some()));
+    // only where something is put in order, and never when that is taken back
+    let folders = if shape.is_some() {
+        let top = area.map_or(setting.base.to_path_buf(), |a| {
+            setting.base.join(&areas[a].name)
+        });
+        empty_folders(&top, setting, &mut plan, &progress)?
+    } else {
+        Vec::new()
+    };
     let on_disk = OnDisk {
         setting,
         progress: &progress,
         seen: Cell::default(),
         aside: RefCell::default(),
+        empty: folders.iter().cloned().collect(),
     };
     // a last run nothing of which is where it was put has nothing to be taken back
-    let last = last.filter(|j| j.steps.iter().any(|s| is_there(&on_disk.path(&s.to))));
+    let last = last
+        .filter(|j| j.head.kind == Kind::Folders)
+        .filter(|j| j.steps.iter().any(|s| is_there(&on_disk.path(&s.to))));
     let mut out = RegroupPlan {
         area: area.map(|a| areas[a].id.clone()),
-        shape: ask
-            .shape
-            .filter(|_| !ask.undo && (ask.area.is_none() || area.is_some())),
+        shape,
         undo: ask.undo,
         last: last.map(|j| LastRun {
             folders: j.steps.len(),
@@ -244,13 +261,9 @@ pub fn plan(
     }
     plan.regroup = Some(out);
     Ok(Prepared {
-        plan: Arc::new(plan),
-        base: setting.base.to_path_buf(),
-        source: setting.base.to_path_buf(),
-        targets: Vec::new(),
-        folders: Vec::new(),
-        stay: Vec::new(),
+        folders,
         steps,
+        ..Prepared::new(plan, setting)
     })
 }
 
@@ -320,7 +333,7 @@ fn carry_out(
     let rel: PathBuf = step.to.iter().collect();
     let from = setting.base.join(step.from.iter().collect::<PathBuf>());
     let to = setting.base.join(&rel);
-    let no = |code: FsErrorCode| Err(Refusal::Folder(code));
+    let no = |code: FsErrorCode| Err(Refusal::This(code));
     match fs::symlink_metadata(&from) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return no(FsErrorCode::NotFound),
         Ok(meta) if meta.is_dir() => {}
@@ -340,9 +353,7 @@ fn carry_out(
         return no(FsErrorCode::AlreadyExists);
     }
     if let Some(journal) = journal {
-        journal
-            .will_move(step)
-            .map_err(|e| Refusal::Journal(FsError::new(FsErrorCode::Io, e.to_string(), None)))?;
+        write_down(journal, step)?;
     }
     // an error, and yet it is there – where nothing was a moment ago: a part of it went, see below
     if let Err(e) = move_dir::carry_folder(setting.base, &rel, &from)
@@ -354,13 +365,6 @@ fn carry_out(
         return no(e.code);
     }
     Ok(is_there(&from) && !move_dir::carry_rest(&from, &to))
-}
-
-enum Refusal {
-    /// This folder stays.
-    Folder(FsErrorCode),
-    /// Nothing may move any more: it could not be taken back.
-    Journal(FsError),
 }
 
 /// The letter folders above `step.from` that its new place does not share, deepest first, and
@@ -394,14 +398,31 @@ pub fn apply(
         });
     };
     let progress = Progress::new(control, sink);
-    let total = checked.folders.len();
+    let empties = &prepared.folders;
+    let total = empties.len() + checked.folders.len();
     let (mut filed, mut skipped, mut failed) = (Vec::new(), Vec::new(), None);
     let mut letters: HashSet<(&[String], &[String])> = HashSet::new();
     progress.tell(Step::Filing, 0, total, None, true);
-    for (done, &i) in checked.folders.iter().enumerate() {
-        if !go_on(control, &|| {
+    let on = |done| {
+        go_on(control, &|| {
             progress.tell(Step::Filing, done, total, None, true)
-        }) {
+        })
+    };
+    // before the others: one of them may get a folder of that name (design 023 E10)
+    let (mut folders_removed, mut folders_left) = (0, 0);
+    for (done, dir) in empties.iter().enumerate() {
+        if !on(done) {
+            break;
+        }
+        match empty::remove(dir, &setting.keep) {
+            Ok(0) | Err(_) => folders_left += 1,
+            Ok(n) => folders_removed += n,
+        }
+        progress.tell(Step::Filing, done + 1, total, None, false);
+    }
+    for (done, &i) in checked.folders.iter().enumerate() {
+        let done = empties.len() + done;
+        if !on(done) {
             break;
         }
         let (step, id) = (&prepared.steps[i], &shown[i].id);
@@ -422,7 +443,7 @@ pub fn apply(
                     filed.push(id.clone());
                 }
             }
-            Err(Refusal::Folder(code)) => skip(code),
+            Err(Refusal::This(code)) => skip(code),
             Err(Refusal::Journal(error)) => {
                 failed = Some(error);
                 break;
@@ -432,10 +453,10 @@ pub fn apply(
     let mut letters: Vec<_> = letters.into_iter().collect();
     letters.sort_by_key(|(dir, _)| std::cmp::Reverse(dir.len()));
     let path = |folders: &[String]| setting.base.join(folders.iter().collect::<PathBuf>());
-    let folders_removed = letters
+    folders_removed += letters
         .into_iter()
         .map(|(dir, stays)| empty::remove_up(&path(stays), &path(dir), &setting.keep))
-        .sum();
+        .sum::<usize>();
     if let Some(error) = failed {
         return sink(FilingEvent::Failed { error });
     }
@@ -443,14 +464,14 @@ pub fn apply(
     if let Some(journal) = journal.filter(|_| !cancelled) {
         journal.end();
     }
-    progress.tell(Step::Filing, filed.len(), total, None, true);
+    progress.tell(Step::Filing, empties.len() + filed.len(), total, None, true);
     sink(FilingEvent::Done {
         filed,
         replaced: Vec::new(),
         discarded: Vec::new(),
         skipped,
         folders_removed,
-        folders_left: 0,
+        folders_left,
         covers_left: 0,
         cancelled,
     });

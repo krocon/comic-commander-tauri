@@ -294,14 +294,16 @@ struct FilingPlan {
     /// only what is there is looked at.
     #[serde(default)]
     layout: Option<Shape>,
-    /// `regroup` only: the id of a top folder, and whether the last run is taken back.
+    /// `regroup` only: the id of a top folder.
     #[serde(default)]
     area: Option<String>,
+    /// `regroup` and `loose`: the last run is taken back.
     #[serde(default)]
     undo: bool,
 }
 
-/// Books and folders by id and branches by number: no path, no folder name.
+/// Books and folders by id and branches by number: no path. The one name in it, that of a
+/// series, becomes one folder where the order of the library has it (design 023 E8).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Filing {
@@ -311,6 +313,8 @@ struct Filing {
     discard: filing::Discard,
     #[serde(default)]
     folders: Vec<String>,
+    #[serde(default)]
+    series: Vec<filing::SeriesOrder>,
 }
 
 /// One line in the log per run that changed something – no path, no title.
@@ -597,7 +601,7 @@ pub async fn command(
                     let area = a.area.as_deref();
                     return core.start_regroup_plan(&a.category_id, area, a.layout, a.undo, sink);
                 }
-                core.start_filing_plan(&a.category_id, a.source, a.layout, sink)
+                core.start_filing_plan(&a.category_id, a.source, a.layout, a.undo, sink)
             })
             .await
         }
@@ -612,8 +616,10 @@ pub async fn command(
                 groups: a.groups,
                 discard: a.discard,
                 folders: a.folders,
+                series: a.series,
             };
-            let folders = !orders.folders.is_empty();
+            let plan = core.planned_source(&a.plan_id);
+            let folders = plan == Some(filing::Source::Regroup);
             stream(&server, move |out| {
                 core.start_filing(
                     &a.plan_id,
@@ -1794,6 +1800,121 @@ mod tests {
         let r = post("start_filing", order(&back, folder["id"].clone()));
         done_of(&frames(t.send(with_password(r, "s3cret")).await).await);
         assert!(t.lib.join("_deu/a/as/Asterix").is_dir());
+    }
+
+    /// Design 023: folders of one series, a series by hand, and back again.
+    #[tokio::test]
+    async fn folders_of_one_series_are_put_together_by_id() {
+        let (t, cat) = importing_server().await;
+        let write = |rel: &str| {
+            let path = t.lib.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, rel).unwrap();
+        };
+        write("_deu/b/be/Betty & Dodge/Betty & Dodge 07.cbz");
+        write("_deu/b/be/Betty und Dodge/Betty_und_Dodge_01.cbz");
+        write("_deu/b/be/Betty und Dodge/Betty_und_Dodge_02.cbz");
+        write("_deu/_/__/024 - Donald/024 - Donald.cbz");
+        std::fs::create_dir_all(t.lib.join("_deu/x/xy")).unwrap();
+        let plan = async |undo: bool| {
+            let ask = json!({ "categoryId": cat, "source": "loose", "undo": undo });
+            let r = post("start_filing_plan", ask);
+            let all = frames(t.send(with_password(r, "s3cret")).await).await;
+            all.iter().find(|(_, d)| d["kind"] == "planned").unwrap().1["plan"].clone()
+        };
+        let first = plan(false).await;
+        let merge = &first["merges"][0];
+        assert_eq!(
+            json!([
+                merge["from"],
+                merge["to"],
+                merge["books"],
+                merge["taken"],
+                merge["sure"]
+            ]),
+            json!([
+                "_deu/b/be/Betty & Dodge",
+                "_deu/b/be/Betty und Dodge",
+                1,
+                0,
+                true
+            ])
+        );
+        assert_eq!(first["folders"], json!(["_deu/x"]));
+        assert_eq!(
+            (&first["last"], &first["undo"]),
+            (&Value::Null, &json!(false))
+        );
+        let donald = &first["items"][0];
+        assert_eq!(donald["targets"], json!([null]));
+        let order = |more: Value| {
+            let mut o = json!({ "planId": first["id"], "discard": "delete", "groups": [],
+                "file": [] });
+            for (k, v) in more.as_object().unwrap() {
+                o[k] = v.clone();
+            }
+            o
+        };
+        let books = json!([{ "bookId": donald["book"]["id"], "branch": 0 }]);
+        for (more, expected) in [
+            (json!({ "folders": ["_deu/b/be/Betty & Dodge"] }), 404),
+            (
+                json!({ "series": [{ "name": "../..", "books": books }] }),
+                409,
+            ),
+            (
+                json!({ "series": [{ "name": "x", "books": books, "dir": "/" }] }),
+                400,
+            ),
+            (json!({ "series": [{ "books": books }] }), 400),
+        ] {
+            let (status, e) = t.call_as("s3cret", "start_filing", order(more)).await;
+            assert_eq!(status.as_u16(), expected, "{e}");
+        }
+        let all = order(json!({ "folders": [merge["id"]],
+            "series": [{ "name": "Donald Duck", "books": books }] }));
+        let r = post("start_filing", all);
+        let done = done_of(&frames(t.send(with_password(r, "s3cret")).await).await);
+        assert_eq!(done["filed"].as_array().unwrap().len(), 2, "{done}");
+        assert!(
+            t.lib
+                .join("_deu/b/be/Betty und Dodge/Betty & Dodge 07.cbz")
+                .is_file()
+        );
+        assert!(
+            t.lib
+                .join("_deu/d/do/Donald Duck/024 - Donald.cbz")
+                .is_file()
+        );
+        assert!(!t.lib.join("_deu/x").exists() && !t.lib.join("_deu/_").exists());
+        assert_eq!(plan(false).await["last"]["books"], 2);
+        let back = plan(true).await;
+        assert_eq!(
+            (&back["undo"], back["items"].as_array().unwrap().len()),
+            (&json!(true), 2)
+        );
+        let file: Vec<Value> = back["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| json!({ "bookId": i["book"]["id"], "branch": 0 }))
+            .collect();
+        let r = post(
+            "start_filing",
+            json!({ "planId": back["id"], "discard": "delete",
+            "groups": [], "file": file }),
+        );
+        done_of(&frames(t.send(with_password(r, "s3cret")).await).await);
+        assert!(
+            t.lib
+                .join("_deu/b/be/Betty & Dodge/Betty & Dodge 07.cbz")
+                .is_file()
+        );
+        assert!(
+            t.lib
+                .join("_deu/_/__/024 - Donald/024 - Donald.cbz")
+                .is_file()
+        );
     }
 
     #[test]

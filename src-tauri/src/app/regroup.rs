@@ -1,20 +1,22 @@
 //! Series folders into another order (design 022): what the job [`crate::jobs::filing::regroup`]
-//! needs of the app, and what must go along with a book that lies elsewhere – its reading
+//! needs of the app, and what must go along with a book that lies elsewhere – here and after
+//! loose books were grouped (023) – its reading
 //! position, its covers, what the duplicate search and the scan know of it. All of that hangs
 //! on the path; read anew for 100 000 books on a NAS it would take days.
 
 use super::filing::Folders;
 use super::{AppCore, Category, lock};
 use crate::categories::ThumbsDim;
-use crate::duplicates::cache::DupCache;
 use crate::duplicates::cache::store::{self, Limits, Store};
+use crate::duplicates::cache::{DupCache, Key};
 use crate::error::{FsError, FsErrorCode};
-use crate::filing::journal::{self, Head, Journal, Step, Writer};
+use crate::filing::journal::{self, Head, Journal, Kind, Step, Writer};
 use crate::filing::layout::Shape;
 use crate::jobs::filing::regroup::{self, Ask};
 use crate::jobs::filing::{self as job, Checked, FilingEvent, Prepared};
 use crate::jobs::{Control, books_of};
 use crate::model::BookEntry;
+use crate::platform::{FileStamp, file_stamp};
 use crate::scan::book_id;
 use crate::{paths, scan_cache};
 use std::collections::HashMap;
@@ -35,13 +37,14 @@ struct Shelf {
     books: Vec<BookEntry>,
     /// Old path → the book as it is listed from now on.
     moved: HashMap<String, BookEntry>,
-    /// Old and new path of what the duplicate search was not told yet.
-    news: Vec<(String, String)>,
+    /// Old and new path of what the duplicate search was not told yet; of a book that was
+    /// renamed itself, its state before and after.
+    news: Vec<(String, String, Option<(Key, Key)>)>,
     prints: Option<(Mutex<DupCache>, Store)>,
 }
 
-/// Takes what is known of the books along while their folders move.
-struct Follow<'a> {
+/// Takes what is known of the books along while they or their folders move.
+pub(super) struct Follow<'a> {
     core: &'a AppCore,
     base: &'a Path,
     /// All sizes of all categories.
@@ -52,7 +55,12 @@ struct Follow<'a> {
 
 impl<'a> Follow<'a> {
     /// `category` and every other one whose list may hold some of the same books.
-    fn new(core: &'a AppCore, category: &Category, base: &'a Path, control: &Control) -> Self {
+    pub(super) fn new(
+        core: &'a AppCore,
+        category: &Category,
+        base: &'a Path,
+        control: &Control,
+    ) -> Self {
         let mut dims: Vec<ThumbsDim> = Vec::new();
         let mut shelves = Vec::new();
         for c in core.current_categories().categories {
@@ -91,20 +99,38 @@ impl<'a> Follow<'a> {
         }
     }
 
+    /// A folder with all of its books.
     fn moved(&mut self, step: &Step, partly: bool) {
         let dir = |folders: &[String]| {
             let path = self.base.join(folders.iter().collect::<PathBuf>());
             format!("{}{MAIN_SEPARATOR}", path.to_string_lossy())
         };
-        let (from, to) = (dir(&step.from), dir(&step.to));
+        self.follow(&dir(&step.from), &dir(&step.to), partly, None);
+    }
+
+    /// One book (design 023 E12), and the state it was in right before.
+    pub(super) fn book(&mut self, from: &Path, to: &Path, before: Option<&FileStamp>) {
+        let now = file_stamp(to);
+        let states = before.and_then(Key::of).zip(now.as_ref().and_then(Key::of));
+        self.follow(
+            &from.to_string_lossy(),
+            &to.to_string_lossy(),
+            false,
+            states,
+        );
+    }
+
+    /// `from` ends with a separator: the books below it; else it is the one book.
+    fn follow(&mut self, from: &str, to: &str, partly: bool, states: Option<(Key, Key)>) {
+        let whole = from.ends_with(MAIN_SEPARATOR);
         let covers = self.core.covers();
         let mut ids = Vec::new();
         let mut names = Vec::new();
         for shelf in &mut self.shelves {
-            let start = shelf.books.partition_point(|b| b.path < from);
+            let start = shelf.books.partition_point(|b| b.path.as_str() < from);
             let books = shelf.books[start..]
                 .iter()
-                .take_while(|b| b.path.starts_with(&from));
+                .take_while(|b| b.path == from || (whole && b.path.starts_with(from)));
             for old in books {
                 let path = format!("{to}{}", &old.path[from.len()..]);
                 let place = Path::new(&path);
@@ -120,7 +146,7 @@ impl<'a> Follow<'a> {
                 let Some(rel_path) = paths::rel_display(base, place) else {
                     continue;
                 };
-                shelf.news.push((old.path.clone(), path.clone()));
+                shelf.news.push((old.path.clone(), path.clone(), states));
                 shelf.moved.insert(
                     old.path.clone(),
                     BookEntry {
@@ -141,7 +167,7 @@ impl<'a> Follow<'a> {
 
     /// Writes the lists and what the duplicate search knows. A cache that cannot be written
     /// costs time later on, nothing else.
-    fn save(&mut self, end: bool) {
+    pub(super) fn save(&mut self, end: bool) {
         let core = self.core;
         for shelf in self.shelves.iter_mut().filter(|s| !s.moved.is_empty()) {
             let c = &shelf.category;
@@ -169,8 +195,11 @@ impl<'a> Follow<'a> {
                     store::load(&core.dirs.cache, &c.id, &live, Limits::default());
                 (Mutex::new(prints), store)
             });
-            for (from, to) in shelf.news.drain(..) {
-                lock(&prints).follow(&from, &to);
+            for (from, to, states) in shelf.news.drain(..) {
+                match states {
+                    Some((before, now)) => lock(&prints).follow_renamed(&from, &to, &before, &now),
+                    None => lock(&prints).follow(&from, &to),
+                };
             }
             if end {
                 core.save_what_was_read(&prints, store, &listed);
@@ -223,7 +252,7 @@ impl AppCore {
                 },
                 &folders.setting(&category.book_extensions, &allowed),
                 &library,
-                me.last_regrouping(&category).as_ref(),
+                me.last_run(&category).as_ref(),
                 control,
                 send,
             );
@@ -231,9 +260,42 @@ impl AppCore {
         })
     }
 
-    fn last_regrouping(&self, category: &Category) -> Option<Journal> {
+    /// What the last run moved, folders or books.
+    pub(super) fn last_run(&self, category: &Category) -> Option<Journal> {
         let base = Path::new(&category.base_dir);
         journal::read(&self.dirs.config, &category.id, base)
+    }
+
+    /// Where a new run is written down.
+    pub(super) fn journal_of(
+        &self,
+        category: &Category,
+        kind: Kind,
+        area: &str,
+        shape: Shape,
+    ) -> Writer {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let head = Head {
+            version: journal::VERSION,
+            category: category.id.clone(),
+            base: category.base_dir.clone(),
+            kind,
+            area: area.to_owned(),
+            shape,
+            started_ms: now.map_or(0, |d| d.as_millis() as i64),
+        };
+        Writer::new(&self.dirs.config, head)
+    }
+
+    /// After a run was taken back: what is where it was before, or gone, cannot be taken back
+    /// again.
+    pub(super) fn strike_off_what_is_back(&self, category: &Category) {
+        let base = Path::new(&category.base_dir);
+        let there = |s: &Step| {
+            let place = base.join(s.to.iter().collect::<PathBuf>());
+            place.symlink_metadata().is_ok()
+        };
+        let _ = journal::retain(&self.dirs.config, &category.id, base, &there);
     }
 
     /// Carries out a checked plan; the last event comes when everything went along.
@@ -253,18 +315,10 @@ impl AppCore {
             .areas
             .iter()
             .find(|a| Some(&a.id) == plan.area.as_ref());
-        let mut writer = plan.shape.map(|shape| {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-            let head = Head {
-                version: journal::VERSION,
-                category: category.id.clone(),
-                base: category.base_dir.clone(),
-                area: area.map_or(String::new(), |a| a.name.clone()),
-                shape,
-                started_ms: now.map_or(0, |d| d.as_millis() as i64),
-            };
-            Writer::new(&self.dirs.config, head)
-        });
+        let area = area.map_or("", |a| a.name.as_str());
+        let mut writer = plan
+            .shape
+            .map(|shape| self.journal_of(category, Kind::Folders, area, shape));
         let allowed = self.registry.allows_many();
         let mut follow = Follow::new(self, category, &folders.base, control);
         let last = Mutex::new(None);
@@ -282,13 +336,7 @@ impl AppCore {
         );
         follow.save(true);
         if plan.undo {
-            // what is back where it was, or gone, cannot be taken back again
-            let there = |s: &Step| {
-                let place = folders.base.join(s.to.iter().collect::<PathBuf>());
-                place.symlink_metadata().is_ok()
-            };
-            let base = Path::new(&category.base_dir);
-            let _ = journal::retain(&self.dirs.config, &category.id, base, &there);
+            self.strike_off_what_is_back(category);
         }
         if let Some(end) = lock(&last).take() {
             send(end);
