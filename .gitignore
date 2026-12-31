@@ -31,3 +31,6 @@ Thumbs.db
 
 # Quell-PSD des Regals (24 MB, Prompt 015) – nur lokal, scripts/shelf-slices.py liest sie
 *.psd
+
+# Namensliste von Marcs Sammlung und die Vorschau des Umgruppierens – nur lokal, das Repo ist öffentlich
+/umgruppieren
