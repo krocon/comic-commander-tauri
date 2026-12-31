@@ -19,7 +19,7 @@ use crate::model::BookEntry;
 use crate::platform::{FileStamp, file_stamp};
 use crate::scan::book_id;
 use crate::{paths, scan_cache};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -291,14 +291,32 @@ impl AppCore {
     }
 
     /// After a run was taken back: what is where it was before, or gone, cannot be taken back
-    /// again.
+    /// again. A share that went away meanwhile has neither the old places nor the new ones – then
+    /// everything can still be taken back.
     pub(super) fn strike_off_what_is_back(&self, category: &Category) {
         let base = Path::new(&category.base_dir);
-        let there = |s: &Step| {
-            let place = base.join(s.to.iter().collect::<PathBuf>());
-            place.symlink_metadata().is_ok()
+        let place = |path: &[String]| base.join(path.iter().collect::<PathBuf>());
+        let is_gone = |path: &[String]| {
+            let meta = place(path).symlink_metadata();
+            matches!(meta, Err(e) if e.kind() == std::io::ErrorKind::NotFound)
         };
-        let _ = journal::retain(&self.dirs.config, &category.id, base, &there);
+        let Some(last) = journal::read(&self.dirs.config, &category.id, base) else {
+            return;
+        };
+        let steps = last.steps.iter();
+        let gone: HashSet<&[String]> = steps
+            .map(|s| s.to.as_slice())
+            .filter(|to| is_gone(to))
+            .collect();
+        // asked after the new places: whoever answers now answered then
+        if last
+            .steps
+            .iter()
+            .any(|s| place(&s.from).symlink_metadata().is_ok())
+        {
+            let stays = |s: &Step| !gone.contains(s.to.as_slice());
+            let _ = journal::retain(&self.dirs.config, &category.id, base, &stays);
+        }
     }
 
     /// Carries out a checked plan; the last event comes when everything went along.

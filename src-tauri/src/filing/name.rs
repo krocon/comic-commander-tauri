@@ -17,7 +17,8 @@ const MARKERS: &[&str] = &[
     "#", "band", "bd", "nr", "no", "heft", "tome", "tomo", "t", "issue", "ausgabe", "episode",
     "ep", "vol", "volume", "v",
 ];
-/// Words that say nothing: `Fix & Foxi` is `Fix und Foxi`.
+/// Words that say nothing when a book looks for its folder: `Fix & Foxi` is `Fix und Foxi`, and
+/// `Fix_Foxi` as well. Between two series they do count ([`series_key`]).
 const FILLERS: &[&str] = &["und", "and"];
 
 /// A book name taken apart.
@@ -42,9 +43,33 @@ pub struct Named {
     pub number_first: bool,
 }
 
+/// Signs that are words: `Betty & Dodge`; `Die drei ???` and `Die drei !!!` are two series.
+fn spoken(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '&' => out.push_str(" und "),
+            '?' | '!' => {
+                let mut run = 1;
+                while chars.next_if_eq(&c).is_some() {
+                    run += 1;
+                }
+                out.push_str(match (run, c) {
+                    (3.., '?') => " fragezeichen ",
+                    (3.., _) => " ausrufezeichen ",
+                    _ => " ",
+                });
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Lower case, without accents; umlauts as they are written without a German keyboard (`ae`).
 fn fold(text: &str) -> String {
-    let text = &unescape(text);
+    let text = &spoken(&unescape(text));
     let mut out = String::with_capacity(text.len());
     for c in text.nfc().flat_map(char::to_lowercase) {
         match c {
@@ -66,9 +91,16 @@ fn fold(text: &str) -> String {
 /// The words two names are compared by: folded, everything but letters and digits is a space,
 /// leading zeros and fillers off.
 pub fn words(text: &str) -> Vec<String> {
+    let mut words = all_words(text);
+    words.retain(|w| !FILLERS.contains(&w.as_str()));
+    words
+}
+
+/// [`words`] with the fillers.
+fn all_words(text: &str) -> Vec<String> {
     fold(text)
         .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty() && !FILLERS.contains(w))
+        .filter(|w| !w.is_empty())
         .map(|w| match w.trim_start_matches('0') {
             "" => "0".to_owned(),
             t if t.starts_with(|c: char| c.is_ascii_digit()) => t.to_owned(),
@@ -82,12 +114,19 @@ pub fn key(text: &str) -> String {
     words(text).join(" ")
 }
 
-/// Names with one key are one series (design 023 E1): [`key`] without its blanks –
-/// `OnkelDagobert` –, but not between two digits, and not in a short one (`M und M` is not `MM`).
+/// Names with one key are one series (design 023 E1): the words without blanks –
+/// `OnkelDagobert` –, but not between two digits, and not in a short one (`M M` is not `MM`).
+/// `&` is `und` is `and`, and one without it is another series: `King Kong`, `King und Kong`.
 /// One without a letter stays as it is written: `010` is not `10`. The series view compares by
-/// the same (`seriesKey()` in `book-info.ts`, shared catalog `testdata/series-key.cases.json`).
+/// the same (`seriesKey()` in `series-key.ts`, shared catalog `testdata/series-key.cases.json`).
 pub fn series_key(text: &str) -> String {
-    let key = key(text);
+    let words = all_words(text);
+    let joins = |w: &String| FILLERS.contains(&w.as_str());
+    let from = words.iter().take_while(|w| joins(w)).count();
+    let behind = words[from..].iter().rev().take_while(|w| joins(w)).count();
+    let words = words[from..words.len() - behind].iter();
+    let words: Vec<&str> = words.map(|w| if joins(w) { "und" } else { w }).collect();
+    let key = words.join(" ");
     if !key.chars().any(char::is_alphabetic) {
         let plain: String = text.nfc().flat_map(char::to_lowercase).collect();
         return trim(&squeeze(&plain.replace('_', " "))).to_owned();
@@ -178,18 +217,23 @@ fn decode(tight: &str) -> String {
 }
 
 /// Two series that may be one (E7): an umlaut was lost (`Ra cher`, `Barenstark`) or became a
-/// code (`Re4cher`), or one letter is another one. **Never certain** – `Atlantis`, `Atlantic`.
+/// code (`Re4cher`), or one letter is another one, or an `und` is missing (`Fix Foxi`). **Never
+/// certain** – `Atlantis`, `Atlantic`.
 pub fn is_near(a: &str, b: &str) -> bool {
     if series_key(a) == series_key(b) {
         return false;
     }
     let (ka, kb) = (key(a), key(b));
     let (ta, tb) = (tight(&ka), tight(&kb));
+    if ta == tb {
+        let long = ta.chars().count() >= MIN_TIGHT;
+        return ta.chars().any(char::is_alphabetic) && (long || ka == kb);
+    }
     let lost = ta.chars().count().min(tb.chars().count()) >= MIN_LOST - 1
         && without_umlauts(&ta) == without_umlauts(&tb)
         && without_umlauts(&ta).chars().count() >= MIN_LOST;
     let coded = decode(&ta) == tb || ta == decode(&tb);
-    lost || (coded && ta != tb) || one_letter(&ka, &kb)
+    lost || coded || one_letter(&ka, &kb)
 }
 
 fn one_letter(a: &str, b: &str) -> bool {
@@ -220,7 +264,7 @@ fn one_letter(a: &str, b: &str) -> bool {
 }
 
 /// `R%e4cher` → `Rächer` (E2): `%XX` from 0x80 up, as UTF-8 when it is that, else as Latin-1.
-/// `100%` and `%20` stay as they are.
+/// `100%`, `%20` and `100%DC` stay as they are.
 pub fn unescape(text: &str) -> String {
     let code = |rest: &str| -> Option<u8> {
         let hex = rest.strip_prefix('%')?.get(..2)?;
@@ -242,6 +286,12 @@ pub fn unescape(text: &str) -> String {
             continue;
         }
         let (codes, behind) = rest.split_at(run.len() * 3);
+        if out.ends_with(|c: char| c.is_ascii_digit()) {
+            // per cent
+            out.push_str(codes);
+            rest = behind;
+            continue;
+        }
         match std::str::from_utf8(&run) {
             Ok(s) => out.push_str(s),
             Err(_) => {

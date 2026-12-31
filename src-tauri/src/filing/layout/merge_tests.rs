@@ -145,3 +145,46 @@ fn numbers_letters_and_other_branches_are_left_alone() {
     ];
     assert_eq!(found(&paths), [""; 0]);
 }
+
+/// `Miracleman` is not `Miracle Man`: both have a volume 1 (review 023 #1).
+#[test]
+fn names_that_differ_by_a_blank_need_other_volumes() {
+    assert_eq!(
+        found(&[
+            "m/mi/Miracle Man/Miracle Man 01.cbr",
+            "m/mi/Miracle Man/Miracle Man 02.cbr",
+            "m/mi/Miracleman/Miracleman 01 (2014).cbr",
+            "o/on/Onkel Dagobert/Onkel Dagobert 01.cbr",
+            // a capital inside a word: a blank was lost, whatever volumes there are
+            "o/on/OnkelDagobert/OnkelDagobert 01.cbr",
+            "r/ro/Robin aus dem Wald/Robin aus dem Wald 1.cbr",
+            "r/ro/Robin Ausdemwald/Robin Ausdemwald 2.cbr",
+            // a word that was torn apart is no other name
+            "a/al/Al s Baby/Al s Baby 1.cbr",
+            "a/al/Als Baby/Als Baby 1.cbr",
+            // written alike, word for word: copies
+            "b/be/Betty & Dodge/Betty & Dodge 1.cbr",
+            "b/be/Betty und Dodge/Betty und Dodge 1.cbr",
+            "b/be/Betty und Dodge/Betty und Dodge 2.cbr",
+        ]),
+        [
+            "a/al/Al s Baby → a/al/Als Baby (1)",
+            "b/be/Betty & Dodge → b/be/Betty und Dodge (1)",
+            "m/mi/Miracleman → m/mi/Miracle Man (1)?",
+            "o/on/OnkelDagobert → o/on/Onkel Dagobert (1)",
+            "r/ro/Robin Ausdemwald → r/ro/Robin aus dem Wald (1)",
+        ]
+    );
+}
+
+#[test]
+fn a_joining_word_makes_another_name() {
+    assert_eq!(
+        found(&[
+            "k/ki/KING KONG/King Kong 1.cbr",
+            "k/ki/King und Kong/King und Kong 2.cbr",
+            "k/ki/King und Kong/King und Kong 3.cbr",
+        ]),
+        ["k/ki/KING KONG → k/ki/King und Kong (1)?"]
+    );
+}

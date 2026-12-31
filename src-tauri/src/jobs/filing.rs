@@ -1206,7 +1206,7 @@ impl Run<'_> {
     ) -> Result<(), FsError> {
         let from = Path::new(&book.path);
         let before = file_stamp(from);
-        match self.carry(book, folders) {
+        match self.carry(book, folders, before.as_ref()) {
             Ok(place) => {
                 self.images_along(from, &place);
                 (self.moved)(from, &self.setting.base.join(&place), before.as_ref());
@@ -1228,7 +1228,12 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn carry(&mut self, book: &BookEntry, folders: &[String]) -> Result<PathBuf, Refusal> {
+    fn carry(
+        &mut self,
+        book: &BookEntry,
+        folders: &[String],
+        before: Option<&FileStamp>,
+    ) -> Result<PathBuf, Refusal> {
         let from = Path::new(&book.path);
         dedupe::as_shown(from, &shown(book))?;
         if !(self.setting.allowed)(from) || below(&self.prepared.source, from).is_none() {
@@ -1248,12 +1253,14 @@ impl Run<'_> {
             });
             write_down(journal, &step.ok_or(FsErrorCode::MoveFailed)?)?;
         }
-        move_dir::carry(self.setting.base, &place, from).map_err(|e| {
+        if let Err(e) = move_dir::carry(self.setting.base, &place, from)
+            && !went(from, &self.setting.base.join(&place), before)
+        {
             if let Some(journal) = &mut self.journal {
                 journal.did_not();
             }
-            e.code
-        })?;
+            return Err(e.code.into());
+        }
         Ok(place)
     }
 
@@ -1293,6 +1300,19 @@ impl From<FsErrorCode> for Refusal {
     fn from(code: FsErrorCode) -> Self {
         Refusal::This(code)
     }
+}
+
+/// An error, and yet the book lies at its new place: the answer of the share got lost.
+fn went(from: &Path, to: &Path, before: Option<&FileStamp>) -> bool {
+    let gone = matches!(
+        fs::symlink_metadata(from), Err(e) if e.kind() == std::io::ErrorKind::NotFound
+    );
+    let is_it = |to: FileStamp| {
+        before.is_some_and(|b| {
+            b.modified_ns.is_some() && (b.size, b.modified_ns) == (to.size, to.modified_ns)
+        })
+    };
+    gone && file_stamp(to).is_some_and(is_it)
 }
 
 fn write_down(journal: &mut Writer, step: &Moved) -> Result<(), Refusal> {
@@ -1386,9 +1406,19 @@ pub fn apply(
     }
     let mut keep = setting.keep.clone();
     keep.extend(prepared.stay.iter().cloned());
-    let merged = checked.merges.iter().map(|&m| prepared.merges[m].len());
-    let total =
-        checked.file.len() + checked.groups.len() + prepared.folders.len() + merged.sum::<usize>();
+    // a book that got a series by hand does not go with its folder as well
+    let items = &prepared.plan.items;
+    let by_hand: HashSet<&str> = checked
+        .file
+        .iter()
+        .map(|(i, _)| items[*i].book.id.as_str())
+        .collect();
+    let goes = |book: &BookEntry| !by_hand.contains(book.id.as_str());
+    let merged = checked.merges.iter().flat_map(|&m| &prepared.merges[m]);
+    let total = checked.file.len()
+        + checked.groups.len()
+        + prepared.folders.len()
+        + merged.filter(|(book, _)| goes(book)).count();
     let mut run = Run {
         prepared,
         setting,
@@ -1431,14 +1461,13 @@ pub fn apply(
         run.tell(false);
     }
     // before the books: one of them may get a folder of that name (design 023 E10)
-    let items = &prepared.plan.items;
     let loose = checked
         .file
         .iter()
         .map(|(i, to)| (&items[*i].book, to.clone(), items[*i].book.id.as_str()));
     let merged = checked.merges.iter().flat_map(|&m| {
         let id = prepared.plan.merges[m].id.as_str();
-        let books = prepared.merges[m].iter();
+        let books = prepared.merges[m].iter().filter(|(book, _)| goes(book));
         books.map(move |(book, to)| (book, checked.redirect.of(to.clone()), id))
     });
     if run.empty_folders() {

@@ -7,6 +7,7 @@ use super::*;
 use crate::filing::journal::{Journal, Kind};
 use crate::filing::layout::merge::Same;
 use std::cell::OnceCell;
+use unicode_normalization::UnicodeNormalization;
 
 /// Folders that go into another one, in one plan.
 pub const MAX_MERGES: usize = 5000;
@@ -225,6 +226,11 @@ pub(super) fn back(
             Some((place.into_iter().map(str::to_owned).collect(), b))
         })
         .collect();
+    // some file systems list a name in another form than it was given (macOS: `a` + `¨`)
+    let nfc =
+        |path: &[String]| -> Vec<String> { path.iter().map(|name| name.nfc().collect()).collect() };
+    let forms: HashMap<Vec<String>, Vec<String>> =
+        listed.keys().map(|k| (nfc(k), k.clone())).collect();
     let mut targets = Vec::new();
     // backwards: a book that moved twice goes back to where it was last
     for step in journal.steps.iter().rev() {
@@ -232,7 +238,9 @@ pub(super) fn back(
             continue;
         };
         // it was moved on, or removed, since
-        let Some(book) = listed.remove(&step.to) else {
+        let other_form = || forms.get(&nfc(&step.to));
+        let found = listed.remove(&step.to);
+        let Some(book) = found.or_else(|| listed.remove(other_form()?)) else {
             continue;
         };
         if setting.is_aside(folders.iter().map(String::as_str)) {
@@ -316,21 +324,26 @@ pub(super) fn folder_for(
     prepared: &Prepared,
     order: &SeriesOrder,
     branch: usize,
-    known: &OnceCell<Option<Named>>,
+    known: &OnceCell<Option<String>>,
 ) -> Result<Vec<String>, FsError> {
     let named = known.get_or_init(|| {
         let short = order.name.chars().count() <= MAX_SERIES_NAME;
-        name::folder_name(&order.name)
-            .filter(|_| short)
-            .map(|n| Named::of_series(&n))
+        name::folder_name(&order.name).filter(|_| short)
     });
     let no = || refused("no name for a series");
     let layout = prepared.layout.as_ref().ok_or_else(no)?;
-    let target = layout.target(
-        branch,
-        named.as_ref().ok_or_else(no)?,
-        Hint::default(),
-        prepared.shape,
-    );
+    let text = named.as_ref().ok_or_else(no)?;
+    let named = Named::of_series(text);
+    let mut target = layout.target(branch, &named, Hint::default(), prepared.shape);
+    // the same words, and yet another series: `King Kong` was typed, `King und Kong` is there
+    let is_other = target
+        .as_ref()
+        .and_then(|t| t.folders.last())
+        .is_some_and(|f| {
+            name::key(f) == name::key(text) && name::series_key(f) != name::series_key(text)
+        });
+    if is_other {
+        target = layout.target_of(branch, text, prepared.shape);
+    }
     Ok(target.ok_or_else(no)?.folders)
 }

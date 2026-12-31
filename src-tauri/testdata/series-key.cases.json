@@ -15,6 +15,11 @@
     ["Citroën", "Citroen"],
     ["Superman - 1973", "Superman 1973"],
     ["Heft 007", "Heft 7"],
+    ["M & M", "M und M"],
+    ["Die drei ???", "Die drei Fragezeichen"],
+    ["Die drei !!!", "Die drei Ausrufezeichen"],
+    ["Mad!", "Mad"],
+    ["100%DC", "100% DC"],
     ["  Im_roten   Bereich - ", "Im roten Bereich"]
   ],
   "other": [
@@ -24,6 +29,10 @@
     ["Batman", "Batgirl"],
     ["Die Schlümpfe", "Schlümpfe"],
     ["Heft 1 12", "Heft 11 2"],
+    ["King Kong", "King und Kong"],
+    ["Die drei ???", "Die drei !!!"],
+    ["Die drei ???", "Die drei"],
+    ["000a-Rasl", "0a-Rasl"],
     ["100% DC", "100x DC"],
     ["100%25 Marvel", "100% Marvel"]
   ],
@@ -33,6 +42,9 @@
     ["Die Rächer", "Die Ra cher"],
     ["Die Rächer", "Die Re4cher"],
     ["Die gro dfen Phantastic-Comics", "Die grossen Phantastic Comics"],
+    ["King Kong", "King und Kong"],
+    ["Fix Foxi", "Fix & Foxi"],
+    ["BettyDodge", "Betty & Dodge"],
     ["Herkules", "Hercules"],
     ["Atlantis", "Atlantic"],
     ["Königliches Blut", "Ko nigliches Blut"]
@@ -44,6 +56,9 @@
     ["Spider-Man 2099", "Spider-Man 2098"],
     ["Mickyvision I", "Mickyvision II"],
     ["Tarzan", "Tarzan"],
+    ["Die drei ???", "Die drei !!!"],
+    ["M und M", "MM"],
+    ["10", "010"],
     ["Asterix", "Obelix"],
     ["Saga", "Sage"]
   ]

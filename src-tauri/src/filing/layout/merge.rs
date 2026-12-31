@@ -30,12 +30,29 @@ pub struct Same {
 /// Words of one small letter; any other one was cut off (`Al s Baby`, `Ardale n`).
 const LETTERS: &[&str] = &["a", "e", "o", "y", "à"];
 
-struct Shelf {
+struct Shelf<'n> {
     path: Vec<String>,
     books: usize,
+    node: &'n Node<'n>,
 }
 
-impl Shelf {
+/// The volumes in a folder and below.
+fn volumes(node: &Node<'_>, out: &mut HashSet<String>) {
+    out.extend(node.names.iter().filter_map(|n| name::parse(n).number));
+    for inner in node.children.values() {
+        volumes(inner, out);
+    }
+}
+
+impl Shelf<'_> {
+    /// The names are the same but for a blank. With the same volumes in both, these may be two
+    /// series: `Miracleman` is not `Miracle Man`. A blank that was lost (`OnkelDagobert`) or came
+    /// in between (`Al s Baby`) makes no other name.
+    fn may_be_another(&self, best: &Shelf<'_>) -> bool {
+        let (a, b) = (self.name(), best.name());
+        name::key(a) != name::key(b) && ![a, b].iter().any(|n| is_damaged(n) || is_glued(n))
+    }
+
     fn name(&self) -> &str {
         self.path.last().map_or("", String::as_str)
     }
@@ -61,6 +78,14 @@ impl Shelf {
     fn rank_near(&self) -> (bool, Reverse<usize>, &[String]) {
         (is_damaged(self.name()), Reverse(self.books), &self.path)
     }
+}
+
+/// A capital inside a word: `OnkelDagobert`, `BodyBags`.
+fn is_glued(name: &str) -> bool {
+    let letters: Vec<char> = name.nfc().collect();
+    letters
+        .windows(2)
+        .any(|w| w[0].is_lowercase() && w[1].is_uppercase())
 }
 
 /// The name shows that letters were lost on the way: `R%e4cher`, `Ko nigliches`, `X- Men`.
@@ -110,6 +135,7 @@ impl Layout {
             let shelves = found.into_iter().map(|(path, node)| Shelf {
                 path,
                 books: node.total,
+                node,
             });
             b.same_series(shelves.collect(), &mut out);
         }
@@ -119,8 +145,8 @@ impl Layout {
 }
 
 impl Branch {
-    fn same_series(&self, shelves: Vec<Shelf>, out: &mut Vec<Same>) {
-        let mut by_key: BTreeMap<String, Vec<Shelf>> = BTreeMap::new();
+    fn same_series(&self, shelves: Vec<Shelf<'_>>, out: &mut Vec<Same>) {
+        let mut by_key: BTreeMap<String, Vec<Shelf<'_>>> = BTreeMap::new();
         for s in shelves {
             // the folders of single volumes: their books are loose
             if !self.volumes.contains(&s.path.join("/")) {
@@ -140,13 +166,23 @@ impl Branch {
             all.sort_by(|a, b| a.rank().cmp(&b.rank()));
             let mut all = all.into_iter();
             let Some(mut best) = all.next() else { continue };
+            let mut there = HashSet::new();
+            if all.len() > 0 {
+                volumes(best.node, &mut there);
+            }
             for s in all {
-                best.books += s.books;
+                let mut own = HashSet::new();
+                volumes(s.node, &mut own);
+                let sure = own.is_disjoint(&there) || !s.may_be_another(&best);
+                if sure {
+                    best.books += s.books;
+                    there.extend(own);
+                }
                 out.push(Same {
                     from: s.path,
                     to: best.path.clone(),
                     books: s.books,
-                    sure: true,
+                    sure,
                 });
             }
             stay.push(best);
@@ -155,7 +191,7 @@ impl Branch {
     }
 }
 
-fn suggest(all: &[Shelf], out: &mut Vec<Same>) {
+fn suggest(all: &[Shelf<'_>], out: &mut Vec<Same>) {
     let mut marked: HashMap<u64, Vec<usize>> = HashMap::new();
     for (i, s) in all.iter().enumerate() {
         for mark in name::near_marks(s.name()) {
@@ -171,7 +207,7 @@ fn suggest(all: &[Shelf], out: &mut Vec<Same>) {
             pairs.extend(alike[n + 1..].iter().map(|&b| (a.min(b), a.max(b))));
         }
     }
-    let mut near: Vec<(&Shelf, &Shelf)> = pairs
+    let mut near: Vec<(&Shelf<'_>, &Shelf<'_>)> = pairs
         .into_iter()
         .map(|(a, b)| (&all[a], &all[b]))
         .filter(|(a, b)| name::is_near(a.name(), b.name()))

@@ -87,6 +87,19 @@ impl Lib {
         self.base.parent().unwrap().join("config")
     }
 
+    fn writer(&self) -> Writer {
+        let head = Head {
+            version: journal::VERSION,
+            category: "cat".into(),
+            base: self.base.to_string_lossy().into(),
+            kind: journal::Kind::Books,
+            area: String::new(),
+            shape: Shape::Series,
+            started_ms: 7,
+        };
+        Writer::new(&self.config(), head)
+    }
+
     fn plan_for(&self, source: Source, shape: Option<Shape>, undo: bool) -> Prepared {
         let library = scan::scan(&self.base, &self.extensions).unwrap().0;
         let last = journal::read(&self.config(), "cat", &self.base);
@@ -172,20 +185,7 @@ fn names(p: &Prepared, ids: &[String]) -> Vec<String> {
 }
 
 fn apply_with(lib: &Lib, p: &Prepared, orders: &Orders, control: &Control) -> Result_ {
-    let mut writer = (p.plan.source == Source::Loose && !p.plan.undo).then(|| {
-        Writer::new(
-            &lib.config(),
-            Head {
-                version: journal::VERSION,
-                category: "cat".into(),
-                base: lib.base.to_string_lossy().into(),
-                kind: journal::Kind::Books,
-                area: String::new(),
-                shape: Shape::Series,
-                started_ms: 7,
-            },
-        )
-    });
+    let mut writer = (p.plan.source == Source::Loose && !p.plan.undo).then(|| lib.writer());
     let checked = check(p, orders).unwrap();
     let last = Mutex::new(None);
     let moved = Mutex::new(Vec::new());
@@ -1197,6 +1197,69 @@ fn books_without_a_series_get_one_by_hand() {
     assert!(!lib.has("_deu/_/__/024 - Donald geht ein Licht auf"));
 }
 
+/// The name that was typed is the one that counts: not a folder that only has the same words
+/// without its `und` (review 023 #5).
+#[test]
+fn a_series_by_hand_is_no_other_one() {
+    let lib = Lib::new();
+    let deu = "_deu/k/ki/King und Kong";
+    lib.write(&format!("{deu}/King und Kong 01.cbz"), b"k1");
+    lib.write(&format!("{deu}/King und Kong 02.cbz"), b"k2");
+    for n in ["024", "025"] {
+        lib.write(
+            &format!("_deu/_/__/{n} - Der Affe/{n} - Der Affe.cbz"),
+            b"x",
+        );
+    }
+    let p = lib.plan(Source::Loose);
+    let give = |name: &str, book: &str| SeriesOrder {
+        name: name.into(),
+        books: vec![FileBook {
+            book_id: id(&p, book),
+            branch: p.plan.items[0].branch.unwrap(),
+        }],
+    };
+    let orders = Orders {
+        series: vec![
+            give("King Kong", "024 - Der Affe.cbz"),
+            give("king & kong", "025 - Der Affe.cbz"),
+        ],
+        ..no_orders()
+    };
+    let out = run(&lib, &p, &orders);
+    assert_eq!(out.filed.len(), 2, "{out:?}");
+    assert!(lib.has("_deu/k/ki/King Kong/024 - Der Affe.cbz"));
+    assert!(lib.has(&format!("{deu}/025 - Der Affe.cbz")));
+}
+
+/// A book that got its series by hand does not have to go with its folder as well (review 023
+/// #9).
+#[test]
+fn a_book_goes_once_by_hand_or_with_its_folder() {
+    let lib = Lib::new();
+    let (one, two) = ("_deu/_/__/024 - Der Koenig", "_deu/_/__/024 - Der König");
+    lib.write(&format!("{one}/024 - Der Koenig.cbz"), b"1");
+    lib.write(&format!("{two}/024 - Der König (Ehapa).cbz"), b"2");
+    let p = lib.plan(Source::Loose);
+    let all = with_merges(&p, &[]);
+    assert_eq!(all.folders.len(), 1, "{:?}", p.plan.merges);
+    let books = p.plan.items.iter().map(|i| FileBook {
+        book_id: i.book.id.clone(),
+        branch: i.branch.unwrap(),
+    });
+    let orders = Orders {
+        series: vec![SeriesOrder {
+            name: "Donald".into(),
+            books: books.collect(),
+        }],
+        folders: all.folders,
+        ..no_orders()
+    };
+    assert_eq!(orders.series[0].books.len(), 2);
+    let out = run(&lib, &p, &orders);
+    assert_eq!((out.filed.len(), out.skipped.len()), (2, 0), "{out:?}");
+}
+
 /// After grouping there are no empty folders (E10); they go first, so that a book can move into
 /// a folder of that name.
 #[test]
@@ -1421,4 +1484,48 @@ fn links_are_neither_imported_nor_followed() {
     let out = run(&lib, &p, &as_suggested(&p));
     assert!(out.filed.is_empty() && out.skipped.len() == 1);
     assert!(lib.has("_Imports/Asterix 03 (Ehapa).cbz"));
+}
+
+/// macOS on a disk that takes names apart lists a folder in another form than it was made in
+/// (review 023 #4).
+#[test]
+fn a_run_is_taken_back_whatever_form_the_names_are_listed_in() {
+    let lib = Lib::new();
+    let nfd = "Ra\u{308}cher";
+    lib.write(&format!("_deu/r/ra/{nfd}/{nfd} 01.cbz"), b"1");
+    lib.write("_deu/a/as/Asterix/Asterix 01.cbz", b"2");
+    let place = |folder: &str| -> Vec<String> {
+        ["_deu", "r", "ra", folder, "Rächer 01.cbz"]
+            .map(str::to_owned)
+            .into()
+    };
+    let step = Moved {
+        from: place("Raecher"),
+        to: place("Rächer"),
+    };
+    write_down(&mut lib.writer(), &step).ok().unwrap();
+    let undo = lib.plan_for(Source::Loose, None, true);
+    assert_eq!(undo.plan.items.len(), 1, "{:?}", undo.plan.items);
+}
+
+/// The share says no, and yet the book is where it should be: the answer was lost (review 023
+/// #10).
+#[test]
+fn a_book_that_went_in_spite_of_an_error_has_moved() {
+    let lib = Lib::new();
+    let (from, to) = (lib.base.join("a/1.cbz"), lib.base.join("b/1.cbz"));
+    lib.write("a/1.cbz", b"one");
+    let before = file_stamp(&from);
+    assert!(!went(&from, &to, before.as_ref()));
+    fs::create_dir_all(to.parent().unwrap()).unwrap();
+    fs::rename(&from, &to).unwrap();
+    assert!(went(&from, &to, before.as_ref()));
+    // another file of that name
+    fs::write(&to, b"another one").unwrap();
+    assert!(!went(&from, &to, before.as_ref()));
+    // both are there
+    lib.write("a/1.cbz", b"one");
+    fs::copy(&from, &to).unwrap();
+    assert!(!went(&from, &to, file_stamp(&from).as_ref()));
+    assert!(!went(&lib.base.join("none"), &to, None));
 }

@@ -29,7 +29,7 @@ describe('series keys (design 023 E1, E7)', () => {
   it('writes a key without blanks, and keeps what has no letters', () => {
     expect(seriesKey('  Im_roten   Bereich - ')).toBe('imrotenbereich');
     expect(seriesKey('The "Best" of')).toBe('thebestof');
-    expect(seriesKey('M und M')).toBe('m m');
+    expect(seriesKey('M M')).toBe('m m');
     expect(seriesKey('300')).toBe('300');
     expect(seriesKey('010')).toBe('010');
     expect(seriesKey('Und')).toBe('und');

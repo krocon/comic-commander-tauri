@@ -833,6 +833,20 @@ impl Layout {
         b.target(named, hint, shape.unwrap_or(b.shape))
     }
 
+    /// The folder of the series `name` ([`name::series_key`]) and of no other one – a new one, if
+    /// there is none.
+    pub fn target_of(&self, branch: usize, name: &str, shape: Option<Shape>) -> Option<Target> {
+        let b = self.branches.get(branch)?;
+        if let Some(f) = b.tight.get(&name::series_key(name)) {
+            return Some(Target {
+                folders: f.path.clone(),
+                known: !f.planned,
+            });
+        }
+        let top = (!b.folder.is_empty()).then(|| b.folder.clone());
+        b.new_folder(name, shape.unwrap_or(b.shape), top)
+    }
+
     /// A folder that will be there: the next book of the series goes to it as well.
     pub fn remember(&mut self, branch: usize, target: &Target) {
         if let Some(b) = self.branches.get_mut(branch).filter(|_| !target.known) {
@@ -896,7 +910,7 @@ fn volume_of(folder: &str, node: &Node<'_>) -> Option<Volume> {
     if !node.children.is_empty() || node.names.is_empty() {
         return None;
     }
-    let of = |file: &str| -> Option<(String, String, String)> {
+    let of = |file: &str| -> Option<(String, String, String, String)> {
         let named = name::parse(file);
         let (series, number) = (named.series.filter(|_| !named.number_first)?, named.number?);
         let key = name::key(&series);
@@ -905,21 +919,22 @@ fn volume_of(folder: &str, node: &Node<'_>) -> Option<Volume> {
             key,
             number,
             named.behind,
+            named.text,
         ))
     };
     let is_number = |w: &str| w.bytes().all(|b| b.is_ascii_digit()) && name::is_year(w).is_none();
     // as a file name: the last dot of a folder is no extension
-    let (series, number, title) = of(&format!("{folder}.cbz"))?;
+    let (series, number, title, _) = of(&format!("{folder}.cbz"))?;
     // the numbers behind that number, over all books
     let mut others: BTreeSet<String> = BTreeSet::new();
     for file in &node.names {
-        let (s, n, behind) = of(file)?;
+        let (s, n, behind, text) = of(file)?;
         if s != series || n != number {
             return None;
         }
         // `Spider-Man v2 001` is a number of the series `Spider-Man v2`
         if behind.starts_with(|c: char| c.is_ascii_digit() || c == '#')
-            && !(node.names.len() == 1 && is_no_issue(&number, &behind))
+            && !(node.names.len() == 1 && is_no_issue(&text, &behind))
         {
             let first = name::words(&behind).into_iter().next();
             if first.is_some_and(|w| is_number(&w)) {
@@ -942,15 +957,29 @@ fn volume_of(folder: &str, node: &Node<'_>) -> Option<Volume> {
 }
 
 /// The number right behind that of a volume counts no issues: a volume of two (`171 172`), an
-/// ordinal (`279 10. Jahrgang`), a title (`07 20000 Meilen`).
-fn is_no_issue(number: &str, behind: &str) -> bool {
-    let digits = behind.len()
-        - behind
-            .trim_start_matches(|c: char| c.is_ascii_digit())
-            .len();
-    let (second, rest) = behind.split_at(digits);
-    let next = number.parse::<u32>().ok().and_then(|n| n.checked_add(1));
-    digits >= 5 || (next.is_some() && second.parse().ok() == next) || rest.starts_with(". ")
+/// ordinal (`279 10. Jahrgang`), a title (`07 20000 Meilen`). `text`: the name, `behind` at its
+/// end.
+fn is_no_issue(text: &str, behind: &str) -> bool {
+    let digits = |s: &str| s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let (second, rest) = behind.split_at(digits(behind));
+    if second.len() >= 5 || rest.starts_with(". ") {
+        return true;
+    }
+    let before = text.strip_suffix(behind).unwrap_or("").trim_end();
+    let (head, word) = before.rsplit_once(' ').unwrap_or(("", before));
+    let (marker, number) = word.split_at(word.find(|c: char| c.is_ascii_digit()).unwrap_or(0));
+    let first = &number[..digits(number)];
+    let marker = if marker.is_empty() {
+        head.rsplit(' ').next().unwrap_or("")
+    } else {
+        marker
+    };
+    // `Batman v2 003`: the second run of a series, and `Earth 2 03`: its issues have two digits
+    let marker = marker.trim_end_matches('.').to_lowercase();
+    let is_run = matches!(marker.as_str(), "v" | "vol" | "volume");
+    let is_padded = second.starts_with('0') && !first.starts_with('0');
+    let next = first.parse::<u32>().ok().and_then(|n| n.checked_add(1));
+    !is_run && !is_padded && next.is_some() && second.parse().ok() == next
 }
 
 /// The folders in `found` that hold one volume each, joined with `/`: only with a sign that the

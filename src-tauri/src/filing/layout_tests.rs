@@ -541,6 +541,46 @@ fn folders_of_one_volume_come_in_many_forms() {
     );
 }
 
+/// The one book of `Batman v2` is its number 3, not the double volume 2/3 of `Batman` (review
+/// 023 #2).
+#[test]
+fn a_number_that_follows_by_chance_makes_no_double_volume() {
+    let l = learn(&[
+        "b/ba/Batman/Batman 001.cbr",
+        "b/ba/Batman v2/Batman v2 003.cbr",
+        "d/da/Daredevil/Daredevil 001.cbr",
+        "d/da/Daredevil v4/Daredevil v4 005.cbr",
+        "e/ea/Earth/Earth 1.cbr",
+        "e/ea/Earth 2/Earth 2 03.cbr",
+        "s/su/Superman Vol. 1/Superman Vol. 1 2.cbr",
+        "s/su/Superman Vol. 2/Superman Vol. 2 3.cbr",
+        // double volumes
+        "s/sc/Schwermetall/Schwermetall 001.cbr",
+        "s/sc/Schwermetall 09/Schwermetall 09 10.cbr",
+        "s/sc/Schwermetall 99/Schwermetall 99 100.cbr",
+        "s/sc/Schwermetall 0274/Schwermetall 0274 275.cbr",
+        "s/sc/Schwermetall Band 5/Schwermetall Band 5 6.cbr",
+    ]);
+    let loose = |p: &str| l.is_loose(&p.split('/').collect::<Vec<_>>(), None);
+    for p in [
+        "b/ba/Batman v2",
+        "d/da/Daredevil v4",
+        "e/ea/Earth 2",
+        "s/su/Superman Vol. 1",
+        "s/su/Superman Vol. 2",
+    ] {
+        assert!(!loose(p), "{p}");
+    }
+    for p in [
+        "s/sc/Schwermetall 09",
+        "s/sc/Schwermetall 99",
+        "s/sc/Schwermetall 0274",
+        "s/sc/Schwermetall Band 5",
+    ] {
+        assert!(loose(p), "{p}");
+    }
+}
+
 /// Several parts of one volume in its folder: only when another volume with the same title says
 /// that it is one (design 023 E4).
 #[test]

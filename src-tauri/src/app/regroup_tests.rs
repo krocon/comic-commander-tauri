@@ -292,6 +292,43 @@ fn the_last_run_can_be_taken_back_after_a_restart() {
     assert!(f.lib.join("a/as/Asterix/Asterix 01.cbz").is_file());
 }
 
+/// A share that went away while a run was taken back: nothing is where it was before, so there
+/// is still everything to take back (review 023 #3).
+#[test]
+fn a_share_that_does_not_answer_leaves_the_last_run_as_it_is() {
+    let (f, cat) = server();
+    let plan = planned(&f, &cat, Some(Shape::Letters1), false);
+    assert_eq!(carry_out(&f, &plan), 2);
+    let category = f.core.find_category(&cat).unwrap();
+    let last = |f: &Fixture| details(&planned(f, &cat, None, false)).last.clone();
+    let folders = last(&f).unwrap().folders;
+    // the folder it was mounted on is there, and empty
+    let away = f.lib.with_file_name("away");
+    std::fs::rename(&f.lib, &away).unwrap();
+    std::fs::create_dir(&f.lib).unwrap();
+    f.core.strike_off_what_is_back(&category);
+    // not even that
+    std::fs::remove_dir(&f.lib).unwrap();
+    f.core.strike_off_what_is_back(&category);
+    std::fs::rename(&away, &f.lib).unwrap();
+    assert_eq!(last(&f).map(|l| l.folders), Some(folders));
+    // it is there, but no one may look
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |m| std::fs::set_permissions(&f.lib, std::fs::Permissions::from_mode(m));
+        mode(0o000).unwrap();
+        f.core.strike_off_what_is_back(&category);
+        mode(0o755).unwrap();
+        assert_eq!(last(&f).map(|l| l.folders), Some(folders));
+    }
+    // one came back: that one is done
+    std::fs::create_dir_all(f.lib.join("a/as")).unwrap();
+    std::fs::rename(f.lib.join("a/Asterix"), f.lib.join("a/as/Asterix")).unwrap();
+    f.core.strike_off_what_is_back(&category);
+    assert_eq!(last(&f).map(|l| l.folders), Some(folders - 1));
+}
+
 #[test]
 fn a_new_order_is_one_of_three_and_only_where_there_is_an_import_folder() {
     let (f, cat) = server();
