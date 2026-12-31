@@ -58,13 +58,30 @@ lokal in `umgruppieren/` (das Repo ist öffentlich).
 
 ## 6. Ergebnis
 
-Gemessen: `docs/architecture.md`, „Messungen“. An der nachgebauten Struktur von `_deu` gehen 4 088 Bücher in ihren Ordner,
+Gemessen: `docs/architecture.md`, „Messungen“. An der nachgebauten Struktur von `_deu` gehen 4 039 Bücher in ihren Ordner,
 ein zweiter Lauf findet nichts mehr, und Rückgängig legt jede Datei zurück. Im Plan geändert gegenüber dem Entwurf:
 
 - Ein einzelner kleiner Buchstabe ist der Rest eines Worts (`Al s Baby`, `Ardale n`, `Daredevil v 4`): Der andere Ordner bleibt.
 - Die leeren Ordner stehen eingeklappt **über** den Listen, nicht darunter: Bei 100 Zeilen je Liste sähe sie sonst niemand.
-- E9 betrifft in `_deu` ein einziges Buch, sobald alles einsortiert ist werden es mehr.
 - Vorgeschlagene Ordner, die der Nutzer wählt, nehmen auch die losen Bücher mit, die der Plan in sie einsortiert.
+
+### Nach dem Review (ein Agent, der den Code nicht geschrieben hat, 31.12.2026)
+
+Kein Befund verlor oder überschrieb eine Datei. Geändert, jeweils mit einem Test, der vorher rot war:
+
+- **E1, E7:** `&`, `und` und `and` sind dasselbe Wort, aber es zählt: `King Kong` ist nicht `King und Kong`. Fehlt es, ist das ein
+  Vorschlag ohne Häkchen. `???` und `!!!` zählen als Wörter (`Die drei ???`, `Die drei !!!`). Unterscheiden sich zwei Namen nur
+  durch ein Leerzeichen und haben beide Ordner dieselben Nummern, ist auch das nur ein Vorschlag (`Miracleman`, `Miracle
+  Man`) – außer ein Großbuchstabe im Wort (`OnkelDagobert`) zeigt, dass das Leerzeichen verloren ging. In `_deu` wurden
+  damit 13 von 256 sicheren Zusammenlegungen zu Vorschlägen.
+- **E4:** `Batman v2 003` ist Heft 3 von „Batman v2“, kein Doppelband 2/3 von „Batman“; ebenso `Earth 2 03`.
+- **E8:** Ein von Hand eingegebener Name landet nicht mehr in einem Ordner, dem nur das `und` fehlt.
+- **E11:** Antwortet die Freigabe während des Rückgängigs nicht mehr, bleibt das Protokoll, wie es ist. Namen in anderer
+  Unicode-Form (macOS) werden gefunden. Ein Buch, das trotz Fehlermeldung am neuen Platz liegt, gilt als verschoben.
+
+**Bewusst geblieben (E6):** Der besser geschriebene Name gewinnt auch gegen den volleren Ordner. Ein einzelner falsch
+getrennter Ordner (`Bat Man`) würde also `Batman` umbenennen; dann das Häkchen wegnehmen. In der Serienansicht stehen
+`Miracleman` und `Miracle Man` in einer Kachel.
 
 ## 7. Nicht geprüft
 

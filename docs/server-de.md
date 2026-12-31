@@ -229,8 +229,10 @@ Bände, die je einen eigenen Ordner haben (aus `g/go/godzilla 01 carlsen`, `g/go
 - **Ordner derselben Serie** kommen zusammen: `Betty & Dodge` und `Betty und Dodge`, `Die Raecher` und `Die Rächer`,
   `OnkelDagobert` und `Onkel Dagobert`. Ein Ordner bleibt, der mit dem besser geschriebenen Namen, und die Bücher der
   anderen kommen hinein. Soll ein Ordner bleiben, wie er ist, nimm das Häkchen weg.
-- **Vielleicht dieselbe Serie**: Namen, in denen ein Buchstabe anders ist oder ein Umlaut verloren ging, stehen in der
-  Liste, aber ohne Häkchen – `Atlantis` und `Atlantic` sehen sich genauso ähnlich wie zwei Schreibweisen eines Namens.
+- **Vielleicht dieselbe Serie**: Namen, in denen ein Buchstabe anders ist, ein Umlaut verloren ging oder ein `und` fehlt,
+  stehen in der Liste, aber ohne Häkchen – `Atlantis` und `Atlantic`, `King Kong` und `King und Kong` sehen sich genauso
+  ähnlich wie zwei Schreibweisen eines Namens. Dasselbe gilt für Namen, die sich nur durch ein Leerzeichen
+  unterscheiden, wenn beide Ordner dieselben Bände haben (`Miracleman`, `Miracle Man`).
 - **Bücher, deren Name keine Serie nennt** (`024 - Die große Flut.cbr`, jedes in einem eigenen Ordner): die einer Serie
   auswählen, ihren Namen eingeben, „Zuordnen“ drücken. Sie kommen in deren Ordner – den vorhandenen oder einen neuen.
 - **Leere Ordner werden gelöscht**, die von vorher und die, die der Lauf zurücklässt. Die von vorher nennt der Plan; auch

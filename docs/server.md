@@ -228,8 +228,10 @@ than that:
 - **Folders of the same series** go together: `Betty & Dodge` and `Betty und Dodge`, `Die Raecher` and `Die Rächer`,
   `OnkelDagobert` and `Onkel Dagobert`. One of the folders stays, the one with the better written name, and the books of
   the others move into it. Clear the box of a folder that shall stay as it is.
-- **Perhaps the same series**: names with one letter changed or an umlaut lost are listed, but not checked – `Atlantis`
-  and `Atlantic` look just as much alike as two spellings of one name.
+- **Perhaps the same series**: names with one letter changed, an umlaut lost or an `and` missing are listed, but not
+  checked – `Atlantis` and `Atlantic`, `King Kong` and `King und Kong` look just as much alike as two spellings of one
+  name. The same goes for names that differ only by a blank when both folders have the same volumes (`Miracleman`,
+  `Miracle Man`).
 - **Books whose names say no series** (`024 - The big flood.cbr`, each in a folder of its own): choose those of one series,
   type its name, press “Assign”. They go into its folder – the one that is there, or a new one.
 - **Empty folders are removed**, the ones that were there before and the ones the run leaves behind. The plan lists the
