@@ -87,7 +87,7 @@ impl Branch {
     }
 
     /// The folders of the series below `node`, wherever they lie.
-    fn series_folders<'n, 'a>(
+    pub(super) fn series_folders<'n, 'a>(
         &self,
         path: &[String],
         node: &'n Node<'a>,

@@ -1,0 +1,129 @@
+use super::*;
+
+fn places<'a>(paths: &[&'a str]) -> Vec<Place<'a>> {
+    paths
+        .iter()
+        .map(|p| {
+            let mut folders: Vec<&str> = p.split('/').collect();
+            let name = folders.pop().unwrap();
+            Place { folders, name }
+        })
+        .collect()
+}
+
+/// `from → to (books)`, with `?` behind a suggestion.
+fn found(paths: &[&str]) -> Vec<String> {
+    let places = places(paths);
+    let same = Layout::learn(&places).same_series(&places);
+    same.iter()
+        .map(|s| {
+            let sure = if s.sure { "" } else { "?" };
+            format!(
+                "{} → {} ({}){sure}",
+                s.from.join("/"),
+                s.to.join("/"),
+                s.books
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn folders_of_one_series_go_into_the_fullest() {
+    assert_eq!(
+        found(&[
+            "a/as/Asterix/Asterix 1.cbr",
+            "b/be/Betty & Dodge/Betty & Dodge 07.cbr",
+            "b/be/Betty & Dodge/Specials/Betty & Dodge Special.cbr",
+            "b/be/Betty und Dodge/Betty_und_Dodge_01.cbr",
+            "b/be/Betty und Dodge/Betty_und_Dodge_02.cbr",
+            "b/be/Betty und Dodge/Betty_und_Dodge_03.cbr",
+            "b/be/Bessy/Bessy 1.cbr",
+        ]),
+        ["b/be/Betty & Dodge → b/be/Betty und Dodge (2)"]
+    );
+}
+
+#[test]
+fn the_better_written_name_wins_over_the_fuller_folder() {
+    assert_eq!(
+        found(&[
+            "d/de/DerultimativeSpiderman/DerultimativeSpiderman_01.cbr",
+            "d/de/DerultimativeSpiderman/DerultimativeSpiderman_02.cbr",
+            "u/ul/Der ultimative Spider-Man/Der ultimative Spider-Man 03.cbr",
+            "r/r_/R%e4cher/R%e4cher 01.cbr",
+            "r/r_/R%e4cher/R%e4cher 02.cbr",
+            "r/ra/Rächer/Rächer 03.cbr",
+            "x/x_/X- Men/X- Men 1.cbr",
+            "x/x_/X- Men/X- Men 2.cbr",
+            "x/x_/X-Men/X-Men 3.cbr",
+            "d/dr/Dr.Strange.Classic/Dr.Strange.Classic 1.cbr",
+            "d/dr/Dr.Strange.Classic/Dr.Strange.Classic 2.cbr",
+            "d/dr/DrStrange Classic/DrStrange Classic 3.cbr",
+        ]),
+        [
+            "d/de/DerultimativeSpiderman → u/ul/Der ultimative Spider-Man (2)",
+            "d/dr/Dr.Strange.Classic → d/dr/DrStrange Classic (2)",
+            "r/r_/R%e4cher → r/ra/Rächer (2)",
+            "x/x_/X- Men → x/x_/X-Men (2)",
+        ]
+    );
+}
+
+#[test]
+fn what_only_looks_alike_is_a_suggestion() {
+    assert_eq!(
+        found(&[
+            "b/be/Benni Bärenstark/Benni Bärenstark 1.cbr",
+            "b/be/Benni Bärenstark/Benni Bärenstark 2.cbr",
+            "b/be/Bennie Bärenstark/Bennie Bärenstark 3.cbr",
+            "b/be/Benni Barenstark/Benni Barenstark 4.cbr",
+            // more books, but letters are missing in its name
+            "k/ko/Ko nigliches Blut/Ko nigliches Blut 1.cbr",
+            "k/ko/Ko nigliches Blut/Ko nigliches Blut 2.cbr",
+            "k/ko/Koenigliches Blut/Koenigliches Blut 3.cbr",
+            "s/su/Superman SB/Superman SB 1.cbr",
+            "s/su/Superman TB/Superman TB 1.cbr",
+        ]),
+        [
+            "b/be/Benni Barenstark → b/be/Benni Bärenstark (1)?",
+            "b/be/Bennie Bärenstark → b/be/Benni Bärenstark (1)?",
+            "k/ko/Ko nigliches Blut → k/ko/Koenigliches Blut (2)?",
+        ]
+    );
+}
+
+/// `A → B?` and `B → C?` cannot both be meant: a folder others go into stays.
+#[test]
+fn a_folder_goes_or_takes_others_never_both() {
+    let got = found(&[
+        "a/ab/Abenteuera/Abenteuera 1.cbr",
+        "a/ab/Abenteuera/Abenteuera 2.cbr",
+        "a/ab/Abenteuera/Abenteuera 3.cbr",
+        "a/ab/Abenteuerab/Abenteuerab 1.cbr",
+        "a/ab/Abenteuerab/Abenteuerab 2.cbr",
+        "a/ab/Abenteuerabc/Abenteuerabc 1.cbr",
+    ]);
+    assert_eq!(
+        got,
+        ["a/ab/Abenteuerab → a/ab/Abenteuera (2)?"]
+    );
+}
+
+#[test]
+fn numbers_letters_and_other_branches_are_left_alone() {
+    let paths = [
+        "_deu/_/__/10/10 a.cbr",
+        "_deu/_/__/010/010 b.cbr",
+        "_deu/m/m_/M und M/M und M 1.cbr",
+        "_deu/m/mm/MM/MM 1.cbr",
+        "_deu/a/as/Asterix/Asterix 1.cbr",
+        "_deu/b/be/Bessy/Bessy 1.cbr",
+        "_eng/Asterix/Asterix 1.cbr",
+        "_eng/Bessy/Bessy 1.cbr",
+        "_eng/Saga/Saga 1.cbr",
+        "_eng/Bone/Bone 1.cbr",
+        "_eng/Fables/Fables 1.cbr",
+    ];
+    assert_eq!(found(&paths), [""; 0]);
+}

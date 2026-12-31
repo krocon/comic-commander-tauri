@@ -44,6 +44,7 @@ pub struct Named {
 
 /// Lower case, without accents; umlauts as they are written without a German keyboard (`ae`).
 fn fold(text: &str) -> String {
+    let text = &unescape(text);
     let mut out = String::with_capacity(text.len());
     for c in text.nfc().flat_map(char::to_lowercase) {
         match c {
@@ -81,9 +82,190 @@ pub fn key(text: &str) -> String {
     words(text).join(" ")
 }
 
+/// Names with one key are one series (design 023 E1): [`key`] without its blanks –
+/// `OnkelDagobert` –, but not between two digits, and not in a short one (`M und M` is not `MM`).
+/// One without a letter stays as it is written: `010` is not `10`. The series view compares by
+/// the same (`seriesKey()` in `book-info.ts`, shared catalog `testdata/series-key.cases.json`).
+pub fn series_key(text: &str) -> String {
+    let key = key(text);
+    if !key.chars().any(char::is_alphabetic) {
+        let plain: String = text.nfc().flat_map(char::to_lowercase).collect();
+        return trim(&squeeze(&plain.replace('_', " "))).to_owned();
+    }
+    let tight = tight(&key);
+    if tight.chars().count() < MIN_TIGHT {
+        key
+    } else {
+        tight
+    }
+}
+
+/// Shortest key that is compared without blanks (characters).
+const MIN_TIGHT: usize = 5;
+/// Shortest names (characters of their keys) that may be one with a letter lost, or changed.
+const MIN_LOST: usize = 6;
+const MIN_CHANGED: usize = 8;
+/// Shortest word with another letter in it: `SB` and `TB` are two things.
+const MIN_WORD: usize = 4;
+/// Umlauts as hexadecimal codes whose `%` was lost: `Re4cher`.
+const CODES: &[(&str, &str)] = &[
+    ("e4", "ae"),
+    ("f6", "oe"),
+    ("fc", "ue"),
+    ("df", "ss"),
+    ("c4", "ae"),
+    ("d6", "oe"),
+    ("dc", "ue"),
+];
+
+/// A key without its blanks, except between two digits.
+fn tight(key: &str) -> String {
+    let c: Vec<char> = key.chars().collect();
+    let digit = |i: Option<usize>| {
+        i.and_then(|i| c.get(i))
+            .is_some_and(|c| c.is_ascii_digit())
+    };
+    c.iter()
+        .enumerate()
+        .filter(|&(i, c)| *c != ' ' || digit(i.checked_sub(1)) && digit(Some(i + 1)))
+        .map(|(_, c)| c)
+        .collect()
+}
+
+/// What near names have in common, to find them among thousands: two that are near share one of
+/// these. The kind keeps them apart ([`is_near`] decides).
+pub fn near_marks(text: &str) -> Vec<String> {
+    let key = key(text);
+    let tight = tight(&key);
+    let mut out = vec![format!("t{tight}")];
+    let coded = decode(&tight);
+    if coded != tight {
+        out.push(format!("t{coded}"));
+    }
+    if tight.chars().count() >= MIN_LOST {
+        out.push(format!("b{}", without_umlauts(&tight)));
+    }
+    let c: Vec<char> = key.chars().collect();
+    if c.len() >= MIN_CHANGED {
+        out.push(format!("c{key}"));
+        for i in 0..c.len() {
+            let less: String = c[..i].iter().chain(&c[i + 1..]).collect();
+            out.push(format!("c{less}"));
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+fn without_umlauts(tight: &str) -> String {
+    tight
+        .replace("ae", "a")
+        .replace("oe", "o")
+        .replace("ue", "u")
+}
+
+fn decode(tight: &str) -> String {
+    let mut out = String::with_capacity(tight.len());
+    let mut rest = tight;
+    while let Some(c) = rest.chars().next() {
+        if let Some((code, letters)) = CODES.iter().find(|(code, _)| rest.starts_with(code)) {
+            out.push_str(letters);
+            rest = &rest[code.len()..];
+        } else {
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    out
+}
+
+/// Two series that may be one (E7): an umlaut was lost (`Ra cher`, `Barenstark`) or became a
+/// code (`Re4cher`), or one letter is another one. **Never certain** – `Atlantis`, `Atlantic`.
+pub fn is_near(a: &str, b: &str) -> bool {
+    if series_key(a) == series_key(b) {
+        return false;
+    }
+    let (ka, kb) = (key(a), key(b));
+    let (ta, tb) = (tight(&ka), tight(&kb));
+    let lost = ta.chars().count().min(tb.chars().count()) >= MIN_LOST - 1
+        && without_umlauts(&ta) == without_umlauts(&tb)
+        && without_umlauts(&ta).chars().count() >= MIN_LOST;
+    let coded = decode(&ta) == tb || ta == decode(&tb);
+    lost || (coded && ta != tb) || one_letter(&ka, &kb)
+}
+
+fn one_letter(a: &str, b: &str) -> bool {
+    let digits = |s: &str| -> String { s.chars().filter(char::is_ascii_digit).collect() };
+    let (wa, wb): (Vec<&str>, Vec<&str>) = (a.split(' ').collect(), b.split(' ').collect());
+    if a.chars().count().min(b.chars().count()) < MIN_CHANGED
+        || digits(a) != digits(b)
+        || wa.len() != wb.len()
+    {
+        return false;
+    }
+    let mut other = wa.iter().zip(&wb).filter(|(a, b)| a != b);
+    let Some((x, y)) = other.next() else {
+        return false;
+    };
+    let (x, y): (Vec<char>, Vec<char>) = (x.chars().collect(), y.chars().collect());
+    let (x, y) = if x.len() <= y.len() { (x, y) } else { (y, x) };
+    if other.next().is_some() || x.len() < MIN_WORD || y.len() - x.len() > 1 {
+        return false;
+    }
+    let same = x.iter().zip(&y).take_while(|(a, b)| a == b).count();
+    if same == 0 {
+        // `Batwoman`, `Catwoman`
+        return false;
+    }
+    let behind = if x.len() == y.len() { same + 1 } else { same };
+    x.get(behind..) == y.get(same + 1..)
+}
+
+/// `R%e4cher` → `Rächer` (E2): `%XX` from 0x80 up, as UTF-8 when it is that, else as Latin-1.
+/// `100%` and `%20` stay as they are.
+pub fn unescape(text: &str) -> String {
+    let code = |rest: &str| -> Option<u8> {
+        let hex = rest.strip_prefix('%')?.get(..2)?;
+        let n = u8::from_str_radix(hex, 16).ok()?;
+        (n >= 0x80 && !hex.starts_with('+')).then_some(n)
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('%') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let mut run = Vec::new();
+        while let Some(n) = code(&rest[run.len() * 3..]) {
+            run.push(n);
+        }
+        if run.is_empty() {
+            out.push('%');
+            rest = &rest[1..];
+            continue;
+        }
+        let (codes, behind) = rest.split_at(run.len() * 3);
+        match std::str::from_utf8(&run) {
+            Ok(s) => out.push_str(s),
+            Err(_) => {
+                for (i, n) in run.iter().enumerate() {
+                    match n {
+                        // control characters: no letters
+                        0x80..0xa0 => out.push_str(&codes[i * 3..i * 3 + 3]),
+                        n => out.push(char::from(*n)),
+                    }
+                }
+            }
+        }
+        rest = behind;
+    }
+    out.push_str(rest);
+    out
+}
+
 /// NFC, `_` = space, one space only, without the extension.
 fn stem(name: &str) -> String {
-    let name: String = name.chars().take(MAX_CHARS).collect();
+    let name = unescape(&name.chars().take(MAX_CHARS).collect::<String>());
     let stem = match name.rsplit_once('.') {
         Some((s, ext)) if !s.is_empty() && ext.len() <= 4 && !ext.contains(' ') => s,
         _ => &name,
@@ -171,15 +353,25 @@ fn ends_here(rest: &str) -> bool {
 }
 
 /// A marker word without its number: `Band`, `Bd.`, `Nr.`, `#`.
-fn is_marker(word: &str) -> bool {
+pub fn is_marker(word: &str) -> bool {
     let w = word.trim_end_matches('.').to_lowercase();
     MARKERS.contains(&w.as_str())
 }
 
-/// The number in a word, with a marker glued to it or not: `#12`, `T01`, `Bd.5`.
+/// The number in a word, with a marker glued to it or not: `#12`, `T01`, `Bd.5`; `-01-`, and
+/// `01v08`, the first of eight.
 fn number_in(word: &str) -> Option<Number> {
     if let Some(n) = plain_number(word) {
         return Some(n);
+    }
+    let digits = |s: &str| (1..=3).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
+    let framed = word.strip_prefix('-').and_then(|w| w.strip_suffix('-'));
+    if framed.is_some_and(digits)
+        || word
+            .split_once('v')
+            .is_some_and(|(n, of)| digits(n) && digits(of))
+    {
+        return Some(Number { year: None });
     }
     let at = word.find(|c: char| c.is_ascii_digit())?;
     is_marker(&word[..at]).then(|| plain_number(&word[at..]))?
@@ -192,8 +384,24 @@ fn trim(text: &str) -> &str {
     })
 }
 
+/// `198` of `198-Usagi Yojimbo 153 (Scanlation #198)`: the number in the list of a translator, no
+/// volume (E3).
+pub fn list_number(file_name: &str) -> Option<&str> {
+    let (number, rest) = file_name.split_once('-')?;
+    let digits = number
+        .strip_suffix(|c: char| c.is_ascii_lowercase())
+        .unwrap_or(number);
+    let is_one = (2..=4).contains(&digits.len())
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && rest.starts_with(char::is_alphanumeric)
+        && file_name.to_lowercase().contains("scanlation");
+    is_one.then_some(number)
+}
+
 /// Takes the file name of a book apart.
 pub fn parse(file_name: &str) -> Named {
+    let listed = list_number(file_name).map_or(0, |n| n.len() + 1);
+    let file_name = &file_name[listed..];
     let stem = stem(file_name);
     let text = trim(before_brackets(&stem)).to_owned();
     let words = words(&text);
@@ -381,7 +589,8 @@ mod tests {
             ("[GER] Karma City 05 (Scanlation 528).cbr", "Karma City"),
             ("(1999) (x) Saga 2.cbr", "Saga"),
             ("[GER].cbr", "[GER]"),
-            ("005-Rork 07 - Rueckkehr (Scanlation).cbr", "005 Rork"),
+            ("005-Rork 07 - Rueckkehr (Scanlation).cbr", "Rork"),
+            ("005-Rork 07 - Rueckkehr.cbr", "005 Rork"),
             ("Watchmen (1987).cbz", "Watchmen"),
             (
                 "Die Ärzte im Weltall 3 - Ölkrise.cbz",
@@ -446,6 +655,83 @@ mod tests {
             Some("Micky Maus 2018")
         );
         assert_eq!(folder("Bessy 12.cbz"), None);
+    }
+
+    #[test]
+    fn escaped_letters_are_read() {
+        for (name, want) in [
+            ("Die R%e4cher 05.cbr", "Die Rächer"),
+            ("Die_R%C3%A4cher_05.cbr", "Die Rächer"),
+            // no letter, no code
+            ("100% DC 05.cbr", "100% DC"),
+            ("Ern%e.cbr", "Ern%e"),
+            ("a%20b 1.cbr", "a%20b"),
+            ("%80%e4 1.cbr", "%80ä"),
+        ] {
+            assert_eq!(series(name).as_deref(), Some(want), "{name}");
+        }
+    }
+
+    #[test]
+    fn numbers_come_in_many_forms() {
+        for (name, want, number) in [
+            ("Vicar Collection -01- 1971-1973.cbr", "Vicar Collection", "1"),
+            ("Civil War II 1v8 (Panini 2017).cbr", "Civil War II", "1"),
+            ("Batman - Dark Knight III 08v09(Panini).cbr", "Batman - Dark Knight III", "8"),
+            ("198-Usagi Yojimbo 153 (Scanlation) (198) (2016).cbr", "Usagi Yojimbo", "153"),
+            ("Schwermetall Nr.167 168.cbr", "Schwermetall", "167"),
+        ] {
+            let n = parse(name);
+            assert_eq!(n.series.as_deref(), Some(want), "{name}");
+            assert_eq!(n.number.as_deref(), Some(number), "{name}");
+            assert!(!n.number_first, "{name}");
+        }
+        assert_eq!(series("X2v Titel.cbr").as_deref(), Some("X2v Titel"));
+    }
+
+    #[test]
+    fn the_list_of_a_translator_is_told_from_a_volume() {
+        for (name, want) in [
+            ("198-Usagi Yojimbo 153 (Scanlation #198).cbr", Some("198")),
+            ("000a-Rasl 01 (scanlation) (2012).cbr", Some("000a")),
+            ("198-Usagi Yojimbo 153.cbr", None),
+            ("024 - Donald (Scanlation).cbr", None),
+            ("X-Men 3 (Scanlation 24).cbr", None),
+            ("5-Rork (Scanlation).cbr", None),
+        ] {
+            assert_eq!(list_number(name), want, "{name}");
+        }
+        // one book without another number
+        let n = parse("368-Denaeus (Scanlation #368) (2017).cbr");
+        assert_eq!((n.series.as_deref(), n.number_first), (Some("Denaeus"), false));
+    }
+
+    #[test]
+    fn one_key_for_one_series() {
+        #[derive(serde::Deserialize)]
+        struct Cases {
+            same: Vec<[String; 2]>,
+            other: Vec<[String; 2]>,
+            near: Vec<[String; 2]>,
+            far: Vec<[String; 2]>,
+        }
+        let cases: Cases =
+            serde_json::from_str(include_str!("../../testdata/series-key.cases.json")).unwrap();
+        for [a, b] in &cases.same {
+            assert_eq!(series_key(a), series_key(b), "{a} / {b}");
+        }
+        for [a, b] in &cases.other {
+            assert_ne!(series_key(a), series_key(b), "{a} / {b}");
+        }
+        for [a, b] in &cases.near {
+            assert_ne!(series_key(a), series_key(b), "{a} / {b}");
+            assert!(is_near(a, b) && is_near(b, a), "{a} / {b}");
+        }
+        for [a, b] in &cases.far {
+            assert!(!is_near(a, b) && !is_near(b, a), "{a} / {b}");
+        }
+        assert!(!series_key("Und").is_empty() && !series_key("名探偵コナン").is_empty());
+        assert_eq!(series_key(" - "), "");
     }
 
     #[test]

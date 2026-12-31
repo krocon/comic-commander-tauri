@@ -1,0 +1,50 @@
+{
+  "comment": "Design 023 E1, E2, E7: which names are one series. Read by Rust (filing/name.rs) and by the series view (book-info.spec.ts). same: one key; other: two keys; near: two keys, but perhaps one series; far: not even that.",
+  "same": [
+    ["Betty & Dodge", "Betty und Dodge"],
+    ["Betty_and_Dodge", "BETTY UND DODGE"],
+    ["OnkelDagobert", "Onkel Dagobert"],
+    ["Der ultimative Spider-Man", "DerultimativeSpiderman"],
+    ["Hägar", "Ha\u0308gar"],
+    ["Die Rächer", "Die Raecher"],
+    ["Die R%e4cher", "Die Rächer"],
+    ["Die R%C3%A4cher", "Die Rächer"],
+    ["Der K%F6nig der Berge", "Der König der Berge"],
+    ["Die großen Phantastic-Comics", "Die grossen Phantastic Comics"],
+    ["Käpt'n Blaubär", "Kaeptn_Blaubaer"],
+    ["Citroën", "Citroen"],
+    ["Superman - 1973", "Superman 1973"],
+    ["Heft 007", "Heft 7"],
+    ["  Im_roten   Bereich - ", "Im roten Bereich"]
+  ],
+  "other": [
+    ["M und M", "MM"],
+    ["X-Men", "Xmen 2"],
+    ["10", "010"],
+    ["Batman", "Batgirl"],
+    ["Die Schlümpfe", "Schlümpfe"],
+    ["Heft 1 12", "Heft 11 2"],
+    ["100% DC", "100x DC"],
+    ["100%25 Marvel", "100% Marvel"]
+  ],
+  "near": [
+    ["Benni Bärenstark", "Bennie Bärenstark"],
+    ["Benni Bärenstark", "Benni Barenstark"],
+    ["Die Rächer", "Die Ra cher"],
+    ["Die Rächer", "Die Re4cher"],
+    ["Die gro dfen Phantastic-Comics", "Die grossen Phantastic Comics"],
+    ["Herkules", "Hercules"],
+    ["Atlantis", "Atlantic"],
+    ["Königliches Blut", "Ko nigliches Blut"]
+  ],
+  "far": [
+    ["Batman", "Catman"],
+    ["Batwoman", "Catwoman"],
+    ["Superman SB", "Superman TB"],
+    ["Spider-Man 2099", "Spider-Man 2098"],
+    ["Mickyvision I", "Mickyvision II"],
+    ["Tarzan", "Tarzan"],
+    ["Asterix", "Obelix"],
+    ["Saga", "Sage"]
+  ]
+}

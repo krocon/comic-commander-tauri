@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use unicode_normalization::UnicodeNormalization;
 
+pub mod merge;
 pub mod regroup;
 
 /// One listed book: the folders it lies in below the category, and its name.
@@ -175,6 +176,8 @@ pub struct Branch {
     number_stays: bool,
     /// Several of one key: `Clever & Smart` beside `Clever und Smart`.
     series: HashMap<String, Vec<Folder>>,
+    /// By [`name::series_key`]: `OnkelDagobert` finds `Onkel Dagobert`.
+    tight: HashMap<String, Folder>,
     /// Without a leading article: `schluempfe` → `Die Schlümpfe`.
     bare: HashMap<String, Folder>,
     /// Series most books of a folder are named after, when the folder is called otherwise.
@@ -251,6 +254,7 @@ impl Branch {
             volumes: HashSet::new(),
             number_stays: false,
             series: HashMap::new(),
+            tight: HashMap::new(),
             bare: HashMap::new(),
             alias: HashMap::new(),
             years: HashMap::new(),
@@ -406,6 +410,7 @@ impl Branch {
                 .entry(key.clone())
                 .or_default()
                 .push(entry.clone());
+            put(&mut self.tight, name::series_key(folder), entry.clone());
             if let Some(bare) = without_article(&key) {
                 put(&mut self.bare, bare.to_owned(), entry.clone());
             }
@@ -426,6 +431,8 @@ impl Branch {
         if let Some((alias, n)) = series.into_iter().max_by_key(|(k, n)| (*n, k.clone()))
             && n * 2 > named.len()
             && alias != key
+            // `ims]Sidooh vol08 ch73`: one book in a folder with a number says nothing about others
+            && (named.len() > 1 || !folder.contains(|c: char| c.is_ascii_digit()))
             // `Mosaik 244 - Abrax`: the folder of one volume, not of the series
             && !key
                 .strip_prefix(&alias)
@@ -544,6 +551,7 @@ impl Branch {
         let bare = without_article(&series);
         self.folder(&series, text)
             .or_else(|| self.longest(named, 0, own + 1))
+            .or_else(|| self.tight.get(&name::series_key(text)))
             .or_else(|| self.bare.get(bare.unwrap_or(&series)))
             .or_else(|| self.folder(bare?, text))
             .or_else(|| self.alias.get(&series))
@@ -637,6 +645,7 @@ impl Branch {
         if let Some((series, _)) = split_year(&key) {
             put(&mut self.years, series.to_owned(), entry.clone());
         }
+        put(&mut self.tight, name::series_key(folder), entry.clone());
         self.series.entry(key).or_default().push(entry);
     }
 
@@ -869,9 +878,21 @@ impl Layout {
     }
 }
 
-/// The series (key) and the number a folder is called after, when every book in it is that one
-/// volume: `Golden City 09 - Das Banks-Regime`. A folder of a year is none.
-fn single_volume(folder: &str, node: &Node<'_>) -> Option<(String, String)> {
+/// A folder that is called after one volume, and holds nothing but that one:
+/// `Golden City 09 - Das Banks-Regime`.
+struct Volume {
+    /// Key of the series.
+    series: String,
+    number: String,
+    /// The words behind the number in the name of the folder.
+    title: String,
+    /// The books have different numbers of their own (`Buch 1`, `Buch 2`): parts of the volume,
+    /// or a series called so (`Earth 2 - Society`).
+    parts: bool,
+}
+
+/// `None`: the folder of a series, or of a year.
+fn volume_of(folder: &str, node: &Node<'_>) -> Option<Volume> {
     if !node.children.is_empty() || node.names.is_empty() {
         return None;
     }
@@ -886,8 +907,9 @@ fn single_volume(folder: &str, node: &Node<'_>) -> Option<(String, String)> {
             named.behind,
         ))
     };
+    let is_number = |w: &str| w.bytes().all(|b| b.is_ascii_digit()) && name::is_year(w).is_none();
     // as a file name: the last dot of a folder is no extension
-    let (series, number, _) = of(&format!("{folder}.cbz"))?;
+    let (series, number, title) = of(&format!("{folder}.cbz"))?;
     // the numbers behind that number, over all books
     let mut others: BTreeSet<String> = BTreeSet::new();
     for file in &node.names {
@@ -895,10 +917,10 @@ fn single_volume(folder: &str, node: &Node<'_>) -> Option<(String, String)> {
         if s != series || n != number {
             return None;
         }
-        let is_number =
-            |w: &str| w.bytes().all(|b| b.is_ascii_digit()) && name::is_year(w).is_none();
         // `Spider-Man v2 001` is a number of the series `Spider-Man v2`
-        if behind.starts_with(|c: char| c.is_ascii_digit() || c == '#') {
+        if behind.starts_with(|c: char| c.is_ascii_digit() || c == '#')
+            && !(node.names.len() == 1 && is_no_issue(&number, &behind))
+        {
             let first = name::words(&behind).into_iter().next();
             if first.is_some_and(|w| is_number(&w)) {
                 return None;
@@ -906,35 +928,75 @@ fn single_volume(folder: &str, node: &Node<'_>) -> Option<(String, String)> {
         }
         others.extend(name::words(&behind).into_iter().filter(|w| is_number(w)));
     }
-    // `Die Trigan-Saga 2 - 01`, `… - 02`: a series, too
-    (others.len() < 2).then_some((series, number))
+    let title = name::words(&title).into_iter();
+    let title: Vec<String> = title
+        .filter(|w| !is_number(w) && !name::is_marker(w))
+        .collect();
+    Some(Volume {
+        series,
+        number,
+        title: title.join(" "),
+        // `Die Trigan-Saga 2 - 01`, `… - 02`
+        parts: others.len() > 1,
+    })
+}
+
+/// The number right behind that of a volume counts no issues: a volume of two (`171 172`), an
+/// ordinal (`279 10. Jahrgang`), a title (`07 20000 Meilen`).
+fn is_no_issue(number: &str, behind: &str) -> bool {
+    let digits = behind.len()
+        - behind
+            .trim_start_matches(|c: char| c.is_ascii_digit())
+            .len();
+    let (second, rest) = behind.split_at(digits);
+    let next = number.parse::<u32>().ok().and_then(|n| n.checked_add(1));
+    digits >= 5 || (next.is_some() && second.parse().ok() == next) || rest.starts_with(". ")
 }
 
 /// The folders in `found` that hold one volume each, joined with `/`: only with a sign that the
 /// series has more – another volume in a folder of its own, or a folder of the series beside it.
+/// One in parts needs a better sign: another volume with the same title.
 fn volume_folders(found: &[(Vec<String>, &Node<'_>)]) -> HashSet<String> {
     // the folder above and the series → numbers; and the folders there by key
     let mut numbers: HashMap<(&[String], String), BTreeSet<String>> = HashMap::new();
+    let mut titled: HashMap<(&[String], String, String), BTreeSet<String>> = HashMap::new();
     let mut beside: HashSet<(&[String], String)> = HashSet::new();
-    let mut single = Vec::new();
+    let mut volumes = Vec::new();
+    let mut out = HashSet::new();
     for (path, node) in found {
         let Some((folder, above)) = path.split_last() else {
             continue;
         };
         beside.insert((above, name::key(folder)));
-        if let Some((series, number)) = single_volume(folder, node) {
-            numbers
-                .entry((above, series.clone()))
-                .or_default()
-                .insert(number);
-            single.push((path, (above, series)));
+        // `198-Usagi Yojimbo`: named after the list of a translator, not after a series
+        let listed = |n: &&str| name::list_number(n).is_some_and(|l| folder.starts_with(l));
+        if node.children.is_empty() && !node.names.is_empty() && node.names.iter().all(listed) {
+            out.insert(path.join("/"));
+        } else if let Some(v) = volume_of(folder, node) {
+            if !v.parts {
+                let of = numbers.entry((above, v.series.clone())).or_default();
+                of.insert(v.number.clone());
+                let title = (above, v.series.clone(), v.title.clone());
+                titled.entry(title).or_default().insert(v.number.clone());
+            }
+            volumes.push((path, above, v));
         }
     }
-    single
-        .into_iter()
-        .filter(|(_, series)| beside.contains(series) || numbers[series].len() > 1)
-        .map(|(path, _)| path.join("/"))
-        .collect()
+    for (path, above, v) in volumes {
+        let more = if v.parts {
+            !v.title.is_empty()
+                && titled
+                    .get(&(above, v.series, v.title))
+                    .is_some_and(|n| n.iter().any(|n| *n != v.number))
+        } else {
+            let series = (above, v.series);
+            beside.contains(&series) || numbers.get(&series).is_some_and(|n| n.len() > 1)
+        };
+        if more {
+            out.insert(path.join("/"));
+        }
+    }
+    out
 }
 
 fn caseless(folder: &str) -> String {

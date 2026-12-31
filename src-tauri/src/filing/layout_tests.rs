@@ -497,6 +497,112 @@ fn a_folder_per_volume_is_no_folder_of_a_series() {
 }
 
 #[test]
+fn folders_of_one_volume_come_in_many_forms() {
+    let l = learn(&[
+        "s/sc/Schwermetall/Schwermetall 001.cbr",
+        "s/sc/Schwermetall Nr.171/Schwermetall Nr.171 172.cbr",
+        "f/fi/Fix und Foxi/Fix und Foxi 1.cbr",
+        "f/fi/Fix und Foxi 279/Fix_und_Foxi_279__10._Jahrgang_.cbr",
+        "c/cl/Classicomics 06/Classicomics 06 Moby Dick.cbr",
+        "c/cl/Classicomics 07/Classicomics 07 20000 Meilen unter dem Meer.cbr",
+        "v/vi/Vicar Collection -01- 1971/Vicar Collection -01- 1971-1973.cbr",
+        "v/vi/Vicar Collection -02- 1974/Vicar Collection -02- 1974-1975.cbr",
+        "c/ci/Civil War II 1v/Civil War II 1v8 (Panini2017)(GurkJok).cbr",
+        "c/ci/Civil War II 2v/Civil War II 2v8 (Panini2017)(GurkJok).cbr",
+        "_/__/198-Usagi Yojimbo/198-Usagi Yojimbo 153 (Scanlation) (198) (2016).cbr",
+        "_/__/368-Denaeus/368-Denaeus (Scanlation #368) (2017).cbr",
+        "_/__/024 - Donald/024 - Donald geht ein Licht auf.cbr",
+        // one number of a series that is called so
+        "s/sp/Spider-Man 2/Spider-Man 2 001.cbr",
+        "s/sp/Spider-Man 3/Spider-Man 3 001.cbr",
+    ]);
+    let loose = |p: &str| l.is_loose(&p.split('/').collect::<Vec<_>>(), None);
+    for p in [
+        "s/sc/Schwermetall Nr.171",
+        "f/fi/Fix und Foxi 279",
+        "c/cl/Classicomics 07",
+        "v/vi/Vicar Collection -01- 1971",
+        "c/ci/Civil War II 1v",
+        "_/__/198-Usagi Yojimbo",
+        "_/__/368-Denaeus",
+    ] {
+        assert!(loose(p), "{p}");
+    }
+    for p in [
+        "s/sc/Schwermetall",
+        "_/__/024 - Donald",
+        "s/sp/Spider-Man 2",
+    ] {
+        assert!(!loose(p), "{p}");
+    }
+    assert_eq!(
+        goes(&l, "", "198-Usagi Yojimbo 153 (Scanlation) (198).cbr"),
+        "+u/us/Usagi Yojimbo"
+    );
+}
+
+/// Several parts of one volume in its folder: only when another volume with the same title says
+/// that it is one (design 023 E4).
+#[test]
+fn a_volume_in_parts_is_told_from_a_series() {
+    let l = learn(&[
+        "m/mi/Millennium/Millennium 03.cbr",
+        "m/mi/Millennium - 01 - Verblendung Buch/Millennium - 01 - Verblendung  Buch 1 (c2c).cbr",
+        "m/mi/Millennium - 02 - Verblendung Buch/Millennium - 02 - Verblendung Buch 1 (GCF).cbr",
+        "m/mi/Millennium - 02 - Verblendung Buch/Millennium - 02 - Verblendung Buch 2 (GCA).cbr",
+        "e/ea/Earth 2/Earth 2 015.cbr",
+        "e/ea/Earth 2 - Society/Earth 2 - Society 009.cbr",
+        "e/ea/Earth 2 - Society/Earth 2 - Society 010.cbr",
+        "e/ea/Earth 1 - Batman/Earth 1 - Batman.cbr",
+        "l/lt/LTB 17 - Donald/LTB 17 - Donald.cbr",
+        "l/lt/LTB 90 Jahre Donald Band/LTB 90 Jahre Donald Band 01.cbr",
+        "l/lt/LTB 90 Jahre Donald Band/LTB 90 Jahre Donald Band 02.cbr",
+        "s/st/Star 1 - Band/Star 1 - Band 1.cbr",
+        "s/st/Star 1 - Band/Star 1 - Band 2.cbr",
+        "s/st/Star 2 - Band/Star 2 - Band 1.cbr",
+        "s/st/Star 2 - Band/Star 2 - Band 2.cbr",
+    ]);
+    let loose = |p: &str| l.is_loose(&p.split('/').collect::<Vec<_>>(), None);
+    assert!(loose("m/mi/Millennium - 01 - Verblendung Buch"));
+    assert!(loose("m/mi/Millennium - 02 - Verblendung Buch"));
+    for p in [
+        "e/ea/Earth 2",
+        "e/ea/Earth 2 - Society",
+        "l/lt/LTB 90 Jahre Donald Band",
+        "s/st/Star 1 - Band",
+    ] {
+        assert!(!loose(p), "{p}");
+    }
+}
+
+/// The error of 1.6.1: 14 volumes of Sidooh went to `i/im/ims]Sidooh vol08 ch73`.
+#[test]
+fn one_book_in_a_folder_with_a_number_names_no_series() {
+    let l = learn(&[
+        "i/im/ims]Sidooh vol08 ch73/Sidooh_v08_c073[Yanime].cbr",
+        "s/si/Sidooh v02 c/Sidooh_v02_c008[Yanime].cbr",
+        "s/si/Sidooh v03 c/Sidooh_v03_c015[Yanime].cbr",
+        "a/as/Asterix/Asterix 1.cbr",
+        // a folder that is called otherwise, and that is all there is to know
+        "g/ga/Gallier/Idefix 1.cbr",
+    ]);
+    assert_eq!(goes(&l, "", "Sidooh_v02_c008[Yanime].cbr"), "+s/si/Sidooh");
+    assert_eq!(goes(&l, "", "Idefix 2.cbr"), "g/ga/Gallier");
+}
+
+#[test]
+fn a_new_book_finds_its_series_without_blanks_and_with_codes() {
+    let l = learn(&[
+        "o/on/Onkel Dagobert/Onkel Dagobert 1.cbr",
+        "r/ra/Die Rächer/Die Rächer 1.cbr",
+        "m/m_/M und M/M und M 1.cbr",
+    ]);
+    assert_eq!(goes(&l, "", "OnkelDagobert_2.cbr"), "o/on/Onkel Dagobert");
+    assert_eq!(goes(&l, "", "Die R%e4cher 2.cbr"), "r/ra/Die Rächer");
+    assert_eq!(goes(&l, "", "MM 2.cbr"), "+m/mm/MM");
+}
+
+#[test]
 fn a_series_whose_volumes_have_names_is_no_heap() {
     let mut paths: Vec<String> = (0..60)
         .map(|i| format!("Asterix/Asterix {}.cbz", word(i)))

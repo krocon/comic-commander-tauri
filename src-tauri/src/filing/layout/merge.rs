@@ -1,0 +1,188 @@
+//! Folders of one series (design 023 E6, E7): which of them go into which one. Names that say
+//! the same ([`name::series_key`]) are certain; names that only look alike ([`name::is_near`])
+//! are suggestions – nobody but the user knows whether `Atlantic` is `Atlantis`.
+
+use super::regroup::Regrouped;
+use super::*;
+use crate::categories::fnv64;
+use std::cmp::Reverse;
+
+/// Folders that share a mark are compared with each other, at most so many.
+const MAX_ALIKE: usize = 100;
+/// Small words behind an `a`, `o`, `u`: `Zorro der Rächer` has lost no letter, `Ko nigliches` has.
+const SMALL_WORDS: &[&str] = &[
+    "am", "and", "at", "auf", "aus", "bei", "for", "für", "gegen", "im", "in", "mit", "of", "on",
+    "to", "und", "vom", "von", "vs", "zu", "zum", "zur",
+];
+
+/// The folder of a series whose books belong into another one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Same {
+    /// Folders below the category.
+    pub from: Vec<String>,
+    pub to: Vec<String>,
+    /// Books that go: in `from` and below.
+    pub books: usize,
+    /// `false`: only a suggestion.
+    pub sure: bool,
+}
+
+struct Shelf {
+    path: Vec<String>,
+    books: usize,
+}
+
+impl Shelf {
+    fn name(&self) -> &str {
+        self.path.last().map_or("", String::as_str)
+    }
+
+    /// The smallest one stays: written without lost letters, in more words, with more books.
+    fn rank(&self) -> (bool, Reverse<usize>, Reverse<usize>, &[String]) {
+        let name = self.name();
+        // `Dr.Strange.Classic`: dots for blanks are no better than none at all
+        let words = if name.contains('.') && !name.contains(' ') {
+            0
+        } else {
+            name::words(name).len()
+        };
+        (
+            is_damaged(name),
+            Reverse(words),
+            Reverse(self.books),
+            &self.path,
+        )
+    }
+
+    /// As above for two names that are not the same: one word more says nothing.
+    fn rank_near(&self) -> (bool, Reverse<usize>, &[String]) {
+        (is_damaged(self.name()), Reverse(self.books), &self.path)
+    }
+}
+
+/// The name shows that letters were lost on the way: `R%e4cher`, `Ko nigliches`, `X- Men`.
+fn is_damaged(name: &str) -> bool {
+    if name.contains('%') && !name.contains("% ") || name::unescape(name) != name {
+        return true;
+    }
+    let words: Vec<&str> = name.split_whitespace().collect();
+    words.windows(2).any(|w| {
+        let small = w[1].to_lowercase();
+        let lower = w[1].chars().all(char::is_lowercase);
+        (w[0].len() > 1 && w[0].ends_with('-'))
+            || lower
+                && w[0].ends_with(['a', 'o', 'u', 'A', 'O', 'U'])
+                && !ARTICLES.contains(&small.as_str())
+                && !SMALL_WORDS.contains(&small.as_str())
+    })
+}
+
+impl Layout {
+    /// The folders of series whose books belong into another folder, sorted by path. Within one
+    /// branch only: another language has the same series.
+    pub fn same_series(&self, places: &[Place<'_>]) -> Vec<Same> {
+        let mut root = Node::default();
+        for p in places {
+            root.add(p);
+        }
+        let mut out = Vec::new();
+        for b in &self.branches {
+            let mut found = Vec::new();
+            let mut rest = Regrouped::default();
+            if b.folder.is_empty() {
+                b.series_folders(&[], &root, &mut found, &mut rest);
+            } else if let Some(node) = root.children.get(b.folder.as_str()) {
+                let top = std::slice::from_ref(&b.folder);
+                b.series_folders(top, node, &mut found, &mut rest);
+            }
+            let shelves = found.into_iter().map(|(path, node)| Shelf {
+                path,
+                books: node.total,
+            });
+            b.same_series(shelves.collect(), &mut out);
+        }
+        out.sort_by(|a, b| a.from.cmp(&b.from));
+        out
+    }
+}
+
+impl Branch {
+    fn same_series(&self, shelves: Vec<Shelf>, out: &mut Vec<Same>) {
+        let mut by_key: BTreeMap<String, Vec<Shelf>> = BTreeMap::new();
+        for s in shelves {
+            // the folders of single volumes: their books are loose
+            if !self.volumes.contains(&s.path.join("/")) {
+                by_key.entry(name::series_key(s.name())).or_default().push(s);
+            }
+        }
+        // one per series, with all of its books
+        let mut stay = Vec::with_capacity(by_key.len());
+        for (key, mut all) in by_key {
+            // `10` and `010`: numbers say too little
+            if !key.chars().any(char::is_alphabetic) {
+                continue;
+            }
+            all.sort_by(|a, b| a.rank().cmp(&b.rank()));
+            let mut all = all.into_iter();
+            let Some(mut best) = all.next() else { continue };
+            for s in all {
+                best.books += s.books;
+                out.push(Same {
+                    from: s.path,
+                    to: best.path.clone(),
+                    books: s.books,
+                    sure: true,
+                });
+            }
+            stay.push(best);
+        }
+        suggest(&stay, out);
+    }
+}
+
+fn suggest(all: &[Shelf], out: &mut Vec<Same>) {
+    let mut marked: HashMap<u64, Vec<usize>> = HashMap::new();
+    for (i, s) in all.iter().enumerate() {
+        for mark in name::near_marks(s.name()) {
+            marked.entry(fnv64(mark.as_bytes())).or_default().push(i);
+        }
+    }
+    let mut pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for alike in marked.values().filter(|v| (2..=MAX_ALIKE).contains(&v.len())) {
+        for (n, &a) in alike.iter().enumerate() {
+            pairs.extend(alike[n + 1..].iter().map(|&b| (a.min(b), a.max(b))));
+        }
+    }
+    let mut near: Vec<(&Shelf, &Shelf)> = pairs
+        .into_iter()
+        .map(|(a, b)| (&all[a], &all[b]))
+        .filter(|(a, b)| name::is_near(a.name(), b.name()))
+        .map(|(a, b)| {
+            if a.rank_near() <= b.rank_near() {
+                (b, a)
+            } else {
+                (a, b)
+            }
+        })
+        .collect();
+    // the best places first; a folder goes once, and one that takes others stays
+    near.sort_by(|a, b| (a.1.rank_near(), &a.0.path).cmp(&(b.1.rank_near(), &b.0.path)));
+    let (mut going, mut taking) = (HashSet::new(), HashSet::new());
+    for (from, to) in near {
+        if going.contains(&from.path) || going.contains(&to.path) || taking.contains(&from.path) {
+            continue;
+        }
+        going.insert(&from.path);
+        taking.insert(&to.path);
+        out.push(Same {
+            from: from.path.clone(),
+            to: to.path.clone(),
+            books: from.books,
+            sure: false,
+        });
+    }
+}
+
+#[cfg(test)]
+#[path = "merge_tests.rs"]
+mod tests;
