@@ -707,6 +707,7 @@ const texts: Texts = {
     filterBooks: 'Filtrer bøkene',
     lastBooks: (count, when) => `Siste kjøring: ${books(count)}, ${when}.`,
     undoingBooks: 'Bøkene flyttes tilbake dit den siste kjøringen hentet dem.',
+    regroupHint: (command: string) => `Bøker i samme serie samles ikke her. Det gjør «${command}».`,
     areaLabel: 'Del av biblioteket',
     wholeCategory: 'Hele kategorien',
     area: (name, count) => `${name} (${books(count)})`,

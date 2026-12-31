@@ -808,6 +808,8 @@ const texts: Texts = {
     filterBooks: 'Iffiltra l-kotba',
     lastBooks: (count, when) => `L-aħħar darba: ${books(count)}, ${when}.`,
     undoingBooks: 'Il-kotba jmorru lura fejn kienu qabel l-aħħar darba.',
+    regroupHint: (command: string) =>
+      `Il-kotba tal-istess serje ma jinġabrux flimkien hawn. Dan jagħmlu “${command}”.`,
     areaLabel: 'Parti mil-librerija',
     wholeCategory: 'Il-kategorija kollha',
     area: (name, count) => `${name} (${books(count)})`,

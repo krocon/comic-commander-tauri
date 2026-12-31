@@ -1,5 +1,6 @@
 @let r = store.regroup()!;
 @if (!r.undo) {
+  <p class="intro">{{ t.regroupHint(groupBooks()) }}</p>
   <div class="settings">
     @if (r.areas.length) {
       <label>

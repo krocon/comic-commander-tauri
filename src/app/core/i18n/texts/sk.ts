@@ -789,6 +789,8 @@ const texts: Texts = {
     filterBooks: 'Filtrovať knihy',
     lastBooks: (count, when) => `Naposledy presunuté: ${books(count)}, ${when}.`,
     undoingBooks: 'Knihy sa vrátia tam, odkiaľ boli naposledy presunuté.',
+    regroupHint: (command: string) =>
+      `Knihy tej istej série sa tu nedávajú dokopy. Na to slúži „${command}“.`,
     areaLabel: 'Časť knižnice',
     wholeCategory: 'Celá kategória',
     area: (name, count) => `${name} (${books(count)})`,

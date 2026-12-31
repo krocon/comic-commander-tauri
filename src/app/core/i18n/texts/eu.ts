@@ -748,6 +748,8 @@ const texts: Texts = {
     filterBooks: 'Iragazi liburuak',
     lastBooks: (count, when) => `Azken exekuzioa: ${books(count)}, ${when}.`,
     undoingBooks: 'Liburuak azken exekuzioaren aurretik zeuden lekura itzuliko dira.',
+    regroupHint: (command: string) =>
+      `Serie bereko liburuak ez dira hemen elkartzen. Hori «${command}» aginduak egiten du.`,
     areaLabel: 'Liburutegiaren zatia',
     wholeCategory: 'Kategoria osoa',
     area: (name, count) => `${name} (${books(count)})`,

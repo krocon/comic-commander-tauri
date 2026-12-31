@@ -719,6 +719,8 @@ const texts: Texts = {
     filterBooks: 'Suodata kirjoja',
     lastBooks: (count, when) => `Edellinen ajo: ${books(count)}, ${when}.`,
     undoingBooks: 'Kirjat palaavat sinne, mistä edellinen ajo ne siirsi.',
+    regroupHint: (command: string) =>
+      `Saman sarjan kirjoja ei koota yhteen täällä. Sen tekee ”${command}”.`,
     areaLabel: 'Kirjaston osa',
     wholeCategory: 'Koko kategoria',
     area: (name, count) => `${name} (${books(count)})`,

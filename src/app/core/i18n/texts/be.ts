@@ -805,6 +805,8 @@ const texts: Texts = {
     filterBooks: 'Фільтр кніг',
     lastBooks: (count, when) => `Апошняе перамяшчэнне: ${books(count)}, ${when}.`,
     undoingBooks: 'Кнігі вернуцца туды, адкуль былі перамешчаны апошні раз.',
+    regroupHint: (command: string) =>
+      `Кнігі адной серыі тут не збіраюцца разам. Гэта робіць каманда «${command}».`,
     areaLabel: 'Частка бібліятэкі',
     wholeCategory: 'Уся катэгорыя',
     area: (name, count) => `${name} (${books(count)})`,

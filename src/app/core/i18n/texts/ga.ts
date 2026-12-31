@@ -783,6 +783,8 @@ const texts: Texts = {
     filterBooks: 'Scag na leabhair',
     lastBooks: (count, when) => `An rith deireanach: ${books(count)}, ${when}.`,
     undoingBooks: 'Téann na leabhair ar ais mar a raibh siad roimh an rith deireanach.',
+    regroupHint: (command: string) =>
+      `Ní chuirtear leabhair den tsraith chéanna le chéile anseo. Déanann “${command}” é sin.`,
     areaLabel: 'Cuid den leabharlann',
     wholeCategory: 'An chatagóir ar fad',
     area: (name, count) => `${name} (${books(count)})`,

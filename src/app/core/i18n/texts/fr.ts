@@ -769,6 +769,8 @@ const texts: Texts = {
     filterBooks: 'Filtrer les livres',
     lastBooks: (count, when) => `Dernière exécution${S}: ${books(count)}, ${when}.`,
     undoingBooks: 'Les livres retournent là où la dernière exécution les a pris.',
+    regroupHint: (command: string) =>
+      `Les livres d’une même série ne sont pas réunis ici. C’est le rôle de ${quote(command)}.`,
     areaLabel: 'Partie de la bibliothèque',
     wholeCategory: 'Toute la catégorie',
     area: (name, count) => `${name} (${books(count)})`,

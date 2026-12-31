@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { actionDef } from '../../core/actions/action-catalog';
 import { RegroupShape } from '../../core/filing/filing.models';
 import { FILING_TEXTS } from './filing-texts';
 import { FilingStore } from './filing.store';
@@ -32,6 +33,11 @@ export class RegroupPlanView {
       fixed: f.taken,
     })),
   );
+
+  /** The command that puts the books of one series together, named as in the menu. */
+  protected groupBooks(): string {
+    return actionDef('app.groupBooks')!.label.replace(/\s*…$/u, '');
+  }
 
   protected readonly summary = computed(() => {
     const chosen = this.all().filter((f) => this.store.folders().has(f.id));

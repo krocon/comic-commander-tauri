@@ -733,6 +733,8 @@ const texts: Texts = {
     filterBooks: 'Φιλτράρισμα βιβλίων',
     lastBooks: (count, when) => `Τελευταία φορά: ${books(count)}, ${when}.`,
     undoingBooks: 'Τα βιβλία επιστρέφουν εκεί όπου ήταν πριν από την τελευταία μετακίνηση.',
+    regroupHint: (command: string) =>
+      `Τα βιβλία της ίδιας σειράς δεν συγκεντρώνονται εδώ. Αυτό το κάνει η εντολή «${command}».`,
     areaLabel: 'Τμήμα της βιβλιοθήκης',
     wholeCategory: 'Ολόκληρη η κατηγορία',
     area: (name, count) => `${name} (${books(count)})`,

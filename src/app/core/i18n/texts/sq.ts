@@ -710,6 +710,8 @@ const texts: Texts = {
     filterBooks: 'Filtro librat',
     lastBooks: (count, when) => `Herën e fundit: ${books(count)}, ${when}.`,
     undoingBooks: 'Librat kthehen atje ku ishin para zhvendosjes së fundit.',
+    regroupHint: (command: string) =>
+      `Librat e së njëjtës seri nuk bashkohen këtu. Këtë e bën “${command}”.`,
     areaLabel: 'Pjesa e bibliotekës',
     wholeCategory: 'E gjithë kategoria',
     area: (name, count) => `${name} (${books(count)})`,

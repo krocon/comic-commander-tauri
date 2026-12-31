@@ -272,6 +272,25 @@ describe('FilingDialog (design 021 E6)', () => {
       expect(api.starts[0].orders.folders).toEqual([]);
     });
 
+    it('says which command puts the books of one series together', async () => {
+      const hint =
+        'Books of the same series are not put together here. “Group loose comics” does that.';
+      const asks = regroupPlan({ area: null, shape: null, folders: [] });
+      const { el, api, update } = await render('regroup', asks);
+      expect(el.textContent).toContain(hint);
+      // … and nothing to move is no reason to keep quiet
+      for (const folders of [regroupPlan().regroup!.folders, []]) {
+        api.emit({ kind: 'planned', plan: regroupPlan({ folders }) });
+        await update();
+        expect(el.textContent).toContain(hint);
+      }
+      const last = { folders: 2, area: '_deu', shape: 'letters1', startedMs: 1e12 } as const;
+      const back = regroupPlan({ area: null, shape: null, undo: true, last });
+      api.emit({ kind: 'planned', plan: back });
+      await update();
+      expect(el.textContent).not.toContain(hint);
+    });
+
     it('nothing to move', async () => {
       const { el } = await render('regroup', regroupPlan({ folders: [] }));
       expect(el.querySelector('.plan-nothing')!.textContent).toContain(

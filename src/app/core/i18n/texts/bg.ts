@@ -728,6 +728,8 @@ const texts: Texts = {
     filterBooks: 'Филтриране на книгите',
     lastBooks: (count, when) => `Последно преместване: ${books(count)}, ${when}.`,
     undoingBooks: 'Книгите се връщат там, откъдето са взети при последното преместване.',
+    regroupHint: (command: string) =>
+      `Книгите от една и съща серия не се събират тук. Това прави „${command}“.`,
     areaLabel: 'Част от библиотеката',
     wholeCategory: 'Цялата категория',
     area: (name, count) => `${name} (${books(count)})`,

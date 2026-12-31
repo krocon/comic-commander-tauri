@@ -696,6 +696,8 @@ const texts: Texts = {
     filterBooks: 'Könyvek szűrése',
     lastBooks: (count, when) => `Legutóbb: ${books(count)}, ${when}.`,
     undoingBooks: 'A könyvek visszakerülnek oda, ahonnan legutóbb átkerültek.',
+    regroupHint: (command: string) =>
+      `Ez nem gyűjti egybe az azonos sorozathoz tartozó könyveket. Arra a „${command}” parancs való.`,
     areaLabel: 'A gyűjtemény része',
     wholeCategory: 'A teljes kategória',
     area: (name, count) => `${name} (${books(count)})`,

@@ -768,6 +768,8 @@ const texts: Texts = {
     filterBooks: 'Filtrează cărțile',
     lastBooks: (count, when) => `Ultima rulare: ${books(count)}, ${when}.`,
     undoingBooks: 'Cărțile se întorc de unde le-a luat ultima rulare.',
+    regroupHint: (command: string) =>
+      `Cărțile aceleiași serii nu sunt adunate aici. De asta se ocupă „${command}”.`,
     areaLabel: 'Parte din bibliotecă',
     wholeCategory: 'Toată categoria',
     area: (name, count) => `${name} (${books(count)})`,

@@ -775,6 +775,8 @@ const texts: Texts = {
     filterBooks: 'Filtruoti knygas',
     lastBooks: (count, when) => `Paskutinį kartą: ${books(count)}, ${when}.`,
     undoingBooks: 'Knygos grįš ten, iš kur buvo perkeltos paskutinį kartą.',
+    regroupHint: (command: string) =>
+      `Tos pačios serijos knygos čia nesudedamos kartu. Tai atlieka „${command}“.`,
     areaLabel: 'Bibliotekos dalis',
     wholeCategory: 'Visa kategorija',
     area: (name, count) => `${name} (${books(count)})`,

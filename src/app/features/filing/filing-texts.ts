@@ -132,6 +132,8 @@ const EN = {
   lastBooks: (count: number, when: string) => `Last run: ${books(count)}, ${when}.`,
   undoingBooks: 'The books go back to where the last run took them from.',
   // --- series folders in another order (design 022) ---
+  regroupHint: (command: string) =>
+    `Books of the same series are not put together here. “${command}” does that.`,
   areaLabel: 'Part of the library',
   wholeCategory: 'The whole category',
   area: (name: string, count: number) => `${name} (${books(count)})`,

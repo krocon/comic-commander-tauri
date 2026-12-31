@@ -746,6 +746,8 @@ const texts: Texts = {
     filterBooks: 'Filtriraj knjige',
     lastBooks: (count, when) => `Posljednji put: ${books(count)}, ${when}.`,
     undoingBooks: 'Knjige se vraćaju onamo odakle su posljednji put premještene.',
+    regroupHint: (command: string) =>
+      `Knjige istog serijala ovdje se ne spajaju. To radi „${command}”.`,
     areaLabel: 'Dio knjižnice',
     wholeCategory: 'Cijela kategorija',
     area: (name, count) => `${name} (${books(count)})`,

@@ -715,6 +715,8 @@ const texts: Texts = {
     filterBooks: 'Filtreeri raamatuid',
     lastBooks: (count, when) => `Viimane kord: ${books(count)}, ${when}.`,
     undoingBooks: 'Raamatud lähevad tagasi sinna, kust need viimasel korral võeti.',
+    regroupHint: (command: string) =>
+      `Sama sarja raamatuid siin kokku ei panda. Seda teeb „${command}“.`,
     areaLabel: 'Teegi osa',
     wholeCategory: 'Kogu kategooria',
     area: (name, count) => `${name} (${books(count)})`,

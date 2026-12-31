@@ -120,6 +120,8 @@ export const FILING_TEXTS_DE: Translation<FilingTextsEn> = {
   filterBooks: 'Bücher filtern',
   lastBooks: (count: number, when: string) => `Letzter Lauf: ${books(count)}, ${when}.`,
   undoingBooks: 'Die Bücher gehen dorthin zurück, wo der letzte Lauf sie geholt hat.',
+  regroupHint: (command: string) =>
+    `Bücher derselben Serie werden hier nicht zusammengelegt. Das macht „${command}“.`,
   areaLabel: 'Teil der Sammlung',
   wholeCategory: 'Die ganze Kategorie',
   area: (name: string, count: number) => `${name} (${books(count)})`,

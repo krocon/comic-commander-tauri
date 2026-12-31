@@ -726,6 +726,8 @@ const texts: Texts = {
     filterBooks: 'Sía bækurnar',
     lastBooks: (count, when) => `Síðasta keyrsla: ${books(count)}, ${when}.`,
     undoingBooks: 'Bækurnar fara aftur þangað sem síðasta keyrsla tók þær.',
+    regroupHint: (command: string) =>
+      `Bækur í sömu seríu eru ekki settar saman hér. Það gerir „${command}“.`,
     areaLabel: 'Hluti safnsins',
     wholeCategory: 'Allur flokkurinn',
     area: (name, count) => `${name} (${books(count)})`,

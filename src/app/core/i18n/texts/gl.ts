@@ -731,6 +731,8 @@ const texts: Texts = {
     filterBooks: 'Filtrar os libros',
     lastBooks: (count, when) => `Última execución: ${books(count)}, ${when}.`,
     undoingBooks: 'Os libros volven ao lugar de onde os sacou a última execución.',
+    regroupHint: (command: string) =>
+      `Aquí non se xuntan os libros dunha mesma serie. Diso encárgase “${command}”.`,
     areaLabel: 'Parte da biblioteca',
     wholeCategory: 'Toda a categoría',
     area: (name, count) => `${name} (${books(count)})`,

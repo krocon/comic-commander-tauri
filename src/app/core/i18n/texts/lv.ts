@@ -758,6 +758,8 @@ const texts: Texts = {
     filterBooks: 'Filtrēt grāmatas',
     lastBooks: (count, when) => `Pēdējā reize: ${books(count)}, ${when}.`,
     undoingBooks: 'Grāmatas atgriezīsies tur, no kurienes tās pēdējoreiz tika pārvietotas.',
+    regroupHint: (command: string) =>
+      `Vienas sērijas grāmatas šeit netiek saliktas kopā. To dara „${command}”.`,
     areaLabel: 'Bibliotēkas daļa',
     wholeCategory: 'Visa kategorija',
     area: (name, count) => `${name} (${books(count)})`,

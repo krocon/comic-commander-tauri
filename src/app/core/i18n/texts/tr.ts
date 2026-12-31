@@ -696,6 +696,8 @@ const texts: Texts = {
     filterBooks: 'Kitapları filtrele',
     lastBooks: (count, when) => `Son işlem: ${books(count)}, ${when}.`,
     undoingBooks: 'Kitaplar, son işlemde alındıkları yere geri döner.',
+    regroupHint: (command: string) =>
+      `Aynı serinin kitapları burada bir araya getirilmez. Bunu “${command}” yapar.`,
     areaLabel: 'Kitaplığın bölümü',
     wholeCategory: 'Tüm kategori',
     area: (name, count) => `${name} (${books(count)})`,

@@ -736,6 +736,8 @@ const texts: Texts = {
     filterBooks: 'Bicher filteren',
     lastBooks: (count, when) => `Leschte Laf: ${books(count)}, ${when}.`,
     undoingBooks: 'D’Bicher kommen dohinner zréck, wou se virum leschte Laf louchen.',
+    regroupHint: (command: string) =>
+      `Bicher vun der selwechter Serie ginn hei net zesummegeluecht. Dat mécht „${command}“.`,
     areaLabel: 'Deel vun der Bibliothéik',
     wholeCategory: 'Déi ganz Kategorie',
     area: (name, count) => `${name} (${books(count)})`,

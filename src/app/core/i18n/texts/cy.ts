@@ -768,6 +768,8 @@ const texts: Texts = {
     filterBooks: 'Hidlo’r llyfrau',
     lastBooks: (count, when) => `Rhediad diwethaf: ${books(count)}, ${when}.`,
     undoingBooks: 'Mae’r llyfrau’n mynd yn ôl i’r lle roedden nhw cyn y rhediad diwethaf.',
+    regroupHint: (command: string) =>
+      `Nid yw llyfrau’r un gyfres yn cael eu rhoi at ei gilydd yma. “${command}” sy’n gwneud hynny.`,
     areaLabel: 'Rhan o’r llyfrgell',
     wholeCategory: 'Y categori cyfan',
     area: (name, count) => `${name} (${books(count)})`,
