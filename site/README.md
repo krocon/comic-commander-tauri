@@ -39,7 +39,7 @@ kopieren (z. B. per FTP mit FnF: `Ctrl+K` / `⌘K`). Danach ist die Seite unter
   englisch, die deutschen Fassungen heißen `…-de.md`; der Abschnitt zum Selberbauen ist `#development`.
 - **Texte ändern:** direkt in `index.html`. Was die Seite verspricht, muss der Stand halten (Formate, Plattformen,
   Sprachen, Signierung) – gleiche Aussagen wie in der README der App.
-- **Stand 31.12.2026:** Die Seite beschreibt Release 1.7.0. Bei einem neuen Release anpassen: die Version unter den
+- **Stand 31.12.2026:** Die Seite beschreibt Release 1.7.1. Bei einem neuen Release anpassen: die Version unter den
   Knöpfen oben, den Abschnitt „New in 1.7“ (`#new`, auch in der Navigation) und den Hinweis im Abschnitt `#nas`, dass
   das Einsortieren noch nicht auf einem echten Unraid geprüft ist (Checkliste in `docs/unraid.md`).
 - Lokal ansehen: `site/index.html` im Browser öffnen.
